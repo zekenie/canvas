@@ -176,7 +176,7 @@ extension Drawing {
         // Solve.
         let freeNames = free.map(\.name), names = fixedNames
         let naming = self.naming, boardNames = self.names
-        let problem = LayoutProblem(
+        var problem = LayoutProblem(
             free: free, fixed: fixed, obstacles: { filed().obstacles(in: $0) }, boardBounds: boardBounds,
             viewMiddle: view.map { CGPoint(x: $0.midX, y: $0.midY) } ?? target.shapes.camera.toWorld(CGPoint.zero), view: view,
             name: { [drawing = self] ref in
@@ -188,6 +188,7 @@ extension Drawing {
                     return drawing.named(document.shapes[id])
                 }
             })
+        problem.floor = editor.boardArea(of: target.board)
         let solution: LayoutSolution
         do throws(ScriptError) {
             solution = try problem.solve()

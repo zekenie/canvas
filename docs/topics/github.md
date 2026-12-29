@@ -141,6 +141,20 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
 ### A card
 
 - **Nothing changes size when facts arrive**: a card's form is all its size comes from (`CardForm`), so a board doesn't move when GitHub answers.
+  A pull request with a time slot ([scheduling](scheduling.md)) is as big as its slot instead, by its record alone: it opts in with `schedulable()`
+  (`PullDefinition` conforms to `SlotSized`; a stack, a repository and a search don't), and is drawn short (`SlotCard`): mark, title, `#431`,
+  and from a slot over half an hour, `10:30 – 11:30, waiting on you` under them (the first line's words, lowercased), with an agent's line under those
+  from 100 units; a shorter one-line card says its start before its number, a quarter hour is set small, and zoomed out it is a title's bar and a strip
+  of the loudest line's color.
+  Its panel and the board in it are as before; its pill goes while it has the slot, as it would lie over the slot above and the card says its number.
+  VoiceOver hears the times first; Find marks only the words the short card draws, its number among them.
+- **In a line** (`CardLines.swift`, `contentsLine`: [table of contents](table-of-contents.md)), where a subboard in a time slot lists what's on its board:
+  a card's title, and at the end a pull request's or a stack's number, how many a search found, and nothing for a repository.
+  Its mark is the first of its face's that says how the thing stands (whose turn, its checks, merged), in that mark's color, or the kind's symbol; one that
+  is about reaching GitHub (offline, signed out) is not said there.
+  VoiceOver hears what that mark's line says, and before it whether it's the person's turn (`ContentsLine.spoken`).
+  Before the first answer it says the kept title, or the name where there's none.
+  The lines are made again as facts arrive (`GitHubBoard.redraw`), on whatever board the card is, as the hub asks about every board of the file.
 - `Faces` turns facts into a `CardFace`: the title, the lines, each with its tone and its age, whether it's bright, what a pill says, and what VoiceOver hears.
   Bright is the person's turn, dim anything else.
   `CardDrawing` draws a face and knows nothing of GitHub; every state has words, and before the first answer there's the name, the kept title and grey bars.

@@ -74,7 +74,7 @@ public final class ZoomIndicator: NSView {
             hide()
             return false
         }
-        guard editor.viewportSize.width > 0, editor.viewportSize.height > 0 else { return false }
+        guard editor.viewportSize.width > 0, editor.viewportSize.height > 0, !editor.isArriving else { return false }
         show(percent: now.percent)
         return true
     }

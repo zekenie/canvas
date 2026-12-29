@@ -97,6 +97,9 @@ public struct DrawResult: Encodable, Sendable {
     var reportsLate = false
     var arrows: [AnyShapeRecord] = []
     var attributes: [AttributeWriting] = []
+    /// What its statements wrote and the shapes held as the run left them, to be looked for again once the step has closed
+    /// (`warnDropped`): never said.
+    var held: [DrawHeld] = []
 
     enum CodingKeys: String, CodingKey {
         case changes, warnings, dryRun, pending, on, moved, outOfView, counts
@@ -136,6 +139,18 @@ public struct DrawResult: Encodable, Sendable {
         try container.encodeIfPresent(outOfView, forKey: .outOfView)
         if !moved.isEmpty { try container.encode(moved, forKey: .moved) }
     }
+}
+
+/// A value a statement wrote by its attribute's name, as its shape held it before the step closed.
+struct DrawHeld {
+    var line: Int
+    /// The shape, as a message says it.
+    var name: String
+    var shape: ShapeID
+    var attribute: String
+    /// The value as the script wrote it.
+    var written: String
+    var value: JSONValue
 }
 
 /// A shape a run moved to make room below or beside a shape it grew (a table given columns, a class given longer methods): its
@@ -503,6 +518,10 @@ func draw(parsed script: Script, dryRun: Bool, reveal shouldReveal: Bool, progra
         }
     }
     var result = try drawn(drawing, on: editor, dryRun: dryRun, joining: options.drawing)
+    if !dryRun {
+        result.readPlaces(in: editor)
+        result.warnDropped(in: editor)
+    }
     // What was nudged into or out of a container glides there, as one put down by hand does (on
     // the board shown).
     if !dryRun {
@@ -555,14 +574,46 @@ private func drawn(_ drawing: Drawing, on editor: CanvasEditor, dryRun: Bool, jo
 }
 
 extension DrawResult {
+    /// Has the row of a shape that what the step finished with moved or sized another way than the script placed it
+    /// (`undoHistory.finishing`: one with a time, put on its day's hours, or left without one) say where it is.
+    @MainActor
+    fileprivate mutating func readPlaces(in editor: CanvasEditor) {
+        for index in changes.indices where changes[index].at != nil {
+            guard let id = changes[index].id.flatMap({ UUID(uuidString: $0) }).map({ ShapeID($0) }), let now = editor.frame(inFile: id), now != changes[index].at else { continue }
+            changes[index].at = now
+        }
+    }
+
+    /// Says each value the script wrote that is gone once the step has closed: what finished the step took it, so the shape has the
+    /// attribute's default, or none. One only made into another value is left unsaid.
+    @MainActor
+    fileprivate mutating func warnDropped(in editor: CanvasEditor) {
+        var dropped: [DrawWarning] = []
+        for one in held {
+            guard let now = editor.file.record(one.shape) else { continue }
+            let value = now.propertiesJSON?[one.attribute] ?? .null
+            guard value != one.value else { continue }
+            let unwritten = editor.registry.schema(for: now.kind)?.json["properties"]?[one.attribute]?["default"] ?? .null
+            guard value == .null || value == unwritten else { continue }
+            dropped.append(DrawWarning(line: one.line, "\(one.name): \(one.attribute): \(one.written) didn't stay here, so it was dropped",
+                                       attribute: one.attribute))
+        }
+        add(dropped)
+    }
+
+    /// Warnings found once the run is drawn, in line order among the others.
+    private mutating func add(_ more: [DrawWarning]) {
+        guard !more.isEmpty else { return }
+        warnings = (warnings + more).enumerated().sorted { ($0.element.line ?? .max, $0.offset) < ($1.element.line ?? .max, $1.offset) }.map(\.element)
+    }
+
     /// Takes in what writing the attributes again came to: the warnings, in line order, and a row whose shape only that changed.
     mutating func took(_ settled: AttributesSettled) {
         for index in changes.indices where changes[index].did == .unchanged {
             if let id = changes[index].id, settled.changed.contains(where: { $0.description == id }) { changes[index].did = .updated }
             if let arrow = changes[index].arrow, settled.changed.contains(arrow) { changes[index].did = .reconnected }
         }
-        guard !settled.warnings.isEmpty else { return }
-        warnings = (warnings + settled.warnings).enumerated().sorted { ($0.element.line ?? .max, $0.offset) < ($1.element.line ?? .max, $1.offset) }.map(\.element)
+        add(settled.warnings)
     }
 }
 

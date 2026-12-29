@@ -3,15 +3,15 @@
 Subboards, the `subboard` kind: a card that owns a board; its description, its opt-ins, its look and preview, its skeleton, and its fixtures.
 
 Related: [boards](boards.md), [boards in a file](boards-in-a-file.md), [drawing](drawing.md), [titles](titles.md), [mentions](mentions.md),
-[detail panel](detail-panel.md), [transform](transform.md) ([every topic](../../CLAUDE.md#map)).
+[detail panel](detail-panel.md), [transform](transform.md), [scheduling](scheduling.md) ([every topic](../../CLAUDE.md#map)).
 
 In the guide, `docs/plugin-system.md`: [Subboards](../plugin-system.md#subboards).
 
 ## Architecture
 
-- Subboards (product, a vertical, on Boards, Colors, Connections, Constraints, DetailPanel, Keyboard, LanguageRules, Mentions, TableOfContents, Titles,
-  Transform and Types; `docs/plugin-system.md` "Subboards"): the `subboard` kind, `Subboard` (props: `frame`, required, and `description`, a `MentionText`,
-  empty by default; 240 × 160 placed by the Subboard tool, B,
+- Subboards (product, a vertical, on Boards, Colors, Connections, Constraints, DetailPanel, Find, Keyboard, LanguageRules, Mentions, Moving, Scheduling,
+  TableOfContents, Titles, Transform and Types; `docs/plugin-system.md` "Subboards"): the `subboard` kind, `Subboard`
+  (props: `frame`, required, and `description`, a `MentionText`, empty by default; 240 × 160 placed by the Subboard tool, B,
   `rectangle.stack`, its name typed in its pill as it lands (`NamedAsPlaced`: [titles](titles.md)), one step "Add Subboard"),
   whose `SubboardDefinition` is `BoardOwning`.
   Its description is what it's for, mention text as a note's text is, edited in its panel and drawn nowhere on the canvas (so Find,
@@ -21,7 +21,9 @@ In the guide, `docs/plugin-system.md`: [Subboards](../plugin-system.md#subboards
   renamed by a copy that takes their targets along, read by queries (`:mentions`, `[description*=…]`) and written by `canvas draw`'s `description:` (`@[Title]`,
   through Mentions' text format).
   It's all opt-ins: `sub.title(symbolInPill: true)` (Titles keeps its name, shown in its pill above the card after the kind's symbol),
-  `sub.opensBoard(placeholder: "Untitled Subboard", systemImage: "rectangle.stack")`, `sub.colorable(default: .indigo)` ([palette](palette.md) and Colors:
+  `sub.opensBoard(placeholder: "Untitled Subboard", systemImage: "rectangle.stack")`,
+  `sub.takesDrops()` (a drag let go over the card puts what it moves on its board: [moving](moving.md)),
+  `sub.colorable(default: .indigo)` ([palette](palette.md) and Colors:
   the card's color, indigo until it has one of its own), `sub.tint(SubboardStyle.border)` (the kind's color, the core's: system indigo,
   which the colored card's border does not follow), `sub.mentionable(following: .opens)` (by its title, else "Untitled Subboard"; its symbol in that indigo;
   following a mention enters it), a row (`ContentsLabel` with the placeholder, its symbol in the same indigo, named by Titles),
@@ -127,8 +129,36 @@ In the guide, `docs/plugin-system.md`: [Subboards](../plugin-system.md#subboards
   12 in from it, 13-point type, 14 between values, in world units, in the canvas's label color, lit by the mark a value has, `+n ›` where they have no room),
   and the picture is fitted above it (`SubboardStyle.preview(in:above:)`, and the caption of a board with no picture ready);
   with nothing to say the card is as it was, and zoomed out, as a skeleton, it says none.
+  In a time slot it has a foot only where the card has room for one under all its lines (`SlotLayout.hasFoot(under:in:)`), and otherwise no part or place
+  for a value either (`valuesFoot(edge:in:)`, whose closure says the card, or that there is no room).
   Each value is a part of the subboard (⌥Tab) and has a place for whoever lights or writes it ([types](types.md#values-where-a-notes-rows-are-not));
   SubboardsTests hold the card's pixels with and without a foot.
+- **With a time** (`SlotCard.swift`, `SlotSheet.swift`; [scheduling](scheduling.md)): `sub.schedulable()` and `SlotSized`, so on a board with a day's hours
+  a subboard can be in a slot, and is then as long as its slot and as wide as the lane.
+  Its box keeps its own size, which it has again as the time goes; with no time nothing about a subboard is any different, and it has no handles.
+  - The card there says its name, its times at the right (`3:15 – 4:30`), and under them a line for each thing on its board: a mark, its words, and at the
+    right what it's known by (a pull request's number).
+    The lines are the table of contents' (`ContentsState.lines(of:most:)`: [table of contents](table-of-contents.md)), in the order things were put there; where
+    they don't all fit, the last that does says `+2 more` in place of its own number.
+    With nothing on its board it says "Empty", and with nothing that has a line (loose arrows) how many shapes there are.
+    VoiceOver hears the same lines, each with what its mark means.
+  - Too short for a line (under 56 units: half an hour, a quarter) it is one row: its name, how many (`3 shapes`), when it starts; a quarter hour is set
+    small.
+  - It draws no picture of the board, which would be too small there to say anything, and its pill is hidden (`titlePillLook`, `hidesPill`), as it would
+    lie over the slot above; with no name the card says "Untitled Subboard", dimmed.
+  - Its name is typed on the card where it's drawn (`editingFrame`), and isn't drawn under the field.
+  - Where its words begin and end, and their fonts, are a pull request's and a meeting's in a slot (`SlotStyle`), so a day reads as one column.
+    Its border, symbol and paper are its color's; every ink is moved as far as it takes to read on that paper (`Swatch.reading`).
+  - A card is laid out once for what it says and its size (`SlotCard.sheet`), and a frame of cards as they were lays out none
+    (`Subboard.slotCardsLaidOut`); its symbols are kept as pixels (`SlotSymbol`).
+  - Zoomed out its name is Titles' cover, and nothing is drawn under that; a slot too short on screen for a cover has a bar for its name and one for each
+    line instead (`SlotCovers`, which asks Titles for the render).
+  - VoiceOver hears its times, the lines it shows, then how many more.
+    ⌘F finds its name by `SubboardFindPlugin` (`subboard-find`, after Titles' in the shipped list), which rings it on the card; Titles' own gives none for a
+    hidden pill.
+  - `/create-subboard` on a board with hours, for shapes some of which have times, gives the new one the time from the first's start to the last's end, and
+    puts it there, wherever the others lay.
+  - SubboardsTests' `slotCardTests` hold it, on a day of the tests' own (`SlotSupport.swift`), and CompositionTests' `subboardSlotShippedTests` as shipped.
 - VoiceOver reads a subboard by its title and kind ("Plans, Subboard") and what its board holds as its value,
   as its card's caption says it (`SubboardStyle.caption(of:)`: "Empty", "1 shape", "4 shapes"),
   asked only when an assistive app asks ([accessibility](accessibility.md)).

@@ -9,14 +9,17 @@ import TestKit
 // A drag of the selection with ⌥ held, where a plugin claims `copiesOnDrag`: the drag moves what the plugin
 // put down in place, and the claim is the plugin's alone (Selection copies nothing itself).
 
-/// Claims the ⌥ drag with copies of the shapes it is given (a box per shape, under a new id), or with none.
+/// Claims the ⌥ drag with copies of the shapes it is given (a box per shape, under a new id), or with none. With `alsoFrozen`, a copy
+/// of every read-only shape comes along, read-only too, as an arrow at what is copied does.
 private struct CopiersPlugin: CanvasPlugin {
     var id: PluginID { "copiers" }
     let copies: Bool
+    var alsoFrozen = false
     func register(into registrar: inout PluginRegistrar) {
         registrar.copiesOnDrag { editor, ids in
             guard copies else { return [] }
-            let made = ids.compactMap { editor.document[$0]?.copy() }
+            let along = alsoFrozen ? editor.document.shapes.filter { editor.isReadOnly($0.id) }.map(\.id) : []
+            let made = (ids + along).compactMap { editor.document[$0]?.copy() }
             editor.transact("Copy") { transaction in made.forEach { transaction.insert($0) } }
             return made.map(\.id)
         }
@@ -59,6 +62,21 @@ private struct CopiersPlugin: CanvasPlugin {
         h.hold([])
         expectEqual(h.editor.document, before)
         expectEqual(h.editor.selectedShapeIDs, [box])
+    },
+    test("Escape takes away a read-only copy that came along too") {
+        let h = try EditorHarness(plugins: [KeyboardPlugin(), SelectionPlugin(), FixturesPlugin(), FreezingPlugin(), CopiersPlugin(copies: true, alsoFrozen: true)])
+        let box = h.add(Box(CGRect(x: 0, y: 0, width: 100, height: 100))), frozen = h.add(Box(CGRect(x: 300, y: 0, width: 100, height: 100)))
+        h.editor.freeze([frozen])
+        h.editor.selection = box
+        let before = h.editor.document
+        h.hold(.option)
+        h.press(at: CGPoint(x: 50, y: 50))
+        h.drag(to: CGPoint(x: 80, y: 90), speed: 4)
+        expectEqual(h.editor.document.shapes.count, 4)
+        h.escape()
+        h.release()
+        h.hold([])
+        expectEqual(h.editor.document, before)
     },
     test("a ⌥-drag dropped into a read-only container is refused: the copy goes, the original is selected, the container shakes, and no step is left") {
         let log = RefusalLog()

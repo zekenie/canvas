@@ -11,16 +11,17 @@ import TableOfContents
 /// worked out as `canvas draw` places a shape (DrawScript's solver, against the shapes of the board they
 /// land on, filed in an `ObstacleGrid`), and they're moved and put down with the core's own tools, as
 /// draw's commit is: `translate`, `move(_:to:)` onto another board, then the in-or-out rule (`settle`).
-/// And the table of contents' drops that take shapes into a frame, onto a subboard's board, or out of
+/// A drag on the canvas onto a card whose kind takes drops (`takesDrops()`: subboards, meetings) puts what it moves on the card's
+/// board (`CardDrop`). And the table of contents' drops that take shapes into a frame, onto a subboard's board, or out of
 /// frames (`ContentsMoves`), placed the same way, several at once as one block, and Move To ▸ in the
 /// selection's menu, by the same rule: `/move-to` takes a place while the drop of the shapes there is
 /// admitted (`Drop`), and runs that drop, so the command, the menu and the table of contents refuse and
-/// land alike. A feature no kind opts into and nothing imports, as Jump To and Reordering are: the
-/// commands go on every kind a drag moves, the kinds whose shapes have a box
+/// land alike. The commands are a feature no kind opts into, as Jump To's and Reordering's are: they
+/// go on every kind a drag moves, the kinds whose shapes have a box
 /// (`forShapes(adopting: .box)`).
 public struct MovingPlugin: ListedPlugin {
     public init() {}
-    public var id: PluginID { "moving" }
+    public var id: PluginID { .moving }
 
     public func register(into registrar: inout PluginRegistrar) {
         registrar.forShapes(adopting: .box) { boxes in
@@ -41,6 +42,8 @@ public struct MovingPlugin: ListedPlugin {
                 }
             }
         }
+        registrar.translationTaker { editor, start in CardDrop(start, in: editor) }
+        registrar.keyHint("⌘ or ⌃ Drag Over a Card", "Lay It on the Card", while: .pointer)
         // Move To ▸ in the selection's menu, on the same kinds.
         registrar.forShapes(adopting: .box) { registerMoveToMenu(into: &$0) }
         registrar.contentsMoves(admits: { shapes, place, editor in Drop(shapes, to: place, in: editor) != nil },
@@ -53,6 +56,9 @@ public struct MovingPlugin: ListedPlugin {
 enum MovingStyle {
     /// The undo step either command makes: a drag's name, so Edit › Undo Move takes it back.
     static let stepName = "Move"
+    /// Held mid-drag, what moves is laid down where it is, over a card too: ⌘ or ⌃, which free a drag from snapping
+    /// (`SnappingStyle.freeMoveModifiers`).
+    static let layDownModifiers: Modifiers = [.command, .control]
     /// The submenu of the selection's menu.
     static let moveTo = "Move To"
     /// The most places it lists.

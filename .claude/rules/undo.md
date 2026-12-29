@@ -3,6 +3,7 @@ paths:
   - "Sources/Canvas/Editor/UndoHistory.swift"
   - "Sources/Canvas/Editor/CanvasEditor+Undo.swift"
   - "Sources/Canvas/Model/DocumentDelta.swift"
+  - "Tests/CanvasTests/FromOutsideTests.swift"
   - "Sources/CanvasUI/BoardWindow.swift"
   - "Sources/Canvas/Editor/TextUndo.swift"
   - "Sources/Canvas/Editor/CanvasEditor+FileStates.swift"
@@ -32,6 +33,7 @@ Details: [docs/topics/undo.md](../../docs/topics/undo.md), 15k characters. Searc
 - A held arrow key's nudges are one step; `undoHistory.group("Name")` makes several one, and nested, the outermost counts.
 - A step of file values alone names no shape and reaches no board; it is still made on the board shown (or `transact(on:)`'s).
 - Change counts are synchronous (no run-loop spin for `isDocumentEdited`).
+- What `editor.fromOutside { }` writes is no step: every step, and every kept `FileState` (`editor.takingIn`), takes it in, part by part.
 - A step is an agent's only when every commit in it was (`ChangeSet.byAgent`); an undo, a redo or a restore an agent asks for commits as an agent's.
 
 ## Sections

@@ -107,17 +107,22 @@ public struct ClearView: Equatable, Sendable {
         var delta = CGSize(width: along(shown.minX, shown.maxX, rect.minX, rect.maxX), height: along(shown.minY, shown.maxY, rect.minY, rect.maxY))
         for corner in covered {
             let moved = shown.offsetBy(dx: delta.width, dy: delta.height)
-            guard corner.intersects(moved) else { continue }
-            var ways: [CGSize] = []
-            // Vertically: past the corner's inner edge, top or bottom as the corner is.
-            let up = corner.maxY >= rect.maxY - 0.5 ? corner.minY - moved.maxY : corner.maxY - moved.minY
-            if moved.minY + up >= rect.minY - 0.5, moved.maxY + up <= rect.maxY + 0.5 { ways.append(CGSize(width: 0, height: up)) }
-            let across = corner.minX <= rect.minX + 0.5 ? corner.maxX - moved.minX : corner.minX - moved.maxX
-            if moved.minX + across >= rect.minX - 0.5, moved.maxX + across <= rect.maxX + 0.5 { ways.append(CGSize(width: across, height: 0)) }
-            guard let way = ways.min(by: { abs($0.width) + abs($0.height) < abs($1.width) + abs($1.height) }) else { continue }
+            guard corner.intersects(moved), let way = way(of: moved, outOf: corner, keeping: moved) else { continue }
             delta.width += way.width
             delta.height += way.height
         }
         return delta
+    }
+
+    /// How far `part` moves to come out of `corner`, the shorter way (up past a bottom corner's top or down past a top corner's bottom, across past
+    /// its inner side) that keeps `whole`, moved with it, in the rect; nil where neither does.
+    func way(of part: CGRect, outOf corner: CGRect, keeping whole: CGRect) -> CGSize? {
+        var ways: [CGSize] = []
+        // Vertically: past the corner's inner edge, top or bottom as the corner is.
+        let up = corner.maxY >= rect.maxY - 0.5 ? corner.minY - part.maxY : corner.maxY - part.minY
+        if whole.minY + up >= rect.minY - 0.5, whole.maxY + up <= rect.maxY + 0.5 { ways.append(CGSize(width: 0, height: up)) }
+        let across = corner.minX <= rect.minX + 0.5 ? corner.maxX - part.minX : corner.minX - part.maxX
+        if whole.minX + across >= rect.minX - 0.5, whole.maxX + across <= rect.maxX + 0.5 { ways.append(CGSize(width: across, height: 0)) }
+        return ways.min { abs($0.width) + abs($0.height) < abs($1.width) + abs($1.height) }
     }
 }

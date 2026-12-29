@@ -1,3 +1,5 @@
+import CoreGraphics
+
 /// What one commit did to the document, record by record: the shapes it added, changed (props,
 /// or place in the stack) and removed. Services get it with `documentDidChange`, so what they keep
 /// per shape can follow the few shapes a commit touched rather than go through every shape. What a
@@ -16,6 +18,11 @@ public struct ChangeSet: Equatable, Sendable {
     /// holds for these: a drag moves every shape it drags, on every event. Undoing or redoing a step
     /// names those whose box it only moves back or again (a drag's, undone).
     public internal(set) var moved: Set<ShapeID> = []
+    /// How far the board's own rules moved shapes, past whatever else moved them: out of the way of a container's edge or in from it
+    /// (`Transaction.settle`, of what was put down and what a container was put down over), or of what grew above or beside them
+    /// (`Transaction.makeRoom`), or to where a plugin's layout has them (`Transaction.arrange`). What goes by where a person puts a
+    /// shape (the time it takes on a day's hours) takes that off: one moved by nothing else was put nowhere.
+    public internal(set) var displaced: [ShapeID: CGPoint] = [:]
     /// Shapes that were there before and aren't now.
     public internal(set) var removed: Set<ShapeID> = []
     /// Whether the stack changed: a shape came, went, or moved in it.
@@ -42,6 +49,10 @@ public struct ChangeSet: Equatable, Sendable {
     /// came in. Nobody did anything just now, so what goes by the person's acts (a highlight, which their next edit takes down)
     /// takes it for none. Undo, a sync and a checkpoint read it as any other: it follows what the person did.
     public internal(set) var byItself = false
+    /// Whether it wrote what something outside the file keeps there (`CanvasEditor.fromOutside(_:)`: a calendar's meetings):
+    /// no undo step, and no edit of the file. It is `byItself` too, and nobody's change: what counts a person's or an
+    /// agent's (Checkpoints) passes over it.
+    public internal(set) var fromOutside = false
     /// Boards it brought into the file with the shapes that own them (`insert(_:contents:)`: a
     /// paste), or made for shapes it moved onto a board the file held none on
     /// (`Transaction.move(_:to:)`), and boards it took out of the file with theirs (every board under
@@ -78,6 +89,7 @@ public struct ChangeSet: Equatable, Sendable {
     /// The boards it changed as they were before it (the one it was on first), or the file before it, for `before(_:)`:
     /// none for a change set that isn't a commit's.
     var priors = Priors.none
+    var priorBoards: [BoardID: CanvasDocument] { priors.documents }
 
     /// A shape's record as the commit found it, wherever in the file it was: a shape moved onto the board from
     /// another is found as it was there. Nil for a shape the commit brought into the file (one drawn or pasted, a
@@ -114,6 +126,9 @@ public struct ChangeSet: Equatable, Sendable {
             boards = []
             self.file = file
         }
+
+        /// The boards it holds, as they were.
+        var documents: [BoardID: CanvasDocument] { Dictionary(boards.map { ($0.id, $0.document) }, uniquingKeysWith: { first, _ in first }) }
 
         func record(_ id: ShapeID) -> AnyShapeRecord? {
             if let file { return file.record(id) }
@@ -161,10 +176,12 @@ public struct ChangeSet: Equatable, Sendable {
         part.added = added.intersection(ids)
         part.changed = changed.intersection(ids)
         part.moved = moved.intersection(ids)
+        part.displaced = displaced.filter { ids.contains($0.key) }
         part.removed = removed.intersection(ids)
         part.elsewhere = elsewhere.intersection(ids)
         part.byAgent = byAgent
         part.byItself = byItself
+        part.fromOutside = fromOutside
         part.priors = priors
         return part
     }

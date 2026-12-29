@@ -135,6 +135,37 @@ public struct AnyShapeRecord: Identifiable, Equatable, Sendable {
     }
 }
 
+extension AnyShapeRecord {
+    /// This, a record kept from before a commit from outside made `was` into `now` (an undo step's, a kept state's): each part of
+    /// it that was as the outside found it is as the outside left it, and each part somebody changed stays as kept. So a card
+    /// in a slot that a meeting moved along keeps the slot somebody gave it and loses the place the meeting had it at.
+    func takingIn(_ now: AnyShapeRecord, over was: AnyShapeRecord) -> AnyShapeRecord {
+        guard self != was, kind == was.kind, now.kind == was.kind else { return self == was ? now : self }
+        var merged = self
+        func take<V: Equatable>(_ part: WritableKeyPath<AnyShapeRecord, V>) {
+            if merged[keyPath: part] == was[keyPath: part] { merged[keyPath: part] = now[keyPath: part] }
+        }
+        take(\.stackingKey)
+        take(\.containerBits)
+        take(\.meta)
+        take(\.added.kept)
+        for key in Set(added.keys).union(was.added.keys).union(now.added.keys)
+        where FileValues.same(added[key], was.added[key]) {
+            merged.added[key] = now.added[key]
+        }
+        // The props but the box, whole; then the box a side at a time, as the outside moving it and somebody sizing it both stand.
+        var rest = self
+        rest.box = was.box
+        if rest.props.isEqual(to: was.props) { merged.props = now.props }
+        if let mine = box, let then = was.box, let fresh = now.box {
+            merged.box = CGRect(x: mine.minX == then.minX ? fresh.minX : mine.minX, y: mine.minY == then.minY ? fresh.minY : mine.minY,
+                                width: mine.width == then.width ? fresh.width : mine.width,
+                                height: mine.height == then.height ? fresh.height : mine.height)
+        }
+        return merged
+    }
+}
+
 /// A shape's container's id, if it has one: a `ShapeID` is two words, so copying, comparing and
 /// checking it costs what plain words do.
 struct ContainerBits: Equatable, Sendable {

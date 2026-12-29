@@ -3,6 +3,7 @@ import Canvas
 import CoreGraphics
 import Foundation
 import Observation
+import TableOfContents
 
 /// The board file's own identity, which answers kept on this Mac are by: written with the first one, so a file has none until somebody is
 /// asked. It stays with the file through saves, renames and copies, and means nothing on another Mac.
@@ -155,6 +156,7 @@ public final class GitHubBoard {
         #endif
         if !ids.isEmpty {
             editor.adornmentsDidChange(for: ids)
+            editor.contentsLinesDidChange(for: ids)
             editor.setNeedsDisplay()
         }
         if tinted { editor.shapeTintsDidChange() }

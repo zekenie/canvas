@@ -137,8 +137,9 @@ In the guide, `docs/plugin-system.md`: [The clipboard](../plugin-system.md#the-c
   `editor.duplicate(_:offsetBy:)`): `gather` builds the small file a copy would put on the pasteboard (shared with `copy`),
   and `place` puts it down as a paste does (one body for both, with a step name), without the pasteboard.
   A duplicate settles the copies where they are, then moves them `ClipboardStyle.duplicateOffset` (16) view points, divided by the zoom,
-  down and right (a container's copy lies over its original and takes nothing in, the copies go in their originals' containers:
-  settling after the move would absorb the original); the step is "Duplicate". ⌘D, Edit › Duplicate and the context menu's Duplicate (the `.duplicate` command,
+  down and right (a container's copy lies over its original and takes nothing in, its original's contents or what only lies there
+  (`settle(_:takingIn: false)`), the copies go in their originals' containers: settling after the move would absorb the original); the step is "Duplicate".
+  ⌘D, Edit › Duplicate and the context menu's Duplicate (the `.duplicate` command,
   on the shapes it's given: `editor.duplicateBeside(_:)`) are off on a board that takes no shapes and with nothing copyable,
   and the key and the menu bar's item mid-gesture and while a shape is edited or text has the keyboard (`.whenIdle`).
   `registrar.copiesOnDrag` (Selection's `DragCopies` point) is Clipboard's claim for ⌥-drag:

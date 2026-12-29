@@ -79,6 +79,22 @@ import TestKit
         expectEqual(editor.file, after, "one undo takes the whole rewind back")
         expectEqual(try run(["checkpoints"], on: editor).get()["checkpoints"]?.arrayValue?.count, 1, "the checkpoint stays")
     },
+    test("what came from outside the file since is nobody's to take back: a rewind leaves it, and says none of it was the person's") {
+        let editor = try checkpointEditor()
+        let hub = place("Hub", at: 0, on: editor)
+        let id = try checkpoint("Before", on: editor)
+        try draw(#"tile "East" right of "Hub""#, on: editor)
+        editor.fromOutside {
+            editor.transact {
+                $0.update(hub, as: Tile.self) { $0.frame.origin.y = 300 }
+                $0.insert(ShapeRecord(Tile(CGRect(x: 600, y: 0, width: 100, height: 60), label: "Meeting")))
+            }
+        }
+        let rewound = try run(["rewind", id], on: editor).get()
+        expectEqual([rewound["removed"], rewound["restored"], rewound["reverted"]], [1, 0, 0])
+        expectEqual(labels(in: editor).sorted(), ["Hub", "Meeting"])
+        expectEqual(editor.document[hub]?.box?.minY, 300)
+    },
     test("a dry run says the same and changes nothing") {
         let editor = try checkpointEditor()
         let id = try checkpoint("Draw", on: editor)

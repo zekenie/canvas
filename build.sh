@@ -1337,6 +1337,8 @@ app)
     <string>$BUILD_ID</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>Shows your meetings on the boards you make from your calendar. Never changes your calendar.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSPrincipalClass</key>

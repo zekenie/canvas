@@ -1,0 +1,218 @@
+import AppKit
+import Arrows
+import Calendars
+@_spi(Host) import Canvas
+import CanvasTesting
+import Foundation
+import Frames
+import Geometry
+import GitHub
+import Mentions
+import Scheduling
+import Selection
+import StickyNotes
+import Subboards
+import TableOfContents
+import TestKit
+import TextEditing
+import Titles
+
+// Time set aside on a day, as shipped: a board put down at a time, what's dragged into it, and it dragged into a meeting. It takes the core's drag,
+// Moving's cards, Scheduling's times and Subboards' card together.
+
+@MainActor private final class BlockDesk {
+    let desk: CalendarDesk
+    var editor: CanvasEditor { desk.editor }
+    let meeting: CGRect
+
+    init() throws {
+        desk = try CalendarDesk("Today", [CalendarEvent(key: EventKey("webhooks"), calendar: CalendarName(id: "w", title: "Work", color: "#1BADF8"), title: "Webhooks design",
+                                                        start: dayStart.addingTimeInterval(14 * 3600), end: dayStart.addingTimeInterval(15 * 3600))])
+        desk.editor.turn(GitHubKit.self, on: true)
+        desk.editor.undoHistory.seal()
+        meeting = try require(desk.editor.document.shapes.first { $0.kind == MeetingCard.kind }?.box)
+        desk.editor.viewportDidResize(to: CGSize(width: 1400, height: 900))
+        desk.editor.camera = Camera(origin: CGPoint(x: 0, y: meeting.minY - 300), zoom: 1)
+    }
+
+    func at(_ hour: Double, x: CGFloat = 150) -> CGPoint { CGPoint(x: meeting.minX + x, y: meeting.minY + (hour - 14) * HourScale.hour) }
+
+    /// B and a click at four and a bit: the name being typed.
+    func press() throws -> ShapeID {
+        expect(desk.h.key("b"))
+        desk.h.click(at: desk.h.view(at(16.2)))
+        return try require(editor.document.shapes.last { $0.kind == Subboard.kind }).id
+    }
+
+    func name(_ text: String) throws {
+        let field = try require(editor.makeEditingView()?.view as? TitleField).field
+        field.insertText(text, replacementRange: NSRange(location: 0, length: 0))
+        field.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        editor.undoHistory.seal()
+    }
+
+    func add(_ record: AnyShapeRecord) -> ShapeID {
+        editor.transact { $0.insert(record) }
+        editor.undoHistory.seal()
+        return record.id
+    }
+    func pull(_ number: Int, _ origin: CGPoint) -> ShapeID {
+        add(AnyShapeRecord(ShapeRecord(PullRequestCard(frame: CGRect(origin: origin, size: CGSize(width: 300, height: 120)), pull: PullName("acme/shop#\(number)")))))
+    }
+    func note(_ text: String, _ origin: CGPoint) -> ShapeID {
+        add(AnyShapeRecord(ShapeRecord(StickyNote(frame: CGRect(origin: origin, size: CGSize(width: 200, height: 120)), text: MentionText(plain: text)))))
+    }
+
+    /// Dragged by its middle, or by its right end, to a point; the card lit there.
+    @discardableResult
+    func drag(_ id: ShapeID, to point: CGPoint, byItsEnd: Bool = false, release: Bool = true) throws -> ShapeID? {
+        editor.selectedShapeIDs = []
+        let frame = try require(editor.shapeContext.frame(of: id)), grip = CGPoint(x: byItsEnd ? frame.maxX - 20 : frame.midX, y: frame.midY)
+        desk.h.press(at: desk.h.view(grip))
+        desk.h.drag(to: desk.h.view(grip + CGPoint(x: 20, y: 20)))
+        desk.h.drag(to: desk.h.view(point))
+        let lit = editor.dropTargetID
+        if release {
+            desk.h.release()
+            desk.h.wait(400)
+        }
+        return lit
+    }
+
+    func slot(_ id: ShapeID) -> Slot? { editor.file.record(id)?[SlotProperty.self] }
+    func inside(_ id: ShapeID) -> [ShapeID] { editor.file[BoardID(owner: id)].shapes.map(\.id) }
+}
+
+private func bound(_ id: ShapeID) -> ArrowTerminal { .bound(ArrowBinding(shapeID: id, normalizedAnchor: CGPoint(x: 0.5, y: 0.5), isPrecise: false, isExact: false)) }
+
+private let dayStart: Date = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .gmt
+    return CivilDay("2026-12-28")!.start(in: calendar)
+}()
+
+@MainActor let dayBlockShippedTests = Suite("Time set aside on a day, as shipped", [
+    test("a board put down at a time has it before its name is typed, and is named and undone as one step; Escape leaves it with no name") {
+        let desk = try BlockDesk()
+        let before = desk.editor.file
+        let block = try desk.press()
+        expectEqual(desk.slot(block), Slot("16:00-17:00"))
+        expectEqual(desk.editor.shapeContext.frame(of: block)?.minX, desk.meeting.minX, "in the lane")
+        try desk.name("Reviews")
+        expectEqual(desk.editor.document[block]?[TitleProperty.self], "Reviews")
+        expectEqual(desk.slot(block), Slot("16:00-17:00"))
+        desk.editor.undo()
+        if desk.editor.document[block] != nil { desk.editor.undo() }
+        expectEqual(desk.editor.document[block], nil)
+        expectEqual(desk.editor.file.everyBoard.count, before.everyBoard.count)
+        desk.editor.redo()
+        expectEqual(desk.slot(block), Slot("16:00-17:00"), "and made again")
+    },
+    test("a planned pull request, a note and another board go in, lose their times, and are what the card says; out again, clear of the hours") {
+        let desk = try BlockDesk()
+        let block = try desk.press()
+        try desk.name("Reviews")
+        let right = desk.meeting.maxX + 300
+        let pull = desk.pull(431, CGPoint(x: right, y: desk.meeting.minY)), note = desk.note("Ask sam", CGPoint(x: right, y: desk.meeting.minY + 200))
+        let other = desk.add(AnyShapeRecord(ShapeRecord(Subboard(frame: CGRect(x: right + 300, y: desk.meeting.minY, width: 240, height: 160)))))
+        expectEqual(try desk.drag(pull, to: desk.at(12)), nil, "nothing is there to take it")
+        expect(desk.slot(pull) != nil, "planned for noon")
+        for id in [pull, note, other] {
+            expectEqual(try desk.drag(id, to: desk.at(16.25)), block)
+            expectEqual(desk.editor.selectedShapeIDs, [block])
+            expectEqual(desk.slot(id), nil)
+        }
+        expectEqual(Set(desk.inside(block)), [pull, note, other])
+        let frames = [pull, note, other].compactMap { desk.editor.frame(inFile: $0) }
+        expect(zip(frames, frames.dropFirst()).allSatisfy { $0.maxX < $1.minX }, "in a row, in the order they went: \(frames)")
+        let said = desk.editor.accessibleDescription(of: block)?.value ?? ""
+        expect(said.hasSuffix("#431. Ask sam. 1 more"), said)
+        desk.editor.transact { $0.update(block) { $0[SlotProperty.self] = Slot("16:00-18:00") } }
+        let all = desk.editor.accessibleDescription(of: block)?.value ?? ""
+        expect(all.contains("#431") && all.hasSuffix("Ask sam. Untitled Subboard"), all)
+        desk.editor.undo()
+        expectEqual(desk.slot(block), Slot("16:00-17:00"), "its own time stays")
+
+        desk.editor.undo()
+        expectEqual(Set(desk.inside(block)), [pull, note])
+        expect(desk.editor.document[other] != nil)
+        desk.editor.redo()
+        desk.editor.showBoard(BoardID(owner: block))
+        desk.editor.selectedShapeIDs = [pull]
+        let frame = try require(desk.editor.frame(inFile: pull))
+        desk.editor.camera = Camera(origin: CGPoint(x: frame.minX - 100, y: frame.minY - 100), zoom: 1)
+        let menu = try require(desk.desk.h.secondaryClick(at: desk.desk.h.view(CGPoint(x: frame.midX, y: frame.maxY - 10))))
+        try menu.choose("Move To", try require(menu.item(withTitle: "Move To")?.submenu?.items.map(\.title).last))
+        let landed = try require(desk.editor.document[pull]?.box), card = try require(desk.editor.shapeContext.frame(of: block))
+        expect(landed.minX > card.maxX, "\(landed) right of \(card)")
+        expectEqual(desk.slot(pull), nil, "beside the hours, not on them")
+    },
+    test("what stayed on the day isn't on the card, though an arrow from what went in reaches it") {
+        let desk = try BlockDesk()
+        let block = try desk.press()
+        try desk.name("Reviews")
+        let right = desk.meeting.maxX + 300
+        let pull = desk.pull(431, CGPoint(x: right, y: desk.meeting.minY)), note = desk.note("Ask sam", CGPoint(x: right, y: desk.meeting.minY + 200))
+        _ = desk.add(AnyShapeRecord(ShapeRecord(Arrow(start: bound(pull), end: bound(note)))))
+        expectEqual(try desk.drag(pull, to: desk.at(16.25)), block)
+        expect(desk.inside(block).count > 1, "a pill stands for the note there")
+        expect(desk.editor.document[note] != nil)
+        let said = desk.editor.accessibleDescription(of: block)?.value ?? ""
+        expect(said.contains("#431") && !said.contains("Ask sam") && !said.contains("more"), said)
+    },
+    test("dropped on a meeting, it goes in with what it holds, its own size again and with no time") {
+        let desk = try BlockDesk()
+        let block = try desk.press()
+        try desk.name("Reviews")
+        let note = desk.note("Ask sam", CGPoint(x: desk.meeting.maxX + 300, y: desk.meeting.minY))
+        try desk.drag(note, to: desk.at(16.25))
+        let card = try require(desk.editor.document.shapes.first { $0.kind == MeetingCard.kind }).id
+        expectEqual(try desk.drag(block, to: desk.at(14.5)), card)
+        expect(desk.inside(card).contains(block))
+        expectEqual(desk.inside(block), [note])
+        expectEqual(desk.slot(block), nil)
+        expectEqual(desk.editor.frame(inFile: block)?.size, Subboard.defaultSize)
+        desk.editor.undo()
+        expectEqual(desk.slot(block), Slot("16:00-17:00"))
+        expectEqual(desk.inside(block), [note])
+    },
+    test("a frame put down over it holds it from then on, at the time it had") {
+        let desk = try BlockDesk()
+        let block = try desk.press()
+        try desk.name("Reviews")
+        let card = try require(desk.editor.shapeContext.frame(of: block))
+        let frame = desk.add(AnyShapeRecord(ShapeRecord(Frame(frame: CGRect(x: desk.meeting.maxX + 200, y: desk.meeting.minY, width: 460, height: 300)))))
+        let from = try require(desk.editor.document[frame]?.box), to = CGPoint(x: card.minX - 40, y: card.minY + 25)
+        desk.editor.selectedShapeIDs = [frame]
+        let grip = CGPoint(x: from.minX + 200, y: from.maxY - 30)
+        desk.desk.h.press(at: desk.desk.h.view(grip))
+        desk.desk.h.drag(to: desk.desk.h.view(CGPoint(x: grip.x - 60, y: grip.y + 20)))
+        desk.desk.h.drag(to: desk.desk.h.view(grip + (to - from.origin)))
+        desk.desk.h.release()
+        desk.desk.h.wait(400)
+        expectEqual(desk.editor.document[block]?.container, frame)
+        expectEqual(desk.slot(block), Slot("16:00-17:00"))
+        expectEqual(desk.editor.shapeContext.frame(of: block), card)
+    },
+    test("while a card would take what's dragged no time is outlined for it; with ⌘ held it's laid down there, and one is") {
+        let desk = try BlockDesk()
+        let block = try desk.press()
+        try desk.name("Reviews")
+        let note = desk.pull(431, CGPoint(x: desk.meeting.maxX + 300, y: desk.meeting.minY))
+        let card = try require(desk.editor.shapeContext.frame(of: block)), beside = desk.desk.h.view(CGPoint(x: card.maxX + 60, y: card.midY))
+        @MainActor func wash() -> NSColor? { renderBitmap(desk.editor, size: CGSize(width: 1400, height: 900)).colorAt(x: Int(beside.x), y: Int(beside.y)) }
+        let plain = wash()
+        expectEqual(try desk.drag(note, to: desk.at(16.25), byItsEnd: true, release: false), block)
+        expectEqual(wash(), plain, "nothing beside the card")
+        desk.desk.h.hold(.command)
+        expectEqual(desk.editor.dropTargetID, nil)
+        expect(wash() != plain, "outlined beside it")
+        desk.desk.h.hold([])
+        desk.desk.h.wait(400)
+        expectEqual(desk.editor.dropTargetID, block)
+        desk.desk.h.escape()
+        desk.desk.h.release()
+        expectEqual(desk.inside(block), [])
+        expect(desk.editor.document[note] != nil)
+    },
+])

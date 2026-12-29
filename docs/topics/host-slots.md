@@ -19,12 +19,12 @@ In the guide, `docs/plugin-system.md`: [Host slots](../plugin-system.md#host-slo
   A module that imported every plugin, Composition, used to join them (`boardChrome`, `detailPanel`, `boardPath`, `coveredTop`, `boardName`, `settings`,
   `help` and `commands(in:)`); it's gone, and nothing joins them now.
   The core (`Sources/Canvas/Plugins/HostSlots.swift`, which imports SwiftUI, since its slots hold views, and the wire,
-  whose types the commands are said in) declares what passes between them: twelve extension points, each the core's (`owner` is `.core`, so always installed),
+  whose types the commands are said in) declares what passes between them: fourteen extension points, each the core's (`owner` is `.core`, so always installed),
   each conformed in an extension with a `summary`.
   A plugin contributes from its own `register`, with no plugin value of its own for it (nothing can be missing),
   and a list without the plugin is a window without its piece.
   It knows no plugin and no window.
-- **The thirteen slots**, what a plugin says and what the host reads (all `Registry` extensions, public):
+- **The fourteen slots**, what a plugin says and what the host reads (all `Registry` extensions, public):
   - Views over the canvas (`HostOverlays`, a list in plugin order, a later one over an earlier; the report's `host overlay`):
     `registrar.hostOverlay(alignment:coveredTop:) { editor, onExit in … }` (`alignment` `.center` and `coveredTop` zero by default).
     Read as `registry.hostOverlays` (`HostOverlay`: `alignment`, `coveredTop`, `view(for:onExit:)`) and `registry.hostCoveredTop(on:)`,
@@ -72,6 +72,16 @@ In the guide, `docs/plugin-system.md`: [Host slots](../plugin-system.md#host-slo
   - The window's subtitle (`WindowSubtitles`, keyed, at most one; `window subtitle`): `registrar.windowSubtitle { editor in … }`, nil for none.
     Read as `registry.windowSubtitle(for:)`.
     Shipped: Boards, the board shown's crumb's title, none on the root.
+  - The files a plugin can start (`NewFiles`, keyed by menu and title, in plugin order; `new file Today`):
+    `registrar.newFile(title, in: menu) { NewFile(…) }`, or `registrar.newFile(title, in: menu, asking: { done in form })` for one asked something first.
+    Read as `registry.newFiles` (`NewFileItem`: `menu`, `title`, `file` or `form`).
+    A `NewFile` is its `name`, its `kits` and what is on it (`start`); `BoardDocument.start(_:)` writes it (`editor.start(new)`, from outside, so no
+    step and no edit) and calls the board that until it has a file, the name its save offers too.
+    `BoardMenus.newFiles(registry)` puts a submenu a `menu` after File ▸ New, none where no plugin gives one; `NewBoards` (CanvasUI) runs an item,
+    with no board open too, and shows a form in one `SecondaryWindow`: asked again it's that window, another item's replaces it, and `done` counts once.
+    `NewBoards.shared.show` and `bringForward` are what a test replaces to see the board made and the window without opening either.
+    CanvasUITests' `newBoardsTests`.
+    Shipped: none yet.
   - Settings panes (`SettingsPanes`, keyed by title, in plugin order; `settings pane Claude`): `registrar.settingsPane(title) { … }`,
     the view made each time the window opens, handed no editor.
     Read as `registry.settingsPanes` (`SettingsPane`: `title`, `view()`).

@@ -448,6 +448,12 @@ final class ShapeIndex {
         return bounds
     }
 
+    /// The union of the extents of the shapes that reach into `rect`, whole; null with none. As `bounds(in:)`, only shapes that are somewhere count.
+    func bounds(touching rect: CGRect, in context: ShapeContext) -> CGRect {
+        let list = paintList(in: context)
+        return positions(touching: rect, in: context).reduce(.null) { Self.isBounded(list.extents[$1]) ? $0.union(list.extents[$1]) : $0 }
+    }
+
     /// Keeps `knownBounds` as one extent changes: they take in the new extent, unless the old one
     /// held one of their edges and the new one no longer reaches it, when they may shrink, and are
     /// worked out again when next asked. (So dragging a shape out past the edge costs nothing.)

@@ -11,10 +11,11 @@ public protocol UndoParticipant: EditorService {
 /// What happened to a board's history, for the host that counts the board's changes: a step
 /// `began` (the board is edited), was `discarded` (it came to nothing: as it was), `closed` (it's on
 /// the stack, to undo), was undone (`undid`) or redone (`redid`); or the history was `cleared` (a
-/// new document).
+/// new document). And no step's: something `cameFromOutside` the file that is worth saving it for
+/// (`CanvasEditor.fromOutside(worthSaving:_:)`).
 @_spi(Host)
 public enum UndoEvent: Sendable, Equatable {
-    case began, discarded, closed, undid, redid, cleared
+    case began, discarded, closed, undid, redid, cleared, cameFromOutside
 }
 
 /// A file's undo and redo: one per editor, so one per board file, whatever board of it is shown.
@@ -159,6 +160,10 @@ public final class UndoHistory {
     private var lastRun: (key: AnyHashable, step: OpenStep, at: Int)?
     /// A commit is under way (`willCommit`): what a step closing then would finish with is dropped.
     private var isCommitting = false
+    /// What a commit from outside the file is taken into the steps with, once it's in the file and before anybody hears it.
+    var willTakeIn: (() -> Void)?
+    /// What the commits from outside under way finish with (`finishing`), which is from outside too.
+    private var outside = Finishes()
 
     init() {}
 
@@ -230,6 +235,84 @@ public final class UndoHistory {
 
     /// An action is under way (a press, a key, a command, a group): it owns the open step.
     var isInAction: Bool { depth > 0 }
+
+    /// Somebody is in the middle of something: an action, a press, a key held for its repeats, or a commit on another board. What
+    /// comes from outside the file waits (`CanvasEditor.canTakeFromOutside`).
+    var isBusy: Bool {
+        if case .held? = open?.holder { return true }
+        return depth > 0 || isInPress || recorded != nil
+    }
+
+    /// Whether a step to undo or redo, or the one open, was made on the board a shape owns, or reached it, so would put back what was
+    /// on it: what something outside the file keeps there (`CanvasEditor.fromOutside(_:)`) isn't taken out of the file while one does.
+    public func needsBoard(of id: ShapeID) -> Bool {
+        guard let file = editor?.file else { return false }
+        // Its own board, and each under one of the shapes there, a board now empty too.
+        var boards: Set<BoardID> = [BoardID(owner: id)], next = [BoardID(owner: id)]
+        while let board = next.popLast() {
+            for shape in file[board].shapes where boards.insert(BoardID(owner: shape.id)).inserted { next.append(BoardID(owner: shape.id)) }
+        }
+        return reaches(boards)
+    }
+
+    /// Whether a step was made on one of `boards`, or reached one.
+    func reaches(_ boards: Set<BoardID>) -> Bool {
+        guard !boards.isEmpty else { return false }
+        func reaches(_ delta: DocumentDelta) -> Bool { boards.contains(delta.board) || delta.boards.keys.contains(where: boards.contains) }
+        return undos.contains { reaches($0.delta) } || redos.contains { reaches($0.delta) }
+            || open.map { step in boards.contains(step.builder.board) || boards.contains(where: step.builder.holds) } ?? false
+    }
+
+    /// Takes a commit from outside the file into every step there is (`CanvasEditor.fromOutside(_:)`), as though what it wrote had
+    /// been so before the first of them. The steps are what differs between the file at one moment and at the next, so the file is taken
+    /// back through those to undo, and on through those to redo, and at each moment has the news put in it (`OutsideNews.taken(into:)`):
+    /// what differs then is the step. So each undoes and redoes exactly what somebody did, over the file as it is, whichever boards
+    /// the outside took things to or from. Costs what the steps changed, and the boards the commit wrote for each.
+    func takeIn(from old: CanvasFile, to new: CanvasFile, on board: BoardID, _ changes: ChangeSet) {
+        guard let editor, !undos.isEmpty || !redos.isEmpty || open != nil else { return }
+        let news = OutsideNews(from: old, to: new, on: board, changes, registry: editor.registry, layout: editor.layoutSource)
+        let now = news.taken(already: new)
+        func rebased(_ step: Step, from before: OutsideNews.Taken, to after: OutsideNews.Taken) -> Step {
+            Step(name: step.name, delta: step.delta.takingIn(news, from: before, to: after), before: step.before, after: step.after, byAgent: step.byAgent)
+        }
+        let count = undos.count
+        var file = old, after = now
+        if let builder = open?.builder {
+            file.apply(builder.delta(now: old).inverted)
+            let before = news.taken(into: file)
+            open?.builder.takeIn(news, from: before, to: now)
+            after = before
+        }
+        for index in undos.indices.reversed() {
+            file.apply(undos[index].delta.inverted)
+            let before = news.taken(into: file)
+            // The last run goes on from where its step, the newest, began.
+            if index == count - 1, lastRun?.at == count { lastRun?.step.builder.takeIn(news, from: before, to: after) }
+            undos[index] = rebased(undos[index], from: before, to: after)
+            after = before
+        }
+        (file, after) = (old, now)
+        for index in redos.indices.reversed() {
+            file.apply(redos[index].delta)
+            let next = news.taken(into: file)
+            redos[index] = rebased(redos[index], from: after, to: next)
+            after = next
+        }
+        // One the outside left nothing of has nothing to undo.
+        undos.removeAll { $0.delta.isEmpty }
+        redos.removeAll { $0.delta.isEmpty }
+        if undos.count != count || lastRun?.at != count { lastRun = nil }
+        far = nil
+    }
+
+    func takeInWaiting() {
+        let waiting = willTakeIn
+        willTakeIn = nil
+        waiting?()
+    }
+
+    /// Runs what the commits from outside finish with, as commits from outside.
+    func finishOutside() { runFinishes { outside.take() } }
 
     // MARK: Grouping
 
@@ -306,6 +389,7 @@ public final class UndoHistory {
     /// Asked by a service as it hears a commit, it is that commit's step that takes it, and where the commit is a step of
     /// its own it closes once every service has it: how what follows from a commit is written in its step. A commit on a
     /// board that isn't shown (`transact(on:)`) is always one, and its body commits on that board (`openBoard`) to be in it.
+    /// What a commit from outside the file is finished with (`CanvasEditor.fromOutside(_:)`) is from outside too, and no step's.
     @discardableResult
     public func finishing(_ key: AnyHashable, _ body: @escaping @MainActor () -> Void) -> Bool {
         // What follows from what the app wrote by itself it writes by itself too, whenever the step closes.
@@ -314,7 +398,9 @@ public final class UndoHistory {
             let plain = body
             body = { [weak editor] in editor?.byItself { plain() } }
         }
-        if recorded != nil {
+        if editor?.isFromOutside == true {
+            outside.ask(key, body)
+        } else if recorded != nil {
             recorded?.finishes.ask(key, body)
         } else if open != nil {
             open?.finishes.ask(key, body)

@@ -131,6 +131,7 @@ enum CardDrawing {
 /// The fields of a card's words: what each is laid out as (`CardPieces`) and found by (`FindableText.field`).
 enum CardWordsField {
     static let title = "title"
+    static let number = "number"
     static let says = "says"
     static func line(_ index: Int) -> String { "line \(index)" }
     static func rowTitle(_ name: PullName) -> String { "title of \(name.short)" }

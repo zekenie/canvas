@@ -114,20 +114,23 @@ extension CanvasEditor {
     /// The view's clear part changed (its size, or what the host covers of it, `coveredEdges`): a view
     /// kept (`animateCamera(toFit:…)`, `keepInViewWhileSettling`) whose time isn't up and whose camera
     /// nothing else has moved since (where the camera is headed is where it was left), and which the
-    /// clear part now leaves part of out, is kept in what is clear of it: a fit fitted again, a rect
+    /// clear part now leaves part of out (or, as a file opens, whichever way it changed), is kept in what is clear of it: a fit fitted again, a rect
     /// brought back into view, easing there over `easing` when given (a pane coming in over the canvas),
     /// else while the camera's move is under way, at once otherwise; services hear it (`viewWasKept`),
     /// the move being no one's.
     func keepViewAfterViewChange(easing: Duration? = nil) {
         guard let kept = keptView else { return }
         guard scheduler.now < kept.until, cameraTarget == kept.camera else { return keptView = nil }
-        // Only a clear part that leaves part of it out: one wider again (the inspector going back out) moves nothing.
+        // Only a clear part that leaves part of it out: one wider again (the inspector going back out) moves nothing. But what a file opens on is
+        // fitted to its window, which begins small and grows.
         let view = unobscuredViewport
-        guard !view.isEmpty, !kept.camera.toWorld(view).contains(kept.rect) else { return }
+        guard !view.isEmpty, kept.isArrival || !kept.camera.toWorld(view).contains(kept.rect) else { return }
         let target: Camera
         switch kept.keeping {
         case .fit(let inset, let maxZoom):
             target = Camera(fitting: kept.rect, in: view, inset: inset, maxZoom: maxZoom)
+        case .board(let maxZoom):
+            target = boardFit(maxZoom: maxZoom) ?? kept.camera
         case .inView:
             guard session == nil else { return }
             var moved = kept.camera
@@ -342,6 +345,8 @@ struct KeptView {
     enum Keeping {
         /// Fitted again into what is clear of the view.
         case fit(inset: CGFloat, maxZoom: CGFloat)
+        /// The same, of all there is on the board (`boardFit`).
+        case board(maxZoom: CGFloat)
         /// Brought back into view by as little as it takes, if the view leaves part of it out.
         case inView
     }
@@ -350,6 +355,8 @@ struct KeptView {
     let keeping: Keeping
     var camera: Camera
     let until: Duration
+    /// It is what a file opened on (`fitOnArrival`).
+    var isArrival = false
 }
 
 /// Which way a pan by the keys moves the view over the board (`CanvasEditor.pan`): `.right` shows
@@ -389,8 +396,8 @@ extension CanvasEditor {
         animateCamera(to: target, duration: Style.panDuration, easing: Self.easeOutCubic)
     }
 
-    /// Whether Home and End have somewhere to go: the board has shapes, and the view a size.
-    var canScrollToEnds: Bool { canPan && !shapeBounds.isNull }
+    /// Whether Home and End have somewhere to go: the board has something on it (`boardBounds`), and the view a size.
+    var canScrollToEnds: Bool { canPan && !boardBounds.isNull }
 
     /// Home: the start of the board's shapes in view at the zoom it has, their top left
     /// `Style.firstVisitInset` / 2 in from the view's clear part's, as a document's Home shows its
@@ -402,7 +409,7 @@ extension CanvasEditor {
 
     private func scroll(toEnd: Bool) {
         guard canScrollToEnds else { return }
-        let bounds = shapeBounds, view = unobscuredViewport, margin = Style.firstVisitInset / 2
+        let bounds = boardBounds, view = unobscuredViewport, margin = Style.firstVisitInset / 2
         var target = cameraTarget
         let zoom = target.zoom
         /// The world coordinate at the view's origin along one way: the shapes' `low`...`high` centered in
@@ -430,8 +437,8 @@ extension CanvasEditor {
     /// the first.
     var zoomOutStop: Int? { Camera.zoomStops.last { $0 < zoomPercentage } }
 
-    /// Whether Zoom to Fit has something to fit: the board shown has shapes, and the view a size.
-    var canZoomToFit: Bool { !unobscuredViewport.isEmpty && !shapeBounds.isNull }
+    /// Whether Zoom to Fit has something to fit: the board shown has something on it (`boardBounds`), and the view a size.
+    var canZoomToFit: Bool { !unobscuredViewport.isEmpty && !boardBounds.isNull }
 
     /// Zooms to `percent` around the middle of what shows of the board: the part of the view the host
     /// leaves clear (`unobscuredViewport`), between the title bar, the sidebar and the inspector, which
@@ -443,12 +450,36 @@ extension CanvasEditor {
         animateCamera(to: target, duration: Style.zoomDuration)
     }
 
+    /// The camera that shows all of the board shown (`boardBounds`) in the middle of the part of the view the host leaves clear
+    /// (`unobscuredViewport`), with a first visit's margin, no closer than `maxZoom`; nil with nothing to fit, or before the view has a size.
+    ///
+    /// Where that leaves a shape under a corner the host covers (`coveredCorners`: the minimap) and there's room, the board is moved out from
+    /// under it by as little as it takes, at the same zoom, `Style.keepInViewMargin` clear. Without the room, with all there is on the board still
+    /// in view, it's left in the middle: a corner is no edge, and no reason to show a board smaller or in part.
+    func boardFit(maxZoom: CGFloat = Camera.zoomRange.upperBound) -> Camera? { boardFit(on: board, shapeContext, shapeIndex, maxZoom: maxZoom) }
+
+    /// The same for a board as `shapes` and `index` read it, shown or not.
+    func boardFit(on target: BoardID, _ shapes: ShapeContext, _ index: ShapeIndex, maxZoom: CGFloat) -> Camera? {
+        let bounds = index.bounds(in: shapes).union(boardArea(of: target)), clear = clearView(on: target)
+        guard !clear.rect.isEmpty, !bounds.isNull else { return nil }
+        var camera = Camera(fitting: bounds, in: clear.rect, inset: Style.firstVisitInset, maxZoom: maxZoom)
+        let margin = Style.keepInViewMargin
+        for corner in clear.covered {
+            let under = index.bounds(touching: camera.toWorld(corner), in: shapes)
+            guard !under.isNull else { continue }
+            let room = ClearView(rect: clear.rect.insetBy(dx: margin, dy: margin))
+            guard let way = room.way(of: camera.toView(under), outOf: corner.insetBy(dx: -margin, dy: -margin), keeping: camera.toView(bounds)) else { continue }
+            camera.pan(by: way)
+        }
+        return camera
+    }
+
     /// The margin a board's first visit fits its shapes with, view points in all (half on each side),
     /// as Zoom to Fit does: for a picture of a board that shows it as a first visit would
     /// (the core's `BoardPicture`).
     @_spi(Host) public static var firstVisitInset: CGFloat { Style.firstVisitInset }
 
-    /// Every shape of the board shown in view: fitted into what the host leaves clear of the view
+    /// Every shape of the board shown in view, and what is on its floor (`boardBounds`): fitted into what the host leaves clear of the view
     /// (`unobscuredViewport`) with a board's first visit's margin, as close as the zoom goes
     /// (tldraw's zoomToFit). Does nothing on an empty board, or before the view has a size.
     ///
@@ -458,8 +489,7 @@ extension CanvasEditor {
     /// leaves the camera elsewhere, and showing another board clears it (`show`), so the next fit
     /// remembers the camera it leaves.
     func zoomToFit() {
-        guard canZoomToFit else { return }
-        let fit = Camera(fitting: shapeBounds, in: unobscuredViewport, inset: Style.firstVisitInset)
+        guard canZoomToFit, let fit = boardFit() else { return }
         // Back only while a fit now would be that fit: a resized view (the inspector shown) or shapes
         // added or taken away since make it a fit again.
         if let memory = cameraBeforeFit, cameraTarget == memory.fit, fit == memory.fit {

@@ -16,6 +16,22 @@ extension CanvasEditor {
     /// Whether the file is as `state` has it: nothing changed since, or all of it changed back. False for another editor's.
     public func isAt(_ state: FileState) -> Bool { state.of == ObjectIdentifier(self) && storedFile == state.file }
 
+    /// `state` as it would be had what a commit from outside wrote (`ChangeSet.fromOutside`) been so when it was kept, as the
+    /// history's steps take such a commit in: what keeps a state to put back asks this as it hears one, so that a restore
+    /// puts back only what somebody did. A shape the outside made is in it, one it took out isn't (nor the boards under it),
+    /// and one it moved or wrote keeps what somebody changed of it since. `state` itself for another commit or editor.
+    public func takingIn(_ changes: ChangeSet, into state: FileState) -> FileState {
+        guard changes.fromOutside, state.of == ObjectIdentifier(self) else { return state }
+        let before = changes.priorBoards
+        var written: [BoardID: Set<ShapeID>] = [:]
+        for other in changes.boardsReached.union(before.keys) {
+            written[other] = ChangeSet(from: before[other] ?? CanvasDocument(), to: storedFile[other]).shapeIDs
+        }
+        let news = OutsideNews(written, old: { before[$0] ?? CanvasDocument() }, new: storedFile, fileValues: changes.fileValues,
+                               registry: registry, layout: layoutSource)
+        return FileState(file: news.taken(into: state.file).file, of: state.of)
+    }
+
     /// What `restore(state)` would do, as its commit would say it: the shapes it would add, change and remove on the board
     /// shown, those it would change on other boards (`elsewhere`), the boards it would bring back or take out, and the file's
     /// values it would set. Nil for another editor's state. Costs what differs: the boards the two share are passed over.

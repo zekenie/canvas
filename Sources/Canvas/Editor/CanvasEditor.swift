@@ -184,7 +184,7 @@ public final class CanvasEditor {
         didSet {
             guard coveredEdges != oldValue else { return }
             // Eased as a pane slides in or out; at once as one is resized, following the drag.
-            keepViewAfterViewChange(easing: coveredEdges.hasSameSides(as: oldValue) ? nil : Style.coveredEdgesDuration)
+            keepViewAfterViewChange(easing: coveredEdges.hasSameSides(as: oldValue) || isArriving ? nil : Style.coveredEdgesDuration)
             cardFollowsCamera()
             delegate?.editorCoveredEdgesDidChange(self)
         }
@@ -248,8 +248,14 @@ public final class CanvasEditor {
 
     /// How much of the clear part's corners the host's own views over the canvas cover, in view points from each corner (the
     /// minimap, bottom-left, while it shows; `CoveredCorners`). None unless the host says. A fit fills the clear part
-    /// (`unobscuredViewport`) whatever its corners; what keeps one shape in view reads `clearView`, which leaves them out.
-    @_spi(Host) @ObservationIgnored public var coveredCorners = CoveredCorners()
+    /// (`unobscuredViewport`) whatever its corners, a whole board's then moved off them where there's room (`boardFit`); what keeps
+    /// one shape in view reads `clearView`, which leaves them out.
+    @_spi(Host) @ObservationIgnored public var coveredCorners = CoveredCorners() {
+        didSet {
+            // The minimap comes to its corner after the view has a size: what a file opens on is fitted again, clear of it.
+            if coveredCorners != oldValue, isArriving { keepViewAfterViewChange() }
+        }
+    }
 
     /// The part of the view a shape is kept in, in view points: the clear part (`unobscuredViewport`), less the corners of it the
     /// host's views cover (`coveredCorners`). What a reveal by the least pan (`animateCamera(toShow:…)`), the caret kept in view
@@ -309,6 +315,21 @@ public final class CanvasEditor {
         }
     }
     private var hintedID: ShapeID?
+
+    /// The shape that takes what the drag under way moves, were it let go now (`registrar.translationTaker`: a card that keeps
+    /// it on its board), drawn lit: what shows where the drag would leave the shapes shows nothing while there is one. Nil with
+    /// no drag, and over anything else.
+    public internal(set) var dropTargetID: ShapeID? {
+        didSet { if dropTargetID != oldValue { setNeedsDisplay() } }
+    }
+    /// The drag's, till it's let go: which shape would take what it moves where the pointer rests, asked as the lit one changes.
+    @ObservationIgnored var lookForDropTarget: (@MainActor () -> ShapeID?)?
+
+    /// Whether what the drag under way moves would go back, were it let go now: a read-only container is under it, or one that
+    /// refuses it. What shows where the drag would leave the shapes shows nothing meanwhile.
+    public internal(set) var refusesDrop = false {
+        didSet { if refusesDrop != oldValue { setNeedsDisplay() } }
+    }
 
     /// A part of the hinted shape lit as the target (a row a connection would end on: `PartedShape`), its rect from the shape's
     /// kept geometry (`ShapeGeometry.parts`) drawn in the hint's color. Set after `hintedShapeID`, which clears it whenever it
@@ -373,6 +394,8 @@ public final class CanvasEditor {
         get { isPressing ? runningSession : nil }
         set {
             runningSession = newValue
+            // The drag it was lit for is over, however it ended.
+            if newValue == nil { (dropTargetID, lookForDropTarget, refusesDrop) = (nil, nil, false) }
             // A press's drag goes by where shapes are: a glide under way ends there.
             if newValue != nil { endGlides() }
             if (newValue != nil) != isPressing { isPressing = newValue != nil }
@@ -409,6 +432,8 @@ public final class CanvasEditor {
     @ObservationIgnored private var hearing: [Hearing] = []
     /// What waits for every service to have settled the change being delivered (`onceSettled`).
     @ObservationIgnored private var onceSettledBodies: [@MainActor () -> Void] = []
+    /// What of it was asked under a key, and hasn't run (`onceSettled(_:_:)`).
+    @ObservationIgnored private var onceSettledKeys: Set<AnyHashable> = []
     /// A cursor asked for while a change is delivered: asked of the host once it's over.
     @ObservationIgnored private var cursorAsked = false
     /// The card was asked to follow the camera while a change is delivered (`cardFollowsCamera`): it is asked again once the
@@ -419,6 +444,10 @@ public final class CanvasEditor {
     @ObservationIgnored private(set) var isTransacting = false
     /// What is written now the app writes by itself (`byItself(_:)`).
     @ObservationIgnored private(set) var isByItself = false
+    /// What is written now comes from outside the file (`fromOutside(_:)`).
+    @ObservationIgnored private(set) var isFromOutside = false
+    /// How many commits have come from there.
+    @ObservationIgnored private var outsideCommits = 0
     /// Undo or redo is putting a step's records back: nothing may transact.
     @ObservationIgnored var isApplying = false
     /// What a rehearsal was made from (`rehearsal()`): the editor and its file as it was then, which `adopt` holds the
@@ -544,6 +573,8 @@ public final class CanvasEditor {
     @ObservationIgnored var cameraBeforeFit: (before: Camera, fit: Camera)?
     /// What the camera keeps in view while the view around it settles (CanvasEditor+Camera.swift).
     @ObservationIgnored var keptView: KeptView?
+    /// The board shown is still to be fitted into the view, which has no size yet (`fitOnArrival`).
+    @ObservationIgnored var fitsOnArrival = false
     /// What an editing view begun as a press was let go (on the shape that press put down) asked to have in view, until the press
     /// is over (`keepInView`, CanvasEditor+Camera.swift).
     @ObservationIgnored var askedAtRelease: (rect: CGRect, id: ShapeID, skippingNudges: Bool)?
@@ -573,6 +604,10 @@ public final class CanvasEditor {
     @ObservationIgnored var pressLocation: CGPoint?
     @ObservationIgnored var pressDragged = false
     @ObservationIgnored var lastPointer: Pointer?
+    /// The pointer of the press under way, from the press until the step it makes has closed, each drag and the release among
+    /// them: what a service goes by as a drag's commits reach it, and as its step closes, where the pointer says more than where
+    /// the shapes are. Nil otherwise: under a key, a command or an agent.
+    @ObservationIgnored public internal(set) var pressPointer: Pointer?
     @ObservationIgnored var edgeScrollTick: ScheduledTask?
     @ObservationIgnored var edgeScrollTime: CGFloat = 0
     @ObservationIgnored var isFollowingCamera = false
@@ -761,6 +796,18 @@ public final class CanvasEditor {
         onceSettledBodies.append(body)
     }
 
+    /// `onceSettled` under a key: asked again with the same one before it has run, it runs once. For a look many may ask for as they
+    /// take one change in, among them whoever a busy service told.
+    public func onceSettled(_ key: some Hashable, _ body: @escaping @MainActor () -> Void) {
+        guard delivery != nil else { return body() }
+        let key = AnyHashable(key)
+        guard onceSettledKeys.insert(key).inserted else { return }
+        onceSettledBodies.append { [weak self] in
+            self?.onceSettledKeys.remove(key)
+            body()
+        }
+    }
+
     var currentTool: any Tool { tools[currentToolID]! }
     public var shapeContext: ShapeContext { ShapeContext(document: document, registry: registry, camera: camera, index: shapeIndex, layout: layoutSource) }
 
@@ -816,6 +863,43 @@ public final class CanvasEditor {
         return try body()
     }
 
+    /// Runs `body`, in which a plugin writes what something outside the file keeps in it: a calendar's meetings, where the
+    /// calendar has them now. Nobody edits the file by it, so what commits in it (`transact`, on any board) is no undo step,
+    /// leaves what there is to undo and redo, and doesn't mark the file edited: it's saved with the next edit, and worked out
+    /// again when the file opens without one. Shapes a rule holds only themselves (`registrar.readOnlyShapes(leavingBoardsOpen:)`)
+    /// are written by it; a locked one, and what is on a locked board, is as closed to it as to anybody. It makes no room
+    /// (`Transaction.makeRoom()`), and its commits say so (`ChangeSet.fromOutside`).
+    ///
+    /// The steps there are take it in as though it had always been so (`UndoHistory.takeIn`): undoing a note put on a day's board
+    /// takes the note back, and leaves the meetings there where the calendar has them. A commit that would take out of the file a
+    /// board a step was made on or reached commits nothing, since that step could never be undone or redone: a caller that
+    /// deletes asks first (`undoHistory.needsBoard(of:)`).
+    ///
+    /// `worthSaving`: a file that is on disk is saved for what `body` committed, if it committed anything, though nobody edited it: what
+    /// reading it again later may not bring back.
+    ///
+    /// Only while nobody is at work on the file (`canTakeFromOutside`): anything else is a mistake (a precondition failure).
+    @discardableResult
+    public func fromOutside<T>(worthSaving: Bool = false, _ body: () throws -> T) rethrows -> T {
+        if isFromOutside { return try body() }
+        precondition(canTakeFromOutside, "what comes from outside the file waits for a press, a key, an action or a change under way (canTakeFromOutside)")
+        isFromOutside = true
+        let commits = outsideCommits
+        defer {
+            isFromOutside = false
+            if worthSaving, outsideCommits != commits { undoHistory.didChange?(.cameFromOutside) }
+        }
+        return try byItself {
+            defer { undoHistory.finishOutside() }
+            return try body()
+        }
+    }
+
+    /// Whether what comes from outside the file may be written now (`fromOutside(_:)`): no press is held, no key whose repeats are
+    /// one step, no action or transaction is under way, and no change is being delivered. A caller told no asks again later
+    /// (`editor.scheduler`), and hears of the commit or the board shown that ends most of what it waits for.
+    public var canTakeFromOutside: Bool { canTransact && session == nil && !undoHistory.isBusy }
+
     /// Whether a transaction may begin now: none is under way, no change is being delivered, and no step
     /// is being put back. What a view that commits as it's torn down asks first (a row's draft, as editing ends).
     public var canTransact: Bool { !isApplying && delivery == nil && !isTransacting }
@@ -826,16 +910,18 @@ public final class CanvasEditor {
         precondition(!isApplying, "nothing may transact while undo or redo puts a step back (a service's documentDidChange, say)")
         precondition(delivery == nil, "nothing may transact while services hear a change (a service's documentDidChange, say)")
         precondition(!isTransacting, "transactions don't nest; use the one you were given")
-        if !isReplacingFile { undoHistory.willTransact(coalescing: key, origin: origin) }
+        let isStep = !isReplacingFile && !isFromOutside
+        if isStep { undoHistory.willTransact(coalescing: key, origin: origin) }
         isTransacting = true
         var transaction = Transaction(document: document, board: board, isBoardReadOnly: isBoardReadOnly, registry: registry, camera: camera,
                                       keys: stackingKeys, file: fileAccess, layout: layoutSource)
+        transaction.comes(fromOutside: isFromOutside)
         let result: T
         do {
             defer { isTransacting = false }
             result = try body(&transaction)
             // What it grew makes room below it, in the same step (MakingRoom.swift).
-            if !isReplacingFile { transaction.makeRoom() }
+            if isStep { transaction.makeRoom() }
         }
         // What it moved onto another board and put down nowhere there is judged where it is: refused, it
         // can't go back alone, so nothing commits.
@@ -845,7 +931,9 @@ public final class CanvasEditor {
         }
         // Committing can end editing, and an editing view may save as it closes: outside the
         // transaction, so it can.
-        if transaction.hasChanges, isReplacingFile {
+        if transaction.hasChanges, isFromOutside, !isReplacingFile {
+            takeInFromOutside(transaction) { commit(transaction) }
+        } else if transaction.hasChanges, isReplacingFile {
             commit(transaction)
         } else if transaction.hasChanges {
             undoHistory.willCommit(transaction.changes, from: storedFile, name: name, renaming: transaction.stepName, coalescing: key, origin: origin)
@@ -868,7 +956,8 @@ public final class CanvasEditor {
     /// nothing goes on it), but nothing shows the refusal, since they aren't shown. A transaction that would
     /// take the board shown, or a board above it, with a shape it deletes (on its own board or, with
     /// `delete(_:on:)`, another), or that reaches the board shown (moving shapes onto it, or settling
-    /// there), commits nothing: `document` would go stale.
+    /// there), commits nothing: `document` would go stale. From outside the file (`fromOutside(_:)`), an owner on the way down
+    /// may move to another board (a meeting to another day's), and `boardPath` follows it.
     /// Returns nil, doing nothing, for a board the editor can't show (`canShow`). One of the file's
     /// own values set there (`setFileValue`) is the file's, as from any board: a transaction that
     /// sets nothing else says no board changed.
@@ -879,29 +968,33 @@ public final class CanvasEditor {
         precondition(!isApplying, "nothing may transact while undo or redo puts a step back (a service's documentDidChange, say)")
         precondition(delivery == nil, "nothing may transact while services hear a change (a service's documentDidChange, say)")
         precondition(!isTransacting, "transactions don't nest; use the one you were given")
-        if !isReplacingFile { undoHistory.willTransact(on: target) }
+        let isStep = !isReplacingFile && !isFromOutside
+        if isStep { undoHistory.willTransact(on: target) }
         isTransacting = true
         var transaction = Transaction(document: storedFile[target], board: target, isBoardReadOnly: registry.isReadOnly(board: target, in: storedFile),
                                       registry: registry, camera: leftCameras[target] ?? camera, keys: stackingKeys, file: fileAccess,
                                       layout: layoutSource)
         transaction.mayReachBoardShown = false
         transaction.boardShown = board
+        transaction.comes(fromOutside: isFromOutside)
         let result: T
         do {
             defer { isTransacting = false }
             result = try body(&transaction)
-            if !isReplacingFile { transaction.makeRoom() }
+            if isStep { transaction.makeRoom() }
         }
         // Refused where it moved shapes and put them down nowhere (`judgeCrossings`), nothing commits.
         guard !transaction.judgeCrossings() else { return result }
         // The owners too: an empty board isn't among the boards a deletion takes. Whatever the transaction
         // deleted counts, on whichever board, brought there or not.
         guard transaction.hasChanges, transaction.changes.boardsRemoved.isDisjoint(with: boardPath),
-              transaction.changes.removed.isDisjoint(with: boardPath.lazy.compactMap(\.owner)),
+              isFromOutside || transaction.changes.removed.isDisjoint(with: boardPath.lazy.compactMap(\.owner)),
               transaction.deleted.isDisjoint(with: boardPath.lazy.compactMap(\.owner)),
               !transaction.changes.boardsReached.contains(board) else { return result }
         if isReplacingFile {
             commit(transaction, onHidden: target)
+        } else if isFromOutside {
+            takeInFromOutside(transaction) { commit(transaction, onHidden: target) }
         } else {
             undoHistory.recordStep(on: target, name: transaction.stepName ?? name, changes: transaction.changes, from: storedFile) {
                 commit(transaction, onHidden: target)
@@ -1223,6 +1316,18 @@ public final class CanvasEditor {
         return true
     }
 
+    /// Commits what came from outside the file (`fromOutside(_:)`): the steps there are take it in first, so none holds a record
+    /// or a board as it no longer is. Nothing, where it would take a board a step needs.
+    private func takeInFromOutside(_ transaction: Transaction, _ commit: () -> Void) {
+        // A board with nothing on it any more is none of those it removed, but a step may have been made there.
+        guard !undoHistory.reaches(transaction.changes.boardsRemoved), !transaction.deleted.contains(where: undoHistory.needsBoard) else { return }
+        let old = storedFile
+        // Before the services hear it: one may ask what there is to undo.
+        undoHistory.willTakeIn = { [unowned self] in undoHistory.takeIn(from: old, to: storedFile, on: transaction.board, transaction.changes) }
+        outsideCommits += 1
+        commit()
+    }
+
     /// Writes the transaction through to the file (the boards it took and brought too), then shows
     /// what it did. The undo step it's part of has noted, from the file as it was, what it's about to
     /// change, the boards it takes included, so undoing it puts them back with every id.
@@ -1249,6 +1354,7 @@ public final class CanvasEditor {
         let local = transaction.changes
         var changes = ChangeSet()
         changes.byAgent = local.byAgent
+        changes.fromOutside = local.fromOutside
         changes.fileValues = local.fileValues
         writeFileValues(of: transaction)
         // One that only set the file's values changed no board, its own included.
@@ -1321,6 +1427,10 @@ public final class CanvasEditor {
         let editedKind = editingShapeID.flatMap { storedDocument[$0]?.kind }
         withMutation(keyPath: \.document) { storedDocument = newDocument }
         revision += 1
+        undoHistory.takeInWaiting()
+        // A commit on a board above may have moved an owner on the way down to the board shown (from outside, a card to another
+        // day's board): the path is where the boards are now.
+        if !board.isRoot, !changes.boardsReached.isEmpty, let path = storedFile.path(to: board), path != boardPath { boardPath = path }
         beginDelivery(.commit(changes))
         // Before services hear the commit, which may have locked the board's owner (a commit on the
         // board above, `transact(on:)`) or put another file in place, or turned a kit on or off.
@@ -1338,6 +1448,12 @@ public final class CanvasEditor {
             delegate?.editorShapesDidComeOrGo(self, added: changes.added, removed: changes.removed)
         }
         hintedShapeID = hintedID
+        // One that changed may take nothing now (it was locked), or not lie there: what's let go goes by the light, the pointer still or not.
+        if let target = dropTargetID {
+            if changes.removed.contains(target) { dropTargetID = nil }
+            // An agent's may be to what is dragged, which the taker may then not take.
+            if let lookForDropTarget, changes.byAgent || changes.removed.contains(target) || changes.changed.contains(target) { dropTargetID = lookForDropTarget() }
+        }
         // A shape that's gone, can no longer change (it, a container it's in, or its board), or is of
         // another kind now (turned, `Transaction.turn`), isn't edited.
         // One edited through a stand-in, likewise, and while the stand-in is still there showing it, neither read-only.
@@ -1473,17 +1589,15 @@ public final class CanvasEditor {
     /// shapes fitted into the part of the view the host leaves clear there (`unobscuredViewport`), no
     /// closer than 100%, else where a board starts.
     private func arrivalCamera(for target: BoardID) -> Camera {
-        arrivalCamera(for: target) { shapeBounds }
+        arrivalCamera(for: target) { (shapeContext, shapeIndex) }
     }
 
-    /// The same, for a board as its shapes' bounds say (read only for a first visit's fit).
-    private func arrivalCamera(for target: BoardID, bounds: () -> CGRect) -> Camera {
+    /// The same, for a board as `shapes` reads it (made only for a first visit's fit).
+    private func arrivalCamera(for target: BoardID, shapes: () -> (context: ShapeContext, index: ShapeIndex)) -> Camera {
         if let kept = leftCameras[target] ?? rememberedCameras[target] { return kept }
-        let view = unobscuredViewport(on: target)
-        guard !view.isEmpty else { return Camera() }
-        let bounds = bounds()
-        guard !bounds.isNull else { return Camera() }
-        return Camera(fitting: bounds, in: view, inset: Style.firstVisitInset, maxZoom: 1)
+        guard !unobscuredViewport(on: target).isEmpty else { return Camera() }
+        let shapes = shapes()
+        return boardFit(on: target, shapes.context, shapes.index, maxZoom: 1) ?? Camera()
     }
 
     /// A board of the file read as it is now, shown or not (`BoardReading`): for what works on a
@@ -1504,7 +1618,7 @@ public final class CanvasEditor {
         let contents = file[target]
         let arrival = !seen ? Camera() : arrivalCamera(for: target) {
             let index = ShapeIndex()
-            return index.bounds(in: ShapeContext(document: contents, registry: registry, camera: Camera(), index: index, layout: layoutSource))
+            return (ShapeContext(document: contents, registry: registry, camera: Camera(), index: index, layout: layoutSource), index)
         }
         let index = ShapeIndex(), clear = seen ? clearView(on: target) : ClearView(rect: .zero, covered: [])
         return BoardReading(board: target, document: contents,

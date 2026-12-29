@@ -1,3 +1,4 @@
+import Geometry
 import CanvasRPC
 import CoreGraphics
 
@@ -118,16 +119,16 @@ public struct DocumentDelta: Equatable, Sendable {
         /// The board the step is made on.
         public let board: BoardID
         /// Each touched shape's first record before, nil if it wasn't there.
-        private var before: [ShapeID: AnyShapeRecord?] = [:]
+        fileprivate var before: [ShapeID: AnyShapeRecord?] = [:]
         /// Each other board reached, as it was before the first commit that reached it.
-        private var boardsBefore: [BoardID: CanvasDocument] = [:]
+        fileprivate var boardsBefore: [BoardID: CanvasDocument] = [:]
         /// The file's entries that didn't read as boards, before the step's first commit.
         private var unreadableBefore: [String: JSONValue]?
         /// Each of the file's values a commit named, as the file held it before the first that did
         /// (`held` nil: it held none).
-        private var fileValuesBefore: [PropertyKey: Held] = [:]
+        fileprivate var fileValuesBefore: [PropertyKey: Held] = [:]
 
-        private struct Held: Sendable {
+        fileprivate struct Held: Sendable {
             let held: (any AddedValue)?
         }
 
@@ -194,6 +195,209 @@ public struct DocumentDelta: Equatable, Sendable {
             }
             return changes
         }
+    }
+}
+
+/// What a commit from outside the file wrote (`CanvasEditor.fromOutside(_:)`), as what is kept from before it takes it in. There is one
+/// rule, for the whole file as it was at some moment (`taken(into:)`): a shape is as the outside has it, on the board the outside put it
+/// on, wherever that file has it, and keeps what somebody had changed of it; one the outside made is there, one it took out isn't, and
+/// one somebody made since still comes with the step that made it. A state kept to put back (`FileState`) is such a file, and a step is
+/// what differs between two of them (`DocumentDelta.takingIn(_:from:to:)`), so what the outside wrote is nobody's change, and no step
+/// holds a shape on a board it is no longer on.
+@MainActor
+struct OutsideNews {
+    /// A shape it wrote: where it was and as what, and where it is and as what; nil: not in the file.
+    private struct Wrote {
+        var was: (board: BoardID, record: AnyShapeRecord)?
+        var now: (board: BoardID, record: AnyShapeRecord)?
+    }
+
+    /// A file with the news in it, and what of it isn't as it was for that.
+    struct Taken {
+        var file: CanvasFile
+        fileprivate(set) var shapes: Set<ShapeID>
+        fileprivate(set) var boards: Set<BoardID>
+    }
+
+    private var wrote: [ShapeID: Wrote] = [:]
+    /// Those in the file now, each after the shape that owns the board it is on.
+    private let there: [ShapeID]
+    private let boards: Set<BoardID>
+    let fileValues: [PropertyKey: (any AddedValue)?]
+    private let registry: Registry
+    private let layout: LayoutSource?
+
+    /// What a commit on `board` wrote, from the file before it and after it, for the history's steps.
+    init(from old: CanvasFile, to new: CanvasFile, on board: BoardID, _ changes: ChangeSet, registry: Registry, layout: LayoutSource?) {
+        var written = [board: changes.shapeIDs]
+        for other in changes.boardsReached { written[other] = ChangeSet(from: old[other], to: new[other]).shapeIDs }
+        self.init(written, old: { old[$0] }, new: new, fileValues: changes.fileValues, registry: registry, layout: layout)
+    }
+
+    /// The shapes written on each board, the boards as they were (`old`) and the file as it is now.
+    init(_ written: [BoardID: Set<ShapeID>], old: (BoardID) -> CanvasDocument, new: CanvasFile, fileValues keys: Set<PropertyKey>,
+         registry: Registry, layout: LayoutSource?) {
+        self.registry = registry
+        self.layout = layout
+        boards = Set(written.keys)
+        fileValues = Dictionary(uniqueKeysWithValues: keys.map { ($0, new.fileValues[$0]) })
+        var wrote: [ShapeID: Wrote] = [:]
+        for (board, ids) in written {
+            let before = old(board), now = new[board]
+            for id in ids {
+                if let record = before[id] { wrote[id, default: Wrote()].was = (board, record) }
+                if let record = now[id] { wrote[id, default: Wrote()].now = (board, record) }
+            }
+        }
+        let depths = Dictionary(uniqueKeysWithValues: written.keys.map { ($0, new.path(to: $0)?.count ?? 0) })
+        there = wrote.compactMap { id, one in one.now.map { (id, depths[$0.board] ?? 0) } }.sorted { ($0.1, $0.0.description) < ($1.1, $1.0.description) }.map(\.0)
+        self.wrote = wrote
+        // As it was, let go of what left its board, so that isn't read as somebody's own change to it.
+        for board in written.keys {
+            let leaving = written[board]!.filter { wrote[$0]?.was?.board == board && wrote[$0]?.now?.board != board }
+            for (id, record) in lettingGo(of: leaving, on: old(board), of: board, among: written[board]!, to: { wrote[$0]?.now?.board }) {
+                self.wrote[id]?.was?.record = record
+            }
+        }
+    }
+
+    /// Takes it into a whole file kept from before the commit.
+    func taken(into file: CanvasFile) -> Taken {
+        var taken = Taken(file: file, shapes: [], boards: [])
+        // The board each shape it wrote goes on, where that is another than the file has it on; and those that go out of the file.
+        var places: [ShapeID: BoardID] = [:], gone: Set<ShapeID> = [], leaving: [BoardID: Set<ShapeID>] = [:]
+        for (id, one) in wrote where one.now == nil {
+            guard let held = file.board(containing: id) else { continue }
+            gone.insert(id)
+            leaving[held, default: []].insert(id)
+        }
+        func place(of id: ShapeID) -> BoardID? { gone.contains(id) ? nil : places[id] ?? file.board(containing: id) }
+        /// Whether the file has a board, and wouldn't have it under `id` itself.
+        func has(_ board: BoardID, for id: ShapeID) -> Bool {
+            var board = board, met: Set<BoardID> = []
+            while let owner = board.owner {
+                guard owner != id, met.insert(board).inserted, let next = place(of: owner) else { return false }
+                board = next
+            }
+            return true
+        }
+        for id in there {
+            guard let one = wrote[id], let now = one.now, one.was?.board != now.board, has(now.board, for: id) else { continue }
+            let held = file.board(containing: id)
+            // One made since isn't in it; one the outside put on a board it hasn't stays where it is.
+            guard held != now.board, held != nil || one.was == nil else { continue }
+            places[id] = now.board
+            if let held { leaving[held, default: []].insert(id) }
+        }
+
+        var written: [BoardID: [ShapeID: AnyShapeRecord?]] = [:]
+        for (board, ids) in leaving {
+            for id in ids { written[board, default: [:]][id] = .some(nil) }
+        }
+        // What stays on a board lets go of what leaves it, and what leaves it of what stays.
+        var free: [ShapeID: AnyShapeRecord] = [:]
+        for (board, ids) in leaving {
+            for (id, record) in lettingGo(of: ids, on: file[board], of: board, to: place(of:)) {
+                free[id] = record
+                if !ids.contains(id) { written[board, default: [:]][id] = .some(record) }
+            }
+        }
+        for id in there {
+            guard let one = wrote[id], let now = one.now, let board = place(of: id) else { continue }
+            var record = now.record
+            if let held = file.board(containing: id), let was = one.was, let kept = free[id] ?? file[held][id] {
+                record = kept.takingIn(now.record, over: was.record)
+                // Where it is in the stack, and in what, are the board's it is on.
+                if board != held { (record.stackingKey, record.container) = (now.record.stackingKey, now.record.container) }
+                if board != now.board { (record.stackingKey, record.container) = (kept.stackingKey, kept.container) }
+            }
+            if let container = record.container, place(of: container) != board { record.container = nil }
+            written[board, default: [:]][id] = .some(record)
+        }
+        for (board, records) in written {
+            taken.boards.insert(board)
+            taken.shapes.formUnion(records.keys)
+        }
+        taken.file.set(written.map { board, records in
+            let (document, changes) = file[board].with(records)
+            return (board, document, changes)
+        })
+        let under = taken.file.subtree(ownedBy: gone)
+        taken.boards.formUnion(under)
+        taken.shapes.formUnion(taken.file.shapeIDs(on: under))
+        taken.file.removeBoards(under)
+        for (key, value) in fileValues { taken.file.fileValues[key] = value }
+        return taken
+    }
+
+    /// The file as it is, which has it.
+    func taken(already file: CanvasFile) -> Taken { Taken(file: file, shapes: Set(wrote.keys), boards: boards) }
+
+    /// The records of a board (those of `ids`, or all) that change as `leaving` go from it: each lets go of those it is bound to, or in,
+    /// that don't go where it does (`place`), one that stays of one that leaves, and the other way about, as `Transaction.move` has them.
+    private func lettingGo(of leaving: Set<ShapeID>, on document: CanvasDocument, of board: BoardID, among ids: Set<ShapeID>? = nil,
+                           to place: (ShapeID) -> BoardID?) -> [ShapeID: AnyShapeRecord] {
+        guard !leaving.isEmpty else { return [:] }
+        let context = ShapeContext(document: document, registry: registry, camera: Camera(), index: ShapeIndex(), layout: layout)
+        var changed: [ShapeID: AnyShapeRecord] = [:]
+        func look(_ record: AnyShapeRecord) {
+            var now = record
+            func isParted(from other: ShapeID) -> Bool { (leaving.contains(other) || leaving.contains(record.id)) && place(other) != place(record.id) }
+            if let container = record.container, isParted(from: container) { now.container = nil }
+            if registry.referencingKinds.contains(record.kind), !record.isOpaque, record.boundShapes(in: context).contains(where: isParted) {
+                now = now.remappingReferences({ isParted(from: $0) ? nil : $0 }, naming: { $0 }, in: context) ?? now
+            }
+            if now != record { changed[record.id] = now }
+        }
+        if let ids { ids.forEach { document[$0].map(look) } } else { document.shapes.forEach(look) }
+        return changed
+    }
+}
+
+extension CanvasDocument {
+    /// It with these shapes as given (put in, written over, or taken out: nil), and what changed for that.
+    fileprivate func with(_ records: [ShapeID: AnyShapeRecord?]) -> (CanvasDocument, ChangeSet) {
+        let delta = DocumentDelta(Dictionary(uniqueKeysWithValues: records.map { id, now in (id, DocumentDelta.Change(before: self[id], after: now)) }))
+        var document = self
+        document.apply(delta)
+        return (document, ChangeSet(delta))
+    }
+
+    /// Whether any of `ids` is another here than in `other`.
+    fileprivate func differs(from other: CanvasDocument, in ids: Set<ShapeID>) -> Bool { ids.contains { self[$0] != other[$0] } }
+}
+
+extension DocumentDelta {
+    /// The step over a file that always had what `news` brought: from the file before it to the file after it, each with the news in it.
+    /// They differ in what the step changed and in what the news did to either, and nothing else is looked at.
+    @MainActor
+    func takingIn(_ news: OutsideNews, from before: OutsideNews.Taken, to after: OutsideNews.Taken) -> DocumentDelta {
+        let touched = before.shapes.union(after.shapes), first = before.file[board], last = after.file[board]
+        var changes: [ShapeID: Change] = [:], boards: [BoardID: WholeBoard] = [:]
+        for id in touched.union(self.changes.keys) { changes[id] = Change(before: first[id], after: last[id]) }
+        for other in self.boards.keys { boards[other] = WholeBoard(before: before.file[other], after: after.file[other]) }
+        for other in before.boards.union(after.boards) where other != board && boards[other] == nil {
+            let first = before.file[other], last = after.file[other]
+            if first.differs(from: last, in: touched) { boards[other] = WholeBoard(before: first, after: last) }
+        }
+        return DocumentDelta(changes, on: board, boards: boards, unreadableBoards: unreadableBoards,
+                             fileValues: fileValues.filter { news.fileValues.index(forKey: $0.key) == nil })
+    }
+}
+
+extension DocumentDelta.Builder {
+    /// The same of a step under way: what it noted from before it, from the file before it with the news in it, `before`, and as it is by
+    /// now, `after`.
+    @MainActor
+    mutating func takeIn(_ news: OutsideNews, from before: OutsideNews.Taken, to after: OutsideNews.Taken) {
+        let touched = before.shapes.union(after.shapes), first = before.file[board], last = after.file[board]
+        for id in self.before.keys { self.before[id] = .some(first[id]) }
+        for id in touched where self.before.index(forKey: id) == nil && first[id] != last[id] { self.before[id] = .some(first[id]) }
+        for other in boardsBefore.keys { boardsBefore[other] = before.file[other] }
+        for other in before.boards.union(after.boards) where other != board && !holds(other) && before.file[other].differs(from: after.file[other], in: touched) {
+            boardsBefore[other] = before.file[other]
+        }
+        for (key, now) in news.fileValues where fileValuesBefore.index(forKey: key) != nil { fileValuesBefore[key] = Held(held: now) }
     }
 }
 

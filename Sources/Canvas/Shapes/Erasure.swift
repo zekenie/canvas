@@ -132,6 +132,8 @@ extension CustomSizing {
         guard var shape = record.typed(as: Props.self) else { return }
         size(&shape, to: frame, giving: axes, in: context)
         record.props = shape.props
+        // A kind may keep its size in a property added to it (a time slot).
+        record.added = shape.added
     }
     func erasedIsResizable(_ record: AnyShapeRecord, in context: ShapeContext) -> Bool {
         record.typed(as: Props.self).map { isResizable($0, in: context) } ?? false

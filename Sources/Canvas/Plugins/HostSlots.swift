@@ -6,9 +6,10 @@ import SwiftUI
 // besides, said by the plugins whose views and words they are, and placed by the host, which knows
 // no plugin. A plugin can't import the window (CanvasUI) or the app, and neither can import a
 // plugin, so what passes between them is declared here, beneath both: views over the canvas, the
-// sidebar before it and the inspector after it, a page in place of it all, the window's subtitle, the panes of the Settings
-// window, the toolbar's tool tips, the rows of the Keyboard Shortcuts window, the menu bar's commands
-// and the keys menus show, what Copy as Image draws and the commands the app's command server runs.
+// sidebar before it and the inspector after it, a page in place of it all, the window's subtitle, the files
+// File starts beside an empty one, the panes of the Settings window, the toolbar's tool tips, the rows
+// of the Keyboard Shortcuts window, the menu bar's commands and the keys menus show, what Copy as Image
+// draws and the commands the app's command server runs.
 // Every point is the core's, so it's always installed: a plugin contributes from its own
 // `register`, and a list without the plugin is a host without its piece.
 //
@@ -194,6 +195,61 @@ extension WindowSubtitles: KeyedExtensionPoint {
     public static var owner: PluginID { .core }
     public static func uniqueKeys(of _: Contribution, for _: ShapeTarget) -> [AnyHashable] { ["subtitle"] }
     public static func summary(of _: Contribution, for _: ShapeTarget) -> String { "window subtitle" }
+}
+
+// MARK: New files
+
+/// The files a plugin can start, beside the empty one File ▸ New makes: an item each, in plugin order, in a submenu under New
+/// named by the plugin ("New from Calendar" ▸ Today, This Week, Sprint…). An item isn't a command (`CanvasCommand`), which runs on a
+/// board: it's there with no board open, and whatever kits the key window's file has on. Two items of one menu called the same are
+/// `RegistryError.conflict` at startup.
+public enum NewFiles {}
+
+extension NewFiles: KeyedExtensionPoint {
+    public typealias Contribution = NewFileItem
+    public static var owner: PluginID { .core }
+    public static func uniqueKeys(of item: NewFileItem, for _: ShapeTarget) -> [AnyHashable] { ["\(item.menu) › \(item.title)"] }
+    public static func summary(of item: NewFileItem, for _: ShapeTarget) -> String { "new file \(item.title)" }
+}
+
+/// What `NewFiles` stores: the item, and the file choosing it makes, or the view that asks what the file is to be. Only the sugar
+/// makes one.
+@MainActor
+public struct NewFileItem {
+    /// The submenu it is in.
+    public let menu: String
+    public let title: String
+    /// The file, at once; nil where the item asks (`form`).
+    public let file: (@MainActor () -> NewFile)?
+    /// The view a small window shows, titled as the item is, and what it hands the file to (nil to make none), which closes it.
+    public let form: (@MainActor (@escaping @MainActor (NewFile?) -> Void) -> AnyView)?
+}
+
+/// A file to start with something in it: what it's called until it's saved, and the name its save offers; the kits on in it; and
+/// what is on it, written before its window shows. None of it is an edit: closed as it was made, it asks nothing.
+@MainActor
+public struct NewFile {
+    public let name: String
+    public let kits: Set<KitID>
+    let start: @MainActor (inout Transaction) -> Void
+
+    public init(name: String, kits: Set<KitID> = [], start: @escaping @MainActor (inout Transaction) -> Void) {
+        self.name = name
+        self.kits = kits
+        self.start = start
+    }
+}
+
+extension CanvasEditor {
+    /// Puts a new file's start on the root of an editor whose file is empty: no undo step, and no edit.
+    @_spi(Host) public func start(_ new: NewFile) {
+        fromOutside {
+            transact { transaction in
+                if !new.kits.isEmpty { transaction.setFileValue(KitsOn.self, to: new.kits.sorted()) }
+                new.start(&transaction)
+            }
+        }
+    }
 }
 
 // MARK: Settings panes
@@ -510,6 +566,20 @@ extension PluginRegistrar {
         contribute(SettingsPane(title: title, content: { AnyView(content()) }), to: SettingsPanes.self)
     }
 
+    /// A file File ▸ `menu` ▸ `title` starts (`NewFiles`), made as the item is chosen:
+    ///
+    ///     registrar.newFile("Today", in: "New from Calendar") { NewFile(name: today.name, kits: [CalendarKit.id]) { … } }
+    public mutating func newFile(_ title: String, in menu: String, _ file: @escaping @MainActor () -> NewFile) {
+        contribute(NewFileItem(menu: menu, title: title, file: file, form: nil), to: NewFiles.self)
+    }
+
+    /// The same for one that needs to be told something first: a small window shows `form`, which hands over the file, or nil for none.
+    /// Its title ends in "…", as an item that asks does.
+    public mutating func newFile<Form: View>(_ title: String, in menu: String,
+                                             asking form: @escaping @MainActor (@escaping @MainActor (NewFile?) -> Void) -> Form) {
+        contribute(NewFileItem(menu: menu, title: title, file: nil, form: { AnyView(form($0)) }), to: NewFiles.self)
+    }
+
     /// What the toolbar says of each tool, given the tool and the registry:
     ///
     ///     registrar.toolTips { tool, registry in registry.help(for: tool) }
@@ -607,6 +677,9 @@ extension Registry {
     public func windowSubtitle(for editor: CanvasEditor) -> String? {
         contributions(to: WindowSubtitles.self).first?.value(editor)
     }
+
+    /// The files plugins can start, in plugin order.
+    public var newFiles: [NewFileItem] { contributions(to: NewFiles.self).map(\.value) }
 
     /// The Settings window's panes, in plugin order.
     public var settingsPanes: [SettingsPane] { contributions(to: SettingsPanes.self).map(\.value) }

@@ -73,6 +73,27 @@ extension EditorHarness {
         let (inner, around) = try (require(h.editor.document[corral]?.box), require(h.editor.document[outer]?.box))
         expect(around.maxX >= inner.maxX + 16, "\(around) round \(inner)")
     },
+    test("shapes a step says grew, of kinds that make no room, make it in a container, on this board or another; on the board itself none is made") {
+        for isElsewhere in [false, true] {
+            let ids = (0..<5).map { _ in ShapeID() }, pocket = ShapeID()
+            func shape(_ props: some ShapeProps, _ id: ShapeID, in holder: ShapeID? = nil) -> AnyShapeRecord {
+                AnyShapeRecord(ShapeRecord(id: id, props)).copy(as: id, container: holder)
+            }
+            // Each 40 tall till now, one after the other, in a corral that just holds them; and two on the board.
+            let shapes = [shape(Corral(CGRect(x: 0, y: 0, width: 140, height: 120)), ids[0]),
+                          shape(Box(CGRect(x: 20, y: 20, width: 100, height: 70)), ids[1], in: ids[0]), shape(Box(CGRect(x: 20, y: 60, width: 100, height: 70)), ids[2], in: ids[0]),
+                          shape(Box(CGRect(x: 400, y: 20, width: 100, height: 70)), ids[3]), shape(Box(CGRect(x: 400, y: 60, width: 100, height: 70)), ids[4])]
+            let owner = shape(Pocket(CGRect(x: 0, y: 900, width: 100, height: 100)), pocket)
+            let file = CanvasFile(root: CanvasDocument(shapes: isElsewhere ? [owner] : shapes + [owner]), children: isElsewhere ? [pocket: CanvasDocument(shapes: shapes)] : [:])
+            let h = try EditorHarness(plugins: [FixturesPlugin(), CorralsPlugin(), PocketsPlugin(), PilesPlugin()], file: file)
+            let before = h.file, was = Dictionary(uniqueKeysWithValues: ids.dropFirst().map { ($0, CGSize(width: 100, height: 40)) })
+            h.editor.transact("Move") { $0.grew(was, on: isElsewhere ? BoardID(owner: pocket) : .root) }
+            expectEqual(ids.map { h.file.record($0)?.box?.minY }, [0, 20, 90, 20, 60])
+            expectEqual(h.file.record(ids[0])?.box, CGRect(x: 0, y: 0, width: 140, height: 176), "as far under the last as the gap a container keeps")
+            h.editor.undo()
+            expectEqual(h.file, before)
+        }
+    },
     test("what the new bottom doesn't reach stays, and the gap closes") {
         let h = try roomHarness()
         let pile = h.pile(0, 0, layers: 2)                  // bottom 40

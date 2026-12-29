@@ -214,6 +214,8 @@ In the guide, `docs/plugin-system.md`: [Find](../plugin-system.md#find).
   After a change the old place is kept while it still reads so (whole words still whole), else the words are looked for again, and there are none once gone.
   What was read and laid out is kept until `editor.revision` or `layoutRevision` moves, `textsDidChange(of:)` names the shape,
   or the size, label or (with `followsZoom`) zoom changes, so asking every frame costs a lookup.
+- Subboards' `SubboardFindPlugin` (`subboard-find`, after Titles') gives a subboard in a time slot its name, ringed where its card draws it, as its pill is
+  hidden there and Titles' gives none ([subboards](subboards.md)).
 - The GitHub kit's `GitHubFindPlugin` (`github-find`, after Find and the kit) gives each card its title, its lines, a stack's pull requests'
   titles and words and an agent's line, marked where `CardPieces` set them (`rects(of:in:)`); what's cut short has no rect.
   What's at a line's end and a stack's foot isn't searched.

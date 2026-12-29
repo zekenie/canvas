@@ -245,6 +245,28 @@ extension Asker: EditorService {
         h.editor.onceSettled { ran.set() }
         expect(ran.isSet, "at once with no change being delivered")
     },
+    test("asked under a key, once settled runs once however many ask before it has; asked again after, or with no change being delivered, it runs again") {
+        final class Runs { var log: [String] = [] }
+        final class Asking: EditorService {
+            let runs: Runs
+            init(_ runs: Runs) { self.runs = runs }
+            func documentDidChange(_ changes: ChangeSet, in editor: CanvasEditor) {
+                for _ in 0..<3 {
+                    editor.onceSettled(1) { [runs] in
+                        runs.log.append("one")
+                        if runs.log.count == 1 { editor.onceSettled(1) { runs.log.append("one again") } }
+                    }
+                    editor.onceSettled("two") { [runs] in runs.log.append("two") }
+                }
+            }
+        }
+        let runs = Runs()
+        let h = try EditorHarness(plugins: [FixturesPlugin(), Contributor(id: "asking") { r in r.service { _ in Asking(runs) } }])
+        h.add(Box(CGRect(x: 200, y: 0, width: 40, height: 40)))
+        expectEqual(runs.log, ["one", "two", "one again"])
+        for _ in 0..<2 { h.editor.onceSettled(1) { runs.log.append("at once") } }
+        expectEqual(runs.log.suffix(2), ["at once", "at once"])
+    },
     test("a service told before its turn has what it looked up as it was made take the change in first, so what it kept is up to date") {
         let hearings = Hearings()
         let h = try EditorHarness(plugins: [FixturesPlugin(),

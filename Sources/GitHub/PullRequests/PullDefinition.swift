@@ -4,13 +4,15 @@ import Connections
 import DetailPanel
 import Keyboard
 import Mentions
+import Scheduling
 import Selection
 import SwiftUI
 import TableOfContents
 import Titles
 
 /// A pull request as a card: GitHub's title, whose turn it is, its checks, and who wrote it and which it is, bright when it's the person's turn
-/// and dim when it isn't. Its name is in the pill over it. As big whatever it says, so nothing on a board moves when GitHub answers.
+/// and dim when it isn't. Its name is in the pill over it. As big whatever it says, so nothing on a board moves when GitHub answers. Planned
+/// for a time of a day, it is as long as that and as wide as the hours' lane, and says less (`SlotCard`).
 @MainActor
 struct PullDefinition {
     let faces: CardFaces
@@ -18,7 +20,9 @@ struct PullDefinition {
 
 extension PullDefinition: ShapeDefinition {
     func render(_ shape: ShapeRecord<PullRequestCard>, in context: RenderContext) {
-        CardDrawing.draw(face(of: shape, in: context), .pull, in: context.shapes.frame(of: shape), context)
+        let face = face(of: shape, in: context), frame = context.shapes.frame(of: shape)
+        guard let slot = shape[SlotProperty.self] else { return CardDrawing.draw(face, .pull, in: frame, context) }
+        SlotCard.draw(face, slot, number: shape.props.pull?.short ?? "", in: frame, context)
     }
 
     func indicatorPath(of shape: ShapeRecord<PullRequestCard>, in context: ShapeContext) -> CGPath { CardDrawing.path(context.frame(of: shape)) }
@@ -28,8 +32,9 @@ extension PullDefinition: ShapeDefinition {
     }
 }
 
-extension PullDefinition: LaidOutBox {
-    func laidOutSize(of shape: ShapeRecord<PullRequestCard>, in context: ShapeContext) -> CGSize { CardForm.pull.size }
+/// Planned for a time, it lies among a day's meetings as long as that.
+extension PullDefinition: SlotSized {
+    func unscheduledSize(of shape: ShapeRecord<PullRequestCard>, in context: ShapeContext) -> CGSize { CardForm.pull.size }
 }
 
 /// What it changes is drawn inside it.
@@ -40,7 +45,9 @@ extension PullDefinition: TakesBoundShapes {}
 
 extension PullDefinition: CustomSkeleton {
     func renderSkeleton(_ shape: ShapeRecord<PullRequestCard>, in context: RenderContext) {
-        CardDrawing.drawSkeleton(face(of: shape, in: context), .pull, in: context.shapes.frame(of: shape), context)
+        let face = face(of: shape, in: context), frame = context.shapes.frame(of: shape)
+        guard shape[SlotProperty.self] != nil else { return CardDrawing.drawSkeleton(face, .pull, in: frame, context) }
+        SlotCard.drawSkeleton(face, in: frame, context)
     }
 }
 
@@ -95,7 +102,14 @@ extension PluginRegistrar {
             pull.title(writtenTo: PullRequestCard.pullProperty, symbolInPill: true, contents: false, bars: true) { $0.props.pull?.text }
             pull.mentionable(detail: { $0.props.headline.isEmpty ? nil : $0.props.headline })
             pull.joinsAnything()
+            pull.schedulable()
+            // In a slot its card says its number, and a pill would lie over the slot above.
+            pull.titlePillLook { pull, title in title != nil && pull[SlotProperty.self] != nil ? TitlePillLook(hidesPill: true) : nil }
             pull.contentsRow { pull, _ in ContentsLabel(pull.props.rowText, placeholder: PullStyle.label, systemImage: PullStyle.symbol) }
+            pull.contentsLine { pull, context in
+                let face = faces.face(of: AnyShapeRecord(pull), context.service(GitHubBoard.self))
+                return face.line(face.title, known: pull.props.pull?.short, whole: pull.props.pull?.text, placeholder: PullStyle.label, symbol: PullStyle.symbol)
+            }
             pull.details(header: { $pull in
                 DetailHeader(pull.pull?.text ?? PullStyle.label, subtitle: $pull.service(CardKeeper<PullRequestCard>.self)?.face(of: $pull.shapeID)?.title)
             }) {
@@ -107,7 +121,8 @@ extension PluginRegistrar {
             }
             pull.accessibility { pull, editor in
                 let face = faces.face(of: AnyShapeRecord(pull), editor.gitHub)
-                return AccessibleTraits(value: face.spoken.joined(separator: ". "), states: [face.spokenState].compactMap { $0 })
+                let said = [pull[SlotProperty.self]?.times()].compactMap { $0 } + face.spoken
+                return AccessibleTraits(value: said.joined(separator: ". "), states: [face.spokenState].compactMap { $0 })
             }
         }
         cardPills(of: PullRequestCard.kind, saying: faces)

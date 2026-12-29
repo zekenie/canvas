@@ -168,6 +168,14 @@ extension Registry {
         return isReadOnly(shape) || isInsideReadOnlyContainer(shape, in: document)
     }
 
+    /// Whether the board a shape owns can't change because the shape can't, on its board, `document`: a rule
+    /// holds it with all it holds (`isReadOnlyWhole(_:)`), or it's in a read-only container. False for a shape
+    /// held only itself (`readOnlyShapes(leavingBoardsOpen:)`).
+    func closesBoard(_ shape: AnyShapeRecord, in document: CanvasDocument) -> Bool {
+        guard hasReadOnlyRules else { return false }
+        return isReadOnlyWhole(shape) || isInsideReadOnlyContainer(shape, in: document)
+    }
+
     /// Whether a container a shape is in, at any depth, is read-only by a plugin's rule.
     func isInsideReadOnlyContainer(_ shape: AnyShapeRecord, in document: CanvasDocument) -> Bool {
         guard hasReadOnlyRules, shape.namesContainer else { return false }
@@ -176,8 +184,8 @@ extension Registry {
         }
     }
 
-    /// Whether a board of `file` can't change: the shape that owns it can't, on its own board
-    /// (`isReadOnly(_:in:)`: a rule says so of it, or of a container it's in), or that board can't, and
+    /// Whether a board of `file` can't change: the shape that owns it closes it, on its own board
+    /// (`closesBoard(_:in:)`: a rule holds it whole, or a container it's in), or that board can't, and
     /// so on up to the root, which always can. So a locked subboard's board is read-only, and every
     /// board under it, at any depth, as everything in a locked frame is: every shape on it is
     /// read-only, and nothing goes on it. False for a board whose owners don't reach the root (an owner
@@ -190,7 +198,7 @@ extension Registry {
             guard let at = file.board(containing: owner) else { return false }
             let there = file[at]
             guard let record = there[owner] else { return false }
-            if isReadOnly(record, in: there) { return true }
+            if closesBoard(record, in: there) { return true }
             current = at
         }
         return false
@@ -207,7 +215,7 @@ extension Registry {
             guard let at = file.board(containing: owner) else { return nil }
             let there = file[at]
             guard let record = there[owner] else { return nil }
-            if isReadOnly(record, in: there) { start = current }
+            if closesBoard(record, in: there) { start = current }
             current = at
         }
         return start

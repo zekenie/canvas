@@ -47,6 +47,39 @@ private final class Gate: Sendable {
         _ = try board.data(ofType: boardType)
         expectEqual(BoardDocument.lastEncodedOnMainThread, true)
     },
+    test("what comes from outside a file on disk is saved as it's closed, with nobody asked; a board that was never saved, and what isn't worth it, is let go") {
+        try configureBoards()
+        @MainActor func bring(_ board: BoardDocument, worthSaving: Bool) -> ShapeID {
+            let id = ShapeID()
+            board.editor.fromOutside(worthSaving: worthSaving) {
+                board.editor.transact { $0.insert(ShapeRecord(id: id, StickyNote(frame: CGRect(x: 0, y: 700, width: 200, height: 200), text: "Came"))) }
+            }
+            return id
+        }
+        let unsaved = BoardDocument()
+        defer { unsaved.close() }
+        _ = bring(unsaved, worthSaving: true)
+        expect(!unsaved.isDocumentEdited)
+
+        let board = BoardDocument(), url = scratchURL("outside.canvasboard")
+        defer { try? FileManager.default.removeItem(at: url) }
+        board.start(with: SampleBoard.document())
+        try save(board, to: url)
+        _ = bring(board, worthSaving: false)
+        expect(!board.isDocumentEdited)
+        let id = bring(board, worthSaving: true)
+        expect(board.isDocumentEdited && board.hasUnautosavedChanges)
+        expect(!board.editor.canUndo)
+        var saved = false
+        board.autosave(withImplicitCancellability: false) { error in
+            expect(error == nil)
+            saved = true
+        }
+        runLoop { saved }
+        board.close()
+        let again = try BoardCodec(registry: board.editor.registry).decode(Data(contentsOf: url))
+        expect(again.file.record(id) != nil)
+    },
     test("the main thread is let go before the file is encoded: a board edited meanwhile is saved as it was, and left edited") {
         try configureBoards()
         let board = BoardDocument()

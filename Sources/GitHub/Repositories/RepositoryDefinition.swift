@@ -95,6 +95,10 @@ extension PluginRegistrar {
             repository.contentsRow { repository, _ in
                 ContentsLabel(repository.props.repo?.text ?? "", placeholder: RepositoryStyle.label, systemImage: RepositoryStyle.symbol)
             }
+            repository.contentsLine { repository, context in
+                faces.face(of: AnyShapeRecord(repository), context.service(GitHubBoard.self))
+                    .line(nil, known: nil, whole: repository.props.repo?.text, placeholder: RepositoryStyle.label, symbol: RepositoryStyle.symbol)
+            }
             repository.details(header: { $repository in DetailHeader(repository.repo?.text ?? RepositoryStyle.label) }) {
                 DetailSection(in: RepositoryTab.self, when: { $0.isNamed }) { $repository in
                     if let face = $repository.service(CardKeeper<RepositoryCard>.self)?.face(of: $repository.shapeID) { CardStatus(face: face) }

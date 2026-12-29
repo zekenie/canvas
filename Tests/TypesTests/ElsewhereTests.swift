@@ -57,6 +57,8 @@ struct Ledger: BoxShapeProps {
         Property("frame", \.frame).required()
     }
     var frame: CGRect
+    /// A shorter one has no room for its foot.
+    static let leastWithFoot: CGFloat = 60
     init(_ frame: CGRect) { self.frame = frame }
     init() { self.init(.zero) }
 }
@@ -68,7 +70,7 @@ extension LedgerDefinition: ShapeDefinition {
     func render(_ shape: ShapeRecord<Ledger>, in context: RenderContext) {
         context.cg.setFillColor(NSColor(white: 0.14, alpha: 1).cgColor)
         context.cg.fill(shape.frame)
-        context.valuesFoot(of: shape, in: shape.frame)?.draw(in: context.cg)
+        if shape.frame.height >= Ledger.leastWithFoot { context.valuesFoot(of: shape, in: shape.frame)?.draw(in: context.cg) }
     }
 }
 
@@ -78,7 +80,7 @@ struct LedgersPlugin: CanvasPlugin {
         registrar.shape(LedgerDefinition()) { ledger in
             ledger.title()
             ledger.typeable(fillsFromWords: false)
-            ledger.valuesFoot()
+            ledger.valuesFoot { $0.frame.height < Ledger.leastWithFoot ? nil : $1.shapeContext.frame(of: $0) }
         }
     }
 }
@@ -515,6 +517,20 @@ private extension CGRect {
         expectEqual(h.editor.selection == nil, true)
         h.editor.camera = Camera(origin: .zero, zoom: 0.3)
         expectEqual(h.editor.formulaPlaces(of: try require(h.editor.document[ledger])).count, 0, "none zoomed out")
+    },
+    test("a card with no room for its foot says none of its values: no part of it, no place for one, till it has the room again") {
+        let h = try harness()
+        let ledger = h.editor.addLedger("Types", ["files": .number(133)])
+        @MainActor func said() throws -> (parts: Int, places: Int) {
+            (h.editor.shapeParts(of: ledger).filter { $0.title.hasPrefix("files") }.count, h.editor.formulaPlaces(of: try require(h.editor.document[ledger])).count)
+        }
+        h.editor.selection = ledger
+        let whole = try said()
+        expect(whole.parts == 1 && whole.places > 0, "\(whole)")
+        h.editor.transact { $0.update(ledger, as: Ledger.self) { $0.props.frame.size.height = 40 } }
+        expect(try said() == (0, 0))
+        h.editor.transact { $0.update(ledger, as: Ledger.self) { $0.props.frame.size.height = 200 } }
+        expect(try said() == whole)
     },
     test("its words are said again when they change while it isn't looked at: on a board not shown, and where the file is put in place") {
         let h = try harness()

@@ -309,7 +309,7 @@ Related: [drawing](drawing.md), [queries](queries.md), [find](find.md), [full pa
   `endReach`'s arrow is held by a session of the benchmark's own (`BenchDrag`), with the camera fitted to the board.
   Run alone with `TEST_FILTER="Relationship benchmarks" ./build.sh bench`.
   Not bench lines but unit tests with a thread-CPU bound (TypesTests' `releaseCostTests`, which run in a debug build and hold the design's figure times 8,
-  printing the measured time): `releaseFit` (the fit of a port's release between two typed notes, 100 relationship types among 1,000 types, 1 ms;
+  or times 12.5 for a step over 10,000 shapes, printing the measured time): `releaseFit` (the fit of a port's release between two typed notes, 100 relationship types among 1,000 types, 1 ms;
   the whole release, the type given and the commit heard, is held to the same) and `relationshipLanding` (the drag between two types on 10,005 shapes,
   5,000 notes of each, the board's frames kept, 16 ms for the step).
 - A relationship type's delete, idle (`RelationshipBenchmarks.swift`, `Budget.endDeleteIdle`, what it holds said on it; the thread's CPU, release,
@@ -342,7 +342,7 @@ Related: [drawing](drawing.md), [queries](queries.md), [find](find.md), [full pa
   the view on 35 of the 1,000 (a frame builds only the rows in view), and the benchmark made the rows of all 1,000 each keystroke, 27.3 / 27.4 / 27.5 ms,
   which no frame does, and reports that figure beside, 14.1 now.
   The far pick's costs are unit tests with a thread-CPU bound, times a debug factor of 8 (`FarCostTests`): `farPick` (a private note picked on another board,
-  10,000 shapes on each of two boards: 16 ms), `farHubCommit` (a far note made private with 1,000 relationships through 1,000 pills,
+  10,000 shapes on each of two boards: 16 ms, times 12.5), `farHubCommit` (a far note made private with 1,000 relationships through 1,000 pills,
   the commit and Validation's read: 75 ms) and `farDelete` (an arrow and its pill on a board of 10,000 shapes not shown: 16 ms, its undo and redo 100 ms).
 - The offer to relate two types (`RelateOfferBenchmarks.swift`, `Budget.relateOfferMove`, what it holds said on it; the thread's CPU,
   `./build.sh bench` holding it and `./test.sh` only reporting; the design's proposal, held by the whole bench run alone at `9b7aea8f`;

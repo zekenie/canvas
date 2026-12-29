@@ -1,5 +1,6 @@
 import AppKit
 import Boards
+import Calendars
 import Canvas
 import CanvasTesting
 import CanvasUI
@@ -449,12 +450,14 @@ let boardType = "com.example.InfiniteCanvas.board"
         let recent = try require(item("File", "Open Recent").submenu)
         expectEqual(recent.items.map { $0.action.map(NSStringFromSelector) }, ["clearRecentDocuments:"])
         let file = try require(menus.main.item(withTitle: "File")?.submenu)
-        expectEqual(file.items.map(\.title), ["New", "Open…", "Open Recent", "", "Close", "Save…", "Save As…", "Revert to Saved", "", "Kits"])
+        expectEqual(file.items.map(\.title), ["New", "New from Calendar", "Open…", "Open Recent", "", "Close", "Save…", "Save As…", "Revert to Saved", "", "Kits"])
+        let calendar = try require(file.item(withTitle: "New from Calendar")?.submenu)
+        expectEqual(calendar.items.map(\.title), ["Today", "This Week", "Sprint…"], "a new file of the days a plugin says, whatever window is in front")
         // File ▸ Kits: the core's item for each kit, which turns it on or off.
         let kits = try require(file.item(withTitle: "Kits")?.submenu)
-        expectEqual(kits.items.map(\.title), ["Engineering", "GitHub"])
-        expectEqual(kits.items.map { $0.action.map(NSStringFromSelector) }, ["runCommand:", "runCommand:"])
-        expectEqual(kits.items.compactMap(BoardMenus.command(of:)), [.kit(EngineeringKit.id), .kit(GitHubKit.id)])
+        expectEqual(kits.items.map(\.title), ["Engineering", "GitHub", "Calendar"])
+        expectEqual(kits.items.map { $0.action.map(NSStringFromSelector) }, ["runCommand:", "runCommand:", "runCommand:"])
+        expectEqual(kits.items.compactMap(BoardMenus.command(of:)), [.kit(EngineeringKit.id), .kit(GitHubKit.id), .kit(CalendarKit.id)])
         // AppKit's own items, which text answers first, carrying the command that answers each on the board.
         try check("Edit", "Undo", "undo:", "z", runs: .undo)
         try check("Edit", "Redo", "redo:", "z", [.command, .shift], runs: .redo)
@@ -484,7 +487,7 @@ let boardType = "com.example.InfiniteCanvas.board"
         expectEqual(find.items.map(\.keyEquivalent), ["f", "g", "g"])
         expectEqual(find.items.map(\.keyEquivalentModifierMask), [.command, .command, [.command, .shift]])
         let go = try require(menus.main.item(withTitle: "Go")?.submenu)
-        expectEqual(go.items.filter { !$0.isHidden }.map(\.title), ["Back", "Forward", "Enclosing Board", "Open Selection", "Open Full Page", "Open on GitHub", "Go to Mention", "Show What Mentions", "Go to Pinned Shape", "Go to Highlight", "", "Next Issue", "Previous Issue", "Issue List", "Ignore Issue", "End Issue Walk", "", "Bring What Was Read Into View", "", "Jump To…", "Board Path"],
+        expectEqual(go.items.filter { !$0.isHidden }.map(\.title), ["Back", "Forward", "Enclosing Board", "Open Selection", "Open Full Page", "Open on GitHub", "Go to Mention", "Show What Mentions", "Go to Pinned Shape", "Today", "Go to Highlight", "", "Next Issue", "Previous Issue", "Issue List", "Ignore Issue", "End Issue Walk", "", "Bring What Was Read Into View", "", "Jump To…", "Board Path"],
                      "the issue walk's section follows Navigation's, what an answer read follows it, Jump To follows after a separator, and Board Path follows Jump To")
         try command("Go", "Next Issue", .nextIssue, "'")
         try command("Go", "Previous Issue", .previousIssue, "\"")
@@ -512,7 +515,7 @@ let boardType = "com.example.InfiniteCanvas.board"
         try command("View", "Fold Rows", .foldRows, "\u{F700}", [.command, .control])
         try command("View", "Unfold Rows", .unfoldRows, "\u{F701}", [.command, .control])
         let view = try require(menus.main.item(withTitle: "View")?.submenu)
-        expectEqual(view.items.map(\.title), ["Show Toolbar", "Show Sidebar", "Focus Sidebar", "Show Inspector", "Focus Inspector", "Next Inspector Tab", "Previous Inspector Tab", "Show Board Constraints", "Focus Next Pane", "Focus Previous Pane", "Show Minimap", "", "Zoom In", "Zoom Out", "Actual Size",
+        expectEqual(view.items.map(\.title), ["Show Toolbar", "Show Sidebar", "Focus Sidebar", "Show Inspector", "Focus Inspector", "Next Inspector Tab", "Previous Inspector Tab", "Show Board Constraints", "Calendar Access…", "Focus Next Pane", "Focus Previous Pane", "Show Minimap", "", "Zoom In", "Zoom Out", "Actual Size",
                                               "Zoom to Fit", "Zoom to Selection", "", "Pin Connections", "", "Fold Rows", "Unfold Rows", "", "Enter Full Screen"])
         expectEqual(menus.main.items.map(\.title), ["Infinite Canvas", "File", "Edit", "Insert", "Shape", "Arrange", "View", "Go", "Window", "Help"])
         expect(try require(menus.main.item(withTitle: "Shape")?.submenu).items.isEmpty, "Shape fills itself as it opens")

@@ -27,6 +27,8 @@ In the guide, `docs/plugin-system.md`: [A horizontal plugin](../plugin-system.md
   `registrar.title(K.self)`) and puts `TitleHeader` in its detail header (`x.details(header: …)`,
   or for another plugin's kind `registrar.details(K.self, header: Self.header) {}`, a function, since a closure needs SwiftUI's `ViewBuilder`),
   so a person renames or clears a name a script gave.
+  A derived title that is somebody else's to give, and that two shapes may well have (the meetings of a day), says `repeats: true`
+  (`registry.titlesRepeat(kind)`), and no rule warns of two called alike.
 - A title can also be which thing the shape stands for, kept in a property of the kind's own: `x.title(writtenTo: "repo") { … }`,
   which `registry.titleProperty(kind)` names. `TitleNamesPlugin` has `canvas draw` write a statement's title there,
   and says the kind has one shape of a name on a board (`isOneOnBoard`, [command line](command-line.md)).

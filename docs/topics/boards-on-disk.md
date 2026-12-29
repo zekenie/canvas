@@ -40,6 +40,11 @@ In the guide, `docs/plugin-system.md`: [Boards on disk](../plugin-system.md#boar
   with the board it owns, and keeps the boards it can't show (`LoadReport.keptBoards`, `KeptBoard`: an owner kept aside, of a kind that owns none,
   inside such a board, unreachable, or an entry that isn't a board, kept verbatim in `CanvasFile.unreadableBoards`), writing them back;
   `KeptShape` and `KeptValue` name their `board`.
+  A board started with something in it (File ▸ New from …: `BoardDocument.start(_ file: NewFile)`, [host slots](host-slots.md)) is written as
+  from outside the file, so it isn't edited and has nothing to undo; until it has a file it is called `file.name`, the name its save offers.
+  What `editor.fromOutside { }` writes into an open board marks no edit either: it is saved with the next edit, and worked out again otherwise.
+  With `worthSaving: true` (`UndoEvent.cameFromOutside`: a calendar's reading, which may not be had again) a file that is on disk is saved for it,
+  as an autosave, asking nobody (`.changeDiscardable`), and one with no file yet isn't edited by it.
   The camera on each board, the board left open, whether the sidebar, the details and the minimap show,
   and how wide the sidebar and the inspector were left are remembered per file (`BoardViewMemory`: `View`'s `board`, `boards`, `showsSidebar`,
   `sidebarWidth` and `inspectorWidth`, read with `decodeIfPresent`, so an older entry is the root's, shows the sidebar and has each pane as wide as it starts;
@@ -48,6 +53,10 @@ In the guide, `docs/plugin-system.md`: [Boards on disk](../plugin-system.md#boar
   a file opens on the board left open if it can still show it, through `replaceFile(with:showing:)`, so it's no step back nor an edit,
   each board with its camera (`rememberedCameras`); the board shown's camera comes back before the window makes its canvas,
   so the zoom it opens at isn't shown as a change ([drawing](drawing.md)).
+  A file with none remembered (one from somebody else, one a plugin started) opens with its root fitted into the window, as its other boards are the
+  first time they are shown: `editor.fitOnArrival()`, which waits for the view's size, and fits again as the chrome comes to its place,
+  at once and with no zoom shown (`editor.isArriving`), unless somebody has moved the view.
+  It fits again as the view grows, too, where any other view kept only gives way: a window begins small, and a fit to that is far too far out.
   The view values plugins keep (`editor.viewValues`, the core's slot, [editor](editor.md): LineRows' folds) are saved in the same entry (`View.values`,
   `[String: Data]`, read with `decodeIfPresent`, so an older entry has none; nil when there are none) as the window closes,
   and handed back with `editor.restoreViewValues` before the window controller makes its canvas, as the camera is (CanvasUITests' `viewMemoryTests`,

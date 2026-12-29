@@ -348,6 +348,24 @@ In the guide, `docs/plugin-system.md`: [The table of contents](../plugin-system.
   so those rows are made again and the rest taken back (AffectedBoardsTests).
   `when`, `nestedUnder` and `contentsTitle` work as for any row.
 
+## A board's things as lines
+
+- A card that lists what's on its board (a subboard's in a time slot) asks `ContentsState.lines(of: board, most: n)` (`ContentsLines.swift`) as it's drawn:
+  a `ContentsLine` a shape, plain values and no views (words, whether they stand in for a name, a symbol, its color, what goes at the end, and what the
+  symbol and its color say to whoever hears it, `spoken`), and `count`, how many there are of them all.
+- They are the board's top level, back first: the order things were put there, which is how `next(clearOf:)` lays them out ([placing](placing.md)).
+  Nothing under another's row, and nothing the list sets apart in a section: a reference stands for a shape that is somewhere else.
+  Only shapes with a box, as an arrow is between things and no thing.
+  With nothing there that has a line, `count` is how many shapes there are, so a board of loose arrows is not called empty.
+- A line says what the kind's row says, unless the kind says otherwise: `x.contentsLine { shape, context in ContentsLine(…) }` (the `ContentsLineForms`
+  point, one per kind), for a kind whose row says too little there: a pull request's row is its name, and its line its title, its mark and its number.
+  A shape with no words says what its kind is called, dimmed.
+- Only the lines asked for are made, once, and kept while the board is as it was (`file.revision(of:)`); those of kinds whose rows read other shapes
+  (`contentsRow(affected:)`) are made again after any commit that may have renamed something.
+- A service whose answer a line reads says when it changes with `editor.contentsLinesDidChange(for: ids)`, which forgets the lines of their boards and draws
+  the canvas again; `contentsDidChange(for:)` does it too.
+- TableOfContentsTests' `lineTests` hold it.
+
 ## Testing
 
 - Dragging rows: TableOfContentsTests' `DragTests` drive it headlessly (`dragged(from:)`, `beginDrag(from:)`, `target(onRow:at:)`, `admits(_:)`, `drop(on:)`,

@@ -43,6 +43,7 @@ paths:
   - "Tests/CanvasUITests/MenuPopUpTests.swift"
   - "Tests/CanvasTests/GeometryTests.swift"
   - "Tests/CanvasTests/TranslationAdjusterTests.swift"
+  - "Tests/CanvasTests/TranslationTakerTests.swift"
   - "Tests/CanvasTesting/EditorHarness.swift"
   - "Tests/CanvasUITests/ToolPickerTests.swift"
   - "Sources/Canvas/Plugins/Commands.swift"
@@ -54,7 +55,7 @@ paths:
 
 # The editor
 
-What `CanvasEditor`, the headless core, lends every plugin: how a board holds its shapes (a value that costs what a change reaches), labels and symbols, the default tool, outlines and their standoff, read-only shapes, drawing offsets, the glide, skeleton levels, cards, commands (each declared once by its plugin, what it acts on and when) and zoom, shapes placed later, keys, the hand and the middle button, the translation adjuster, service and session hooks and the order services hear a change in, edge scrolling.
+What `CanvasEditor`, the headless core, lends every plugin: how a board holds its shapes (a value that costs what a change reaches), labels and symbols, the default tool, outlines and their standoff, read-only shapes, drawing offsets, the glide, skeleton levels, cards, commands (each declared once by its plugin, what it acts on and when) and zoom, shapes placed later, keys, the hand and the middle button, the translation adjuster and taker, service and session hooks and the order services hear a change in, edge scrolling.
 
 Related: [plugins and kinds](plugins-and-kinds.md), [undo](undo.md), [editing](editing.md), [drawing](drawing.md), [keyboard](keyboard.md), [selection](selection.md), [snapping](snapping.md), [locking](locking.md), [boards in a file](boards-in-a-file.md), [types](types.md) ([every topic](../../CLAUDE.md#map)).
 
@@ -67,6 +68,8 @@ Details: [docs/topics/editor.md](../../docs/topics/editor.md), 94k characters. S
 - A plugin that decorates along an outline reads `editor.outlineGap` and `editor.outlinePath(of:)`, never the number.
 - The core names no shape and no plugin in it (CanvasTests' `layoutReadingTests`).
 - `CanvasView` (CanvasUI) only turns NSEvents into editor calls and hosts the editing view, the minimap and the zoom above it.
+- A `readOnlyShapes(leavingBoardsOpen:)` rule holds a shape, not its board: what closes a board or guards a subtree asks `isReadOnlyWhole`.
+- What fits a board in view goes by `editor.boardBounds` (shapes and `registrar.boardArea`), not `shapeBounds`.
 - `editor.layoutRevision` is what a plugin that keeps something worked out from geometry keys it by, beside `revision`.
 - `registry.referencingKinds` are the kinds whose props bind shapes, the only ones to walk for bindings.
 - `editor.frame(inFile:)` is the laid-out frame of a shape on any board the editor can show.

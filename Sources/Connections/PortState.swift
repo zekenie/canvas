@@ -305,7 +305,9 @@ final class PortState {
     /// frame's edge, or its tab), only on the dot's disc (`PortStyle.litRadius`), so the edge moves
     /// and resizes its frame right up to its own dots and those of what it holds, and the same where
     /// it is on a value drawn for a shape (`drawnPart(at:)`), which is rested on and opened, or on a connection
-    /// that leaves by the dot (a reference's pill's), so one to a card close by can still be pressed. Asked as the
+    /// that leaves by the dot (a reference's pill's), so one to a card close by can still be pressed, or on the box of a shape
+    /// the dot isn't of, and there not at all where that box is so small on screen that the disc could cover its middle: a card with
+    /// another right under it is moved by its middle at any zoom. Asked as the
     /// pointer moves, it also settles whose dots show: the dot's shape, or the shape of the nearest
     /// within reach that a press there doesn't take (the dots stay as the pointer crosses an edge to
     /// one); else the shape under the pointer, if it has ports; else the one that showed them, while the
@@ -340,18 +342,24 @@ final class PortState {
                 rows[id] = row
             }
         }
+        let underRecord = under.flatMap { editor.document[$0] }, onContainer = underRecord.map(editor.registry.isContainer) ?? false
+        /// On the box of a shape the dot isn't of: a card with another right under it, whose dot reaches over half of it.
+        func onAnother(_ dot: PortDot) -> Bool { underRecord.map { $0.box != nil && $0.id != dot.shape } ?? false }
+        // One a dot's disc could cover the middle of is all its own, or it couldn't be moved by that.
+        let isSmall = !onContainer && underRecord.flatMap { editor.shapeContext.frame(of: $0) }
+            .map { min($0.width, $0.height) * camera.zoom < 2 * (PortStyle.offset + PortStyle.litRadius) } ?? false
         let near: [(dot: PortDot, distance: CGFloat)] = shapes.flatMap { dots(of: $0, part: rows[$0]) }
+            .filter { !(isSmall && onAnother($0.dot)) }
             .map { (dot: $0.dot, distance: camera.toView($0.center).distance(to: point)) }
             .filter { $0.distance <= PortStyle.hitRadius }
             .sorted { $0.distance < $1.distance }
         // Whether a dot shows is worked out only for the few this near.
         let nearest = near.first { !liveDots(of: $0.dot.shape, part: $0.dot.part, on: [$0.dot]).isEmpty }
-        let underRecord = under.flatMap { editor.document[$0] }, onContainer = underRecord.map(editor.registry.isContainer) ?? false
         let onOwnLine = nearest.map { near in
             isMetLevel(near.dot.shape) && underRecord?.boundShapes(in: editor.shapeContext).contains(near.dot.shape) == true
         } ?? false
         let hit = nearest.flatMap { near in
-            near.distance <= PortStyle.litRadius || (!onContainer && !onOwnLine && editor.drawnPart(at: world) == nil) ? near.dot : nil
+            near.distance <= PortStyle.litRadius || (!onContainer && !onAnother(near.dot) && !onOwnLine && editor.drawnPart(at: world) == nil) ? near.dot : nil
         }
         // Of a kind's own handle (a selected arrow's end) and a dot, the nearer to the pointer is the one found, the handle where
         // they are as near: no shape is hovered there, so the press, the drag and the cursor are the handle's. A resize handle

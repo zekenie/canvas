@@ -293,4 +293,33 @@ import TestKit
         h.release()
         expect(!showsGuide())
     },
+    test("over a shape that would take what's dragged, the box follows the pointer exactly and no guide shows; off it, it snaps again") {
+        let over = Over()
+        let h = try snapHarness([Contributor(id: "over") { r in r.translationTaker { _, _ in over } }])
+        let target = h.add(Box(CGRect(x: 300, y: 0, width: 100, height: 100)))
+        let box = h.add(Box(CGRect(x: 0, y: 200, width: 100, height: 100)))
+        h.press(at: CGPoint(x: 50, y: 250))
+        h.drag(to: CGPoint(x: 247, y: 263))
+        expectEqual(h.origin(of: box), CGPoint(x: 200, y: 213))
+        expect(!h.editor.snapGuides.isEmpty)
+        over.target = target
+        h.drag(to: CGPoint(x: 247, y: 264))
+        expectEqual(h.origin(of: box), CGPoint(x: 197, y: 214))
+        expectEqual(h.editor.snapGuides, [])
+        over.target = nil
+        h.drag(to: CGPoint(x: 247, y: 265))
+        expectEqual(h.origin(of: box), CGPoint(x: 200, y: 215))
+        expect(!h.editor.snapGuides.isEmpty)
+        h.release()
+    },
 ])
+
+/// Takes what's dragged where a test says the pointer is over `target`.
+@MainActor
+private final class Over {
+    var target: ShapeID?
+}
+extension Over: TranslationTaker {
+    func target(for pointer: Pointer, in editor: CanvasEditor) -> ShapeID? { target }
+    func put(into target: ShapeID, in editor: CanvasEditor) -> Bool { false }
+}

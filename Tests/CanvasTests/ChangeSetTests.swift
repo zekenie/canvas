@@ -1,5 +1,6 @@
 @_spi(Host) import Canvas
 import CanvasTesting
+import Geometry
 import CoreGraphics
 import TestKit
 
@@ -189,5 +190,32 @@ extension ChangeRecorder: EditorService {
         h.editor.replaceFile(with: CanvasFile(root: CanvasDocument(shapes: [shape(b, box)])))
         expectEqual([p, b, new].map(found), [.root, qBoard, .root], "another file put in place: as the file before it had them")
         expectEqual(ChangeSet(elsewhere: [a]).board(before: a), nil, "no commit's")
+    },
+    test("how far a container's edge nudges shapes, and what grew pushes them, is said apart from where they were put") {
+        let log = ChangeLog()
+        let h = try EditorHarness(plugins: [FixturesPlugin(), CorralsPlugin(), PilesPlugin(), recordingChanges(log)])
+        let inside = h.add(Box(CGRect(x: 0, y: 90, width: 50, height: 50))), far = h.add(Box(CGRect(x: 2000, y: 0, width: 50, height: 50)))
+        let pen = h.add(Corral(CGRect(x: 1000, y: 100, width: 400, height: 300)))
+        log.changes = []
+        h.editor.transact { $0.update(pen, as: Corral.self) { $0.frame.origin.x = -100 }; _ = $0.settle([pen]) }
+        expectEqual(log.changes.last?.changed, [pen, inside])
+        expectEqual(log.changes.last?.displaced.keys.sorted { $0.description < $1.description }, [inside])
+        let nudged = try require(log.changes.last?.displaced[inside]), at = try require(h.editor.document[inside]?.box?.origin)
+        expectEqual(at - nudged, CGPoint(x: 0, y: 90), "where it was")
+        h.editor.transact { $0.translate([far], by: CGPoint(x: 10, y: 0)) }
+        expectEqual(log.changes.last?.displaced, [:])
+        h.editor.transact { $0.moveBox(far, to: CGPoint(x: -120, y: 200)); _ = $0.settle([far]) }
+        let settled = try require(log.changes.last?.displaced[far]), rests = try require(h.editor.document[far]?.box?.origin)
+        expect(settled != .zero, "put down across the edge")
+        expectEqual(rests - settled, CGPoint(x: -120, y: 200), "where it was put")
+        h.editor.transact { $0.arrange([far: CGPoint(x: 2500, y: 0), inside: at], on: $0.board) }
+        expectEqual(h.editor.document[far]?.box?.origin, CGPoint(x: 2500, y: 0))
+        expectEqual(log.changes.last?.displaced, [far: CGPoint(x: 2500, y: 0) - rests], "laid out by a plugin; what is there already isn't moved")
+
+        let pile = h.add(Pile(CGRect(x: 3000, y: 0, width: 100, height: 20), layers: 2)), below = h.add(Box(CGRect(x: 3000, y: 50, width: 100, height: 50)))
+        h.editor.transact { $0.update(pile, as: Pile.self) { $0.props.layers = 3 } }
+        expectEqual(Array(try require(log.changes.last?.displaced).keys), [below])
+        h.editor.undo()
+        expectEqual(log.changes.last?.displaced, [:], "put back, by nobody")
     },
 ])

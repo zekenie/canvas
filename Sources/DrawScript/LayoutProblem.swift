@@ -212,6 +212,9 @@ public struct LayoutProblem {
     /// The view, while the board is in a window: a region that holds all of it isn't in the way of
     /// a drawing with nothing to hang on, which is drawn on it.
     public var view: CGRect?
+    /// What the board has on its floor beside its shapes (a day's hours), null with nothing: a drawing with nothing to hang
+    /// on lands beside it, never on it, though it fill the view.
+    public var floor = CGRect.null
     /// How a message names a fixed box or an obstacle, as `Free.name` names a free one; asked only
     /// when one is needed.
     public var name: (Ref) -> String

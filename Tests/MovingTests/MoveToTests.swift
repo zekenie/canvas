@@ -126,13 +126,13 @@ private let viewSize = CGSize(width: 1000, height: 700)
         try expectFile(h, after, "and on the pocket's board again")
     },
 
-    test("onto a pocket's board where something's at the middle of the view: the nearest spot around it that's clear, ring by ring") {
+    test("onto a pocket's board with something on it: after it, level with its top, 40 on") {
         let p = ShapeID(), s = ShapeID(), b = ShapeID()
         let h = try movingHarness(CanvasFile(root: board(pocket(p, 0, 0), box(s, 400, 0)), children: [p: board(box(b, 450, 300))]))
         h.editor.viewportDidResize(to: viewSize)
         expect(h.run("move-to", on: s, with: p))
         expectEqual(h.file.board(containing: s), BoardID(owner: p))
-        expectEqual(h.frame(of: s), at(450, 100), "above it, draw's 80 clear of it, on the first ring that's clear")
+        expectEqual(h.frame(of: s), at(590, 300))
     },
 
     test("onto a pocket's board, what's bound to it across the edge lets go where it was drawn, not where it lands, as after a cut: a locked pin stays at the middle of where it was; one that isn't goes with it") {

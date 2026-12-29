@@ -80,6 +80,16 @@ enum SubboardStyle {
         return CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
     }
 
+    /// A line just inside `rect`'s rounded edge, so nothing is drawn outside the frame.
+    static func stroke(_ rect: CGRect, radius: CGFloat = cornerRadius, _ color: CGColor, width: CGFloat, cg: CGContext) {
+        let inset = rect.insetBy(dx: width / 2, dy: width / 2)
+        guard inset.width > 0, inset.height > 0 else { return }
+        cg.addPath(path(inset, radius: radius - width / 2))
+        cg.setStrokeColor(color)
+        cg.setLineWidth(width)
+        cg.strokePath()
+    }
+
     private static func oneLine(_ alignment: NSTextAlignment = .natural) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail

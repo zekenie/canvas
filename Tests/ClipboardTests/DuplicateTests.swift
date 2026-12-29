@@ -54,6 +54,28 @@ import TestKit
         expectEqual(h.editor.holder(of: box), pen)
         expectEqual(h.editor.undoHistory.undoName, "Duplicate")
     },
+    test("a container's duplicate, or its copy dragged off, takes nothing that only lies under it") {
+        for isDragged in [false, true] {
+            let pasteboard = privatePasteboard()
+            defer { pasteboard.releaseGlobally() }
+            let h = try harness(pasteboard, [CorralsPlugin()])
+            let pen = h.add(Corral(CGRect(x: 0, y: 0, width: 400, height: 300))), under = h.add(Box(CGRect(x: 50, y: 50, width: 100, height: 100)))
+            h.editor.selection = pen
+            let before = h.editor.document
+            if isDragged {
+                h.hold(.option)
+                h.press(at: CGPoint(x: 300, y: 250))
+                h.drag(to: CGPoint(x: 330, y: 280), speed: 4)
+                h.drag(to: CGPoint(x: 900, y: 900), speed: 4)
+                h.release()
+                h.hold([])
+            } else {
+                h.editor.duplicateSelection()
+            }
+            expectEqual(h.editor.shapes(since: before).map(\.kind), [Corral.kind])
+            expectEqual(h.editor.document[under], before[under])
+        }
+    },
     test("nothing is duplicated mid-gesture, on a board that takes no shapes, or of shapes that can't be copied; Edit › Duplicate is off then") {
         let pasteboard = privatePasteboard()
         defer { pasteboard.releaseGlobally() }

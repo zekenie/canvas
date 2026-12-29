@@ -149,11 +149,13 @@ struct CardPieces {
         }
     }
 
-    /// `text` ending at `end`, starting no nearer than `least`; where it starts.
-    mutating func trailing(_ text: String, _ font: NSFont, _ ink: RGB, endingAt end: CGFloat, middle: CGFloat, notBefore least: CGFloat = 0) -> CGFloat {
+    /// `text` ending at `end`, starting no nearer than `least`; where it starts. `field` as `text(_:_:_:at:middle:room:as:)` has it.
+    mutating func trailing(_ text: String, _ font: NSFont, _ ink: RGB, endingAt end: CGFloat, middle: CGFloat, notBefore least: CGFloat = 0,
+                           as field: String? = nil) -> CGFloat {
         guard end > least, let set = Self.set(text, font, ink, room: end - least) else { return end }
         let start = end - set.width
         pieces.append(.text(set.line, at: CGPoint(x: start, y: middle + set.drop)))
+        keep(set, font, at: start, middle: middle, from: 0, as: field)
         return start
     }
 

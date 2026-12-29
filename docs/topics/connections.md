@@ -93,7 +93,10 @@ In the guide, `docs/plugin-system.md`: [Ports](../plugin-system.md#ports).
   The nearest showing dot within 12 view points is pressed (none where the select tool hasn't seen the pointer move,
   just after a tool change or a first click into the window, since none shows there), but where the point is on a container (the core's `registry.isContainer`:
   a frame's edge, or its tab) only on its disc (within `PortStyle.litRadius`), so a frame's edge moves and resizes it right up to its own dots and those of what
-  it holds near it; the nearest dot within 12 still keeps its shape's dots showing there, so they stay as the pointer crosses the edge to one (frames' first
+  it holds near it, and the same on the box of any shape the dot isn't of, and not at all where that box is so small on screen that the disc could
+  cover its middle (under 34 points, `PortStyle.offset` and `litRadius` twice over: a half hour's card with another right under it is moved by its middle,
+  at half size too);
+  the nearest dot within 12 still keeps its shape's dots showing there, so they stay as the pointer crosses the edge to one (frames' first
   follow-up, built with frame ports); past the drag threshold the connector draws, and while it does each shape in view the connection could end on is outlined
   faintly, as a hover (along the core's `editor.outlinePath(of:)`, so on the line a hover's is, stood off the edge; the one it would end on now gets the hint).
   `PortsPlugin` comes after `AdornmentsPlugin` in the shipped list, so a dot is found before a lock chip (a clickable adornment) and draws above it.

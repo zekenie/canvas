@@ -28,6 +28,7 @@ In the guide, `docs/plugin-system.md`: [Snapping](../plugin-system.md#snapping).
   What's in view is read when the drag first snaps, again once the camera moves, a shape the drag doesn't move changes (`SnapState`,
   a service) or shapes are laid out again with no commit (`editor.layoutRevision`, checked at each event, which also takes the frames it moves together again);
   no view (`viewportSize` zero, headless), nothing to snap to.
+  Over a card that would take what's dragged ([moving](moving.md)) the core asks for no snap and draws no guide: they aren't being laid down.
   Guides (`editor.snapGuides`: `.alignment`, a line through the corners and centers on it with a ✕ at each; `.spacing`, equal spaces side by side with ticks,
   those in a row too; tldraw's look, in its snap red) draw with the session.
   Reading 10,000 frames in view costs some 6 ms, each event after 0.12 ms (`./build.sh bench`).

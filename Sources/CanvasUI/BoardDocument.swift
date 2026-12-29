@@ -161,6 +161,11 @@ public final class BoardDocument: NSDocument {
         case .began: updateChangeCount(.changeDone)
         case .discarded, .undid: updateChangeCount(.changeUndone)
         case .redid: updateChangeCount(.changeRedone)
+        case .cameFromOutside:
+            // Saved as an edit is, and nobody is asked about it: a board with no file, or one that can't be written, does without.
+            if fileURL != nil, !isInViewingMode, let discardable = NSDocument.ChangeType(rawValue: NSDocument.ChangeType.changeDone.rawValue | NSDocument.ChangeType.changeDiscardable.rawValue) {
+                updateChangeCount(discardable)
+            }
         case .closed, .cleared: break
         }
         if event == .closed || event == .discarded, autosaveWaited {
@@ -182,6 +187,22 @@ public final class BoardDocument: NSDocument {
     public func start(with document: CanvasDocument) {
         editor.replaceDocument(with: document)
     }
+
+    /// A new board started with something in it (`NewFile`), called what it says until it's saved. The board isn't edited by it.
+    public func start(_ file: NewFile) {
+        startedName = file.name
+        editor.start(file)
+    }
+
+    /// What a board started with something in it is called until it has a file, and the name its save offers.
+    private var startedName: String?
+
+    public override var displayName: String! {
+        get { fileURL == nil ? startedName ?? super.displayName : super.displayName }
+        set { super.displayName = newValue }
+    }
+
+    public override func defaultDraftName() -> String { startedName ?? super.defaultDraftName() }
 
     /// A new, empty board, saved at `url` as File › Save As saves one, so its file is what the codec
     /// writes, as every board's is; unedited, and not shown yet (`canvas new`'s). A save that fails
@@ -344,13 +365,16 @@ public final class BoardDocument: NSDocument {
     /// board's camera, and the board left open, which it opens on, if the file can still show it
     /// (else the root). Opening there puts the file in place on that board (`replaceFile(with:showing:)`),
     /// so it isn't a step back, nor an edit. The camera comes back before the window makes its canvas,
-    /// so the zoom it opens at isn't a change of zoom to show.
+    /// so the zoom it opens at isn't a change of zoom to show. A file with something in it that this Mac remembers no view of opens fitted into
+    /// the window, as its other boards do the first time they are shown.
     public override func makeWindowControllers() {
         let saved = fileURL.flatMap { viewMemory.recall(for: $0) }
         if let saved {
             editor.camera = saved.camera
             // What plugins keep of the view (LineRows' folds), back before the canvas lays a shape out to draw it.
             if let values = saved.values, !values.isEmpty { editor.restoreViewValues(values) }
+        } else if fileURL != nil || startedName != nil {
+            editor.fitOnArrival()
         }
         addWindowController(BoardWindowController(board: self))
         if let saved {

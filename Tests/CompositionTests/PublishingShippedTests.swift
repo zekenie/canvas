@@ -21,11 +21,11 @@ import TestKit
 }
 
 @MainActor let publishingShippedTests = Suite("Publishing, as shipped", [
-    test("every kind can be public but the arrow and the reference, whose definitions adopt NeverPublic; every other holds `private`, and is mentionable, so it can be picked") {
+    test("every kind can be public but the arrow, the reference and a meeting's details, whose definitions adopt NeverPublic; every other holds `private`, and is mentionable, so it can be picked") {
         let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
         for kind in registry.kinds {
-            if kind == "arrow" || kind == "reference" {
-                expect(!registry.canBePublic(kind), "nothing binds to an arrow, and a reference stands for what's public")
+            if kind == "arrow" || kind == "reference" || kind == "meeting-details" {
+                expect(!registry.canBePublic(kind), "nothing binds to an arrow, a reference stands for what's public, and a meeting's details are the meeting's, which can be: \(kind)")
                 expect(!registry.properties(for: kind).contains("private"))
             } else {
                 expect(registry.canBePublic(kind), "\(kind) can be public")

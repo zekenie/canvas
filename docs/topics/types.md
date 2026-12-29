@@ -1749,8 +1749,9 @@ A value is one part of its shape, its id the `FormulaCell`.
   It is no button, so a press off a value is the arrow's.
   A relationship's pill keeps its look (`owner · 2021`), the first value with something in it, its types' fields before its own,
   a part (`noted(_:part:spoken:)`, the id `FormulaCell(arrow, key)`), pressed before the pill that is a button.
-- **A card's foot** (`ValuesFoot.swift`): a kind that draws a card says so (`shape.valuesFoot(edge:)`, the `ValuesFeet` point,
-  `edge` the width of the card's border, which the foot is inside) and draws the foot where it draws its picture:
+- **A card's foot** (`ValuesFoot.swift`): a kind that draws a card says so (`shape.valuesFoot(edge:in:)`, the `ValuesFeet` point,
+  `edge` the width of the card's border, which the foot is inside, and the closure, where a kind gives one, the card a shape has now, nil for one with no
+  room for a foot, whose values then have no parts and no places; without it, the frame the shape is laid out at) and draws the foot where it draws its picture:
   `context.valuesFoot(of:in:)` is the foot laid out (nil where none is to say, or the kind has none), `.above(_:)` what it leaves of the card,
   where the small picture is fitted, and `.draw(in:)` draws it: `ValuesFootStyle.height` (30) tall, 12 in from the edge, 13-point type, 14 between values,
   6 and 5 points between a name, `=` and value, in world units, in the canvas's label color, a lit value in its look for the appearance.

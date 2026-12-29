@@ -1507,7 +1507,7 @@ struct Solver {
         // both axes with a shape: that is, if the move is strictly between two values on each axis,
         // so each box and shape rule out a rectangle of spots at once.
         var spots = Spots(rings: LayoutProblem.rings)
-        for other in found + placed where other.isFinite && other.width > Self.slack && other.height > Self.slack {
+        for other in found + placed + [problem.floor] where other.isFinite && other.width > Self.slack && other.height > Self.slack {
             for box in solid {
                 guard let i = spots.steps(after: other.minX - box.maxX - margin + Self.slack, before: other.maxX - box.minX + margin - Self.slack,
                                           from: start.x, step: step),
@@ -1536,7 +1536,7 @@ struct Solver {
                 return offset(i, j)
             }
         }
-        var board = problem.boardBounds ?? found.reduce(CGRect.null) { $0.union($1) }
+        var board = (problem.boardBounds ?? found.reduce(CGRect.null) { $0.union($1) }).union(problem.floor)
         for rect in placed { board = board.union(rect) }
         guard !board.isNull else { return problem.viewMiddle - middle }
         return CGPoint(x: board.maxX + LayoutProblem.fallbackGap - bounds.minX, y: board.minY - bounds.minY)

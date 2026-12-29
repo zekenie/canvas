@@ -65,12 +65,12 @@ extension EditorHarness {
         expectEqual(h.stack, [a, b], "its board shows them")
     },
 
-    test("on a line of a shape's text it takes that shape; a box offers it alone, and a subboard after what its own plugins give it") {
+    test("on a line of a shape's text it takes that shape; a box offers it after what moves it, and a subboard after what its own plugins give it") {
         let h = try createHarness()
         let a = h.add(Box(CGRect(x: 100, y: 100, width: 100, height: 80)))
         let plans = h.add(Subboard(frame: CGRect(x: 500, y: 100, width: 240, height: 160)))
         let state = try require(h.editor.slashCommands)
-        expectEqual(state.commands(for: a).map(\.name), ["create-subboard"])
+        expectEqual(state.commands(for: a).map(\.name), ["move-to", "move-near", "create-subboard"])
         expectEqual(state.commands(for: plans).map(\.name).last, "create-subboard", "its plugin after the kinds'")
         expect(!state.run("create-subboard", on: a, with: SlashArguments([.text("now")])), "it takes no words")
         expect(state.run("create-subboard", on: a, with: SlashArguments([])))

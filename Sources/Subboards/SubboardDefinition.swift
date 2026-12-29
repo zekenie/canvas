@@ -1,6 +1,7 @@
 import AppKit
 import Canvas
 import Colors
+import Scheduling
 import Titles
 import Types
 
@@ -12,9 +13,10 @@ struct SubboardDefinition {}
 /// preview, the core's rough picture of it, fitted; until that's ready, how many shapes ("12
 /// shapes"); and with nothing to show, the kind's symbol over "Empty"; in an indigo border. Its title is
 /// Titles' pill above it, after the symbol, as every titled shape's is. Everything is clipped to
-/// the card.
+/// the card. With a time it's another card, as long as that (`SlotCard`).
 extension SubboardDefinition: ShapeDefinition {
     func render(_ shape: ShapeRecord<Subboard>, in context: RenderContext) {
+        if let slot = shape[SlotProperty.self] { return SlotCard.draw(shape, slot, in: context) }
         let card = shape.frame, cg = context.cg, path = SubboardStyle.path(card)
         let colors = context.colors(of: shape)
         context.fillWithShadow(path, colors.map { NSColor(cgColor: $0.surface) ?? SubboardStyle.cardFill } ?? SubboardStyle.cardFill)
@@ -28,11 +30,11 @@ extension SubboardDefinition: ShapeDefinition {
         }
         foot?.draw(in: cg)
         cg.restoreGState()
-        stroke(card, colors?.solid ?? SubboardStyle.border.cgColor, width: SubboardStyle.borderWidth, cg: cg)
+        SubboardStyle.stroke(card, colors?.solid ?? SubboardStyle.border.cgColor, width: SubboardStyle.borderWidth, cg: cg)
     }
 
     func indicatorPath(of shape: ShapeRecord<Subboard>, in context: ShapeContext) -> CGPath {
-        SubboardStyle.path(shape.frame)
+        SubboardStyle.path(context.frame(of: shape), radius: shape[SlotProperty.self] == nil ? SubboardStyle.cornerRadius : SlotStyle.cornerRadius)
     }
 
     /// "1 shape", "12 shapes" in the middle of the card, while its preview is built; for an empty
@@ -56,21 +58,23 @@ extension SubboardDefinition: ShapeDefinition {
         text.draw(with: CGRect(x: card.minX + SubboardStyle.padding, y: top, width: card.width - SubboardStyle.padding * 2, height: height),
                   options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
     }
-
-    /// A line just inside `rect`'s rounded edge, so nothing is drawn outside the frame.
-    private func stroke(_ rect: CGRect, _ color: CGColor, width: CGFloat, cg: CGContext) {
-        let inset = rect.insetBy(dx: width / 2, dy: width / 2)
-        guard inset.width > 0, inset.height > 0 else { return }
-        cg.addPath(SubboardStyle.path(inset, radius: SubboardStyle.cornerRadius - width / 2))
-        cg.setStrokeColor(color)
-        cg.setLineWidth(width)
-        cg.strokePath()
-    }
 }
 
 extension SubboardDefinition: BoardOwning {}
 
+/// Put on a day's hours it's as long as its slot; its own size, which is its box's, waits for when it has no time.
+extension SubboardDefinition: SlotSized {
+    func unscheduledSize(of shape: ShapeRecord<Subboard>, in context: ShapeContext) -> CGSize { shape.frame.size }
+}
+
 /// Its name is typed in its pill as it's put down; Return and a double-click on it show its board (Boards').
 extension SubboardDefinition: NamedAsPlaced {
     var kindName: String { "Subboard" }
+
+    /// In a slot, where its card says it: a pill's place would be the slot above.
+    func editingFrame(of shape: ShapeRecord<Subboard>, in context: ShapeContext) -> CGRect? {
+        let frame = context.frame(of: shape), row = TitleField.pillRow(above: frame, zoom: context.zoom)
+        guard shape[SlotProperty.self] != nil else { return row }
+        return row.offsetBy(dx: SlotStyle.inset / 2, dy: frame.minY + SlotLayout.nameMiddle(in: frame.height) - row.midY)
+    }
 }

@@ -17,8 +17,11 @@ import Validation
 
 #if DEBUG
 private let debugFactor = 8.0
+/// A step over 10,000 shapes, which a debug build does some ten times slower.
+private let debugStepFactor = 12.5
 #else
 private let debugFactor = 1.0
+private let debugStepFactor = 1.0
 #endif
 
 @MainActor private func drawing() -> [any CanvasPlugin] {
@@ -53,7 +56,7 @@ extension RelationScene {
         _ = try require(made)
         expectEqual(s.editor.file.record(s.awayLayer)?.meta[Open.self], true)
         print("  farPick: a pick of a private note on another board, \(s.editor.document.shapes.count) shapes here: \(String(format: "%.1f", elapsed.ms)) ms (budget 16)")
-        expect(elapsed.ms < 16 * debugFactor, "the pick took \(elapsed.ms) ms")
+        expect(elapsed.ms < 16 * debugStepFactor, "the pick took \(elapsed.ms) ms")
     },
     test("farHubCommit: a far note made private with a thousand relationships through a thousand pills, the commit, the index and Validation's read, is 75 milliseconds") {
         let s = try RelationScene.drawn()

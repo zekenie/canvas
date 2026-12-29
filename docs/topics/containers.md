@@ -83,6 +83,15 @@ In the guide, `docs/plugin-system.md`: [Containers](../plugin-system.md#containe
   each container put down then takes in what it lands on, `settle(container:)` (also after a resize: its members hanging over its edge,
   and the shapes at its level it reaches, each alone, read-only ones skipped); both hand back the nudges, what's carried included (`Settlement.nudges`),
   for `editor.glide`.
+  How far either nudged each shape, and making room pushed it (below), is the commit's `ChangeSet.displaced`: past where anyone put it.
+  So is where a plugin's own layout writes shapes (`transaction.arrange(_:on:)`: a day's hours, [scheduling](scheduling.md)).
+  `transaction.rejoin(ids)` is the rule's in or out alone, for shapes something other than a place put where they are (a time on a day's hours):
+  each goes in the container it lies in or in none, nudged nowhere, over an edge or not; read-only containers and judges take nothing, silently.
+  `transaction.keep(ids, in: container, on: board)` is for such shapes when their container moved and took them along: they stay in it wherever they lie,
+  where settling it would let go of those mostly outside.
+  `settle(_:takingIn: false)` settles a container that isn't staying where it is (a duplicate, still over its original): it takes nothing in.
+  A container the size of another isn't put in it, as it would cover it whole: a copy let go a little way off is nudged clear, and takes nothing.
+  Where there's no room to clear it, the copy lies over it, and settling the copy leaves the other where it is.
   `transaction.settle(ids, on: board)` is the rule on another board of the file, against that board as the transaction leaves it (`settle(_:)` in a transaction
   over it, staged if it changed): what `move(_:to:)` took there is put down as a drop would put it down on the board shown,
   a container among it taking in what it lands on there (those shapes in `elsewhere` too); what the transaction brought there (moved,
@@ -140,6 +149,10 @@ In the guide, `docs/plugin-system.md`: [Containers](../plugin-system.md#containe
   the focused row and a drag's fade push nothing; and a provider answers as at rest, `LayoutReading.isResting`: LineRows' width while typing answers nothing,
   and RowFolds folds the shape being edited, which it peels back only in the editing view,
   so a row committed into a folded table pushes by what its fold gains and not by the every row it shows while edited; a fold is the same before and after).
+  A step may say that shapes in containers grew, of kinds that make no room themselves (`transaction.grew([id: size], on: board)`, from what size:
+  a card that lost its time on a day's hours is its own size again): they count as grown both ways,
+  their container grows to hold them though they hung over its edge before,
+  and what is on the board itself makes none.
   Then level by level, innermost first: the level's members (a container's contents, or the shapes on the board in none) with a box,
   a frame read once for each (the transaction's `shapes`, a grown one's from its growth); a worklist top to bottom pushes each member whose top was at or under
   a pusher's old bottom, whose top is nearer its new bottom than `Style.roomReach` (twice `Style.containerGap`, 32 world units, whatever the zoom:
@@ -248,8 +261,11 @@ In the guide, `docs/plugin-system.md`: [Containers](../plugin-system.md#containe
   by `settle(_:on:)` there, from where they began, so a rule on that board's top level never judges one that lands in a container there;
   one put down nowhere is judged where it is as the transaction ends, `Transaction.crossing` and `judgeCrossings`, by `transact`,
   `transact(on:)` and `transactWhole`, a refusal then committing nothing, since a move can't go back alone), and the drag's hint (`TranslatingSession`:
+  it judges each group as the release does, shape by shape where a group doesn't fit, `ContainerRule.targets`;
   no outline over a container that would refuse what's dragged, `editor.admits(_:into:)` asked as a try once each time the container under it changes,
-  its placed shapes taken as new).
+  its placed shapes taken as new;
+  `editor.refusesDrop` meanwhile, and over a read-only one, for what shows where a drop would lie;
+  down while a shape would take what's dragged onto its board, `editor.dropTargetID`, [moving](moving.md)).
   The shipped judge is Constraints' (a move into a constraint's reach refused when its standing query answers no, a cut's paste by what was answered as it left:
   [constraints](constraints.md)).
   A refusal works as a read-only container's: a drop glides back with no step, a key's nudges go back (Selection's `settleNudge`), a placement is taken away,

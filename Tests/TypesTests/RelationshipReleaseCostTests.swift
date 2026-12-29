@@ -16,8 +16,11 @@ import Validation
 
 #if DEBUG
 private let debugFactor = 8.0
+/// A step over 10,000 shapes, which a debug build does some ten times slower.
+private let debugStepFactor = 12.5
 #else
 private let debugFactor = 1.0
+private let debugStepFactor = 1.0
 #endif
 
 @MainActor let releaseCostTests = Suite("What the release costs", [
@@ -84,7 +87,7 @@ private let debugFactor = 1.0
         editor.closeCard()
         expectEqual(editor.relationships?.graph.sides(of: id).from.map(\.type), [person.id])
         print("  relationshipLanding: the release between two types on \(editor.document.shapes.count) shapes \(String(format: "%.1f", elapsed.milliseconds)) ms (budget 16)")
-        expect(elapsed.milliseconds < 16 * debugFactor, "the landing took \(elapsed.milliseconds) ms")
+        expect(elapsed.milliseconds < 16 * debugStepFactor, "the landing took \(elapsed.milliseconds) ms")
     },
 ])
 

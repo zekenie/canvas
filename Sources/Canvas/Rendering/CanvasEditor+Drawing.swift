@@ -211,6 +211,7 @@ extension CanvasEditor {
             raised.draw(with: RaisedShapes.Frame(overlayContext: overlayContext, drawShape: { drawShape($0, in: shapes, raised: $1) }, paint: paint, drawFloor: drawFloor,
                                                  drawOutlines: drawAllOutlines(of:)), in: self)
         }
+        drawDropTarget(in: context)
         previews.endFrame()
         if previews.isPending, nextPreviewFrame == nil {
             nextPreviewFrame = scheduler.schedule(after: .zero) { [weak self] in
@@ -441,6 +442,15 @@ extension CanvasEditor {
     /// null with none. Kept as shapes change, so asking costs what changed.
     public var shapeBounds: CGRect { shapeIndex.bounds(in: shapeContext) }
 
+    /// All there is on the board shown, in world units: its shapes (`shapeBounds`) and what plugins draw on its floor beside them
+    /// (`registrar.boardArea`: a day's hours); null for a board with neither. What fits a board in view goes by it.
+    public var boardBounds: CGRect { shapeBounds.union(boardArea(of: board)) }
+
+    /// What plugins draw on a board's floor beside its shapes, null for nothing: what places a shape with nowhere to be keeps off it.
+    public func boardArea(of board: BoardID) -> CGRect {
+        registry.contributions(to: CorePoints.BoardAreas.self).reduce(.null) { area, entry in entry.value(board, self).map(area.union) ?? area }
+    }
+
     /// Now, for `damage(since:)`: a picture brought up to date keeps it. It's the shown board's: a
     /// picture of another board (kept for when it's shown again) goes by `isCurrent`.
     @_spi(Host) public var damageMark: DamageMark { shapeIndex.mark(in: shapeContext) }
@@ -549,6 +559,22 @@ extension CanvasEditor {
         context.beginPath()
         draw()
         context.beginPath()
+        context.restoreGState()
+    }
+
+    /// The light on the shape that would take what's dragged, over everything on the board: what's dragged lies over it, and
+    /// says nothing of where it goes.
+    private func drawDropTarget(in context: CGContext) {
+        guard let id = dropTargetID, let record = document[id], let outline = outlinePath(of: record) else { return }
+        context.saveGState()
+        context.addPath(outline)
+        context.setFillColor(Style.accent.withAlphaComponent(Style.dropTargetFillOpacity).cgColor)
+        context.fillPath()
+        context.addPath(outline)
+        context.setStrokeColor(Style.accent.cgColor)
+        context.setLineWidth(Style.dropTargetWidth / camera.zoom)
+        context.setLineJoin(.round)
+        context.strokePath()
         context.restoreGState()
     }
 

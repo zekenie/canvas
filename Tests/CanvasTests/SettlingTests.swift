@@ -580,6 +580,49 @@ private func eased(_ t: CGFloat) -> CGFloat {
         expectEqual(h.editor.currentToolID, ToolID(placing: Disc.kind), "the tool stays")
         expectEqual(h.editor.undoHistory.undoName, "Add Disc")
     },
+    test("rejoining puts shapes in what they lie in and moves none: in, out, over an edge; a read-only container takes nothing, silently") {
+        let log = ChangeLog()
+        let h = try settleHarness([recordingChanges(log), FreezingPlugin()])
+        let held = h.add(Corral(pen))
+        let across = square(h, at: CGPoint(x: 470, y: 150)), inside = square(h, at: CGPoint(x: 150, y: 150)), out = square(h, at: CGPoint(x: 480, y: 250))
+        h.editor.transact { $0.setContainer(out, to: held) }
+        h.editor.transact { $0.rejoin([across, inside, out]) }
+        expectEqual([across, inside, out].map { h.editor.holder(of: $0) }, [held, held, nil])
+        expectEqual([across, inside, out].map { h.origin(of: $0) }, [CGPoint(x: 470, y: 150), CGPoint(x: 150, y: 150), CGPoint(x: 480, y: 250)])
+        expectEqual(log.changes.last?.displaced, [:])
+        let other = h.add(Corral(CGRect(x: 1000, y: 100, width: 400, height: 300))), late = square(h, at: CGPoint(x: 1100, y: 150))
+        h.editor.freeze([other])
+        let count = log.changes.count
+        h.editor.transact { $0.rejoin([late]) }
+        expectEqual(h.editor.holder(of: late), nil)
+        expectEqual(log.changes.count, count, "nothing changed")
+    },
+    test("a container its size let go a little way off another is beside it: nudged clear of it, taking nothing it holds; and one kept in what carried it is in it, wherever it lies") {
+        let h = try settleHarness()
+        let held = h.add(Corral(pen)), inside = square(h, at: CGPoint(x: 150, y: 150))
+        h.editor.put([inside], in: held)
+        let copy = h.add(Corral(pen.offsetBy(dx: 20, dy: 10)))
+        guard case .settled(let nudges) = h.settle([copy]) else { return expect(false, "refused") }
+        expect(nudges[copy] != nil)
+        expect(!(h.editor.document[copy]?.box?.intersects(pen) ?? true))
+        expectEqual([copy, inside].map { h.editor.holder(of: $0) }, [nil, held])
+
+        let away = square(h, at: CGPoint(x: 900, y: 900)), deep = h.add(Corral(CGRect(x: 120, y: 220, width: 80, height: 60)))
+        h.editor.put([deep], in: held)
+        h.editor.transact { $0.keep([away, held], in: deep, on: .root) }
+        expectEqual([away, held].map { h.editor.holder(of: $0) }, [deep, nil], "never what holds it")
+        expectEqual(h.origin(of: away), CGPoint(x: 900, y: 900))
+    },
+    test("a container put down mostly over one its own size, with no room to clear it, leaves that where it is") {
+        let h = try settleHarness()
+        let outer = h.add(Corral(CGRect(x: 0, y: 0, width: 1340, height: 450))), first = h.add(Corral(CGRect(x: 600, y: 20, width: 640, height: 400)))
+        let copy = h.add(Corral(CGRect(x: 800, y: 20, width: 640, height: 400)))
+        h.editor.put([first], in: outer)
+        guard case .settled(let nudges) = h.settle([copy]) else { return expect(false, "refused") }
+        expectEqual(nudges[first], nil)
+        expectEqual(h.origin(of: first), CGPoint(x: 600, y: 20))
+        expectEqual([first, copy].map { h.editor.holder(of: $0) }, [outer, outer])
+    },
     test("a shape placed to be edited isn't glided: its editing view is laid out where it is") {
         let h = try EditorHarness(plugins: [CardsPlugin(), CorralsPlugin()])
         let held = h.add(Corral(pen))

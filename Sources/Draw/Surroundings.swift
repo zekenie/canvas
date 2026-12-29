@@ -101,6 +101,10 @@ public enum PlacingStyle {
     /// The room an arrow to or from a shape placed between two others needs, between the two edges it
     /// joins: a body long enough to show a head and read as an arrow, as draw's `normal` gap leaves one.
     public static let arrowRoom: CGFloat = GapName.normal.value
+    /// Between shapes filed on a board one after another, along a row and between rows (`next`).
+    public static let rowGap: CGFloat = GapName.tight.value
+    /// The longest such a row gets before the next begins: four notes or cards of a usual width.
+    public static let rowLength: CGFloat = 1200
     /// How far in from the clear part of the view's edges a shape put down for a person lands (`PutBeside`), in view points.
     public static let viewMargin: CGFloat = 16
     /// How far from the shape it's joined to a pill an arrow reaches from a row lands (`landing(of:joinedFrom:of:)`): room for the
@@ -163,6 +167,8 @@ public enum PlacingStyle {
 public struct Surroundings {
     public let reading: BoardReading
     let grid: ObstacleGrid
+    /// Whether it is the board in view, whose view a landing keeps to (`next`).
+    private let isShown: Bool
     /// The moving shapes' size, all together: the free box's.
     private(set) var size: CGSize
     /// What the shapes hold, by place in the document, on their own board; none on another.
@@ -187,6 +193,7 @@ public struct Surroundings {
     public init?(on board: BoardID, moving size: CGSize, carrying: [ShapeID] = [], held: [ShapeID] = [], in editor: CanvasEditor) {
         guard let reading = editor.reading(of: board), size.width.isFinite, size.height.isFinite else { return nil }
         self.reading = reading
+        isShown = board == editor.board
         self.size = size
         let own = carrying.first.map { editor.file.board(containing: $0) == board } ?? false
         let document = reading.document, shapes = reading.shapes, moving = Set(carrying)
@@ -442,6 +449,36 @@ public struct Surroundings {
         let rect = place(LayoutProblem.Free(line: 1, name: Self.moving, size: size, carries: carries), inView: room)?.rect
             ?? CGRect(x: viewMiddle.x - size.width / 2, y: viewMiddle.y - size.height / 2, width: size.width, height: size.height)
         return Landing(board: reading.board, rect: rect)
+    }
+
+    /// After what's on the board, for shapes filed there with no place said (a drop on its card, Move To): right of the last
+    /// thing put there (the front-most), level with the top of its row, `PlacingStyle.rowGap` on; where something's in the way, or
+    /// the row would be longer than `PlacingStyle.rowLength` and than all that's there, a new row under everything, flush left with
+    /// it. So what's filed one at a time reads in the order it went in. The first goes `anywhere`. So, on the board shown, does one
+    /// that neither spot shows in the view, unless that view shows all there is; the view another board was left with is
+    /// nothing anyone is looking at.
+    ///
+    /// Never on `area`, what the board has on its floor (`editor.boardArea(of:)`: a day's hours, where a shape laid down takes a
+    /// time): the rows are right of it, whatever the view, from its top.
+    public func next(clearOf area: CGRect = .null) -> Landing {
+        let gap = PlacingStyle.rowGap
+        let filed = grid.obstacles.filter { obstacle in
+            let id = reading.document.shapes[obstacle.id].id
+            return !carries.contains(obstacle.id) && reading.shapes.container(of: id) == nil && (area.isNull || obstacle.rect.minX >= area.maxX)
+        }
+        func landing(_ x: CGFloat, _ y: CGFloat) -> Landing { Landing(board: reading.board, rect: CGRect(origin: CGPoint(x: x, y: y), size: size)) }
+        guard let last = filed.max(by: { $0.id < $1.id }) else {
+            return area.isNull ? anywhere() : landing(area.maxX + GapName.normal.value, area.minY)
+        }
+        let all = filed.reduce(CGRect.null) { $0.union($1.rect) }
+        let row = filed.filter { $0.rect.minY < last.rect.maxY && $0.rect.maxY > last.rect.minY }.reduce(CGRect.null) { $0.union($1.rect) }
+        let after = landing(row.maxX + gap, row.minY)
+        let bottom = filed.map { $0.rect.maxY + max(gap, keeps(reading.document.shapes[$0.id].id)) }.max() ?? all.maxY + gap
+        let shown = reading.view.map { view in { !isShown || !area.isNull || view.contains(all) || view.contains($0) } } ?? { (_: CGRect) in true }
+        if after.rect.maxX - all.minX <= max(PlacingStyle.rowLength, all.width), shown(after.rect),
+           !grid.obstacles.contains(where: { $0.rect.intersects(after.rect.insetBy(dx: Self.slack - gap, dy: Self.slack - gap)) }) { return after }
+        let under = landing(all.minX, bottom)
+        return shown(under.rect) ? under : anywhere()
     }
 
     /// Where Insert puts a shape of `size` down on the board shown (the core's insertion spot, which

@@ -1,6 +1,7 @@
 import Adornments
 import AppKit
 import Arrows
+import Calendars
 @_spi(Host) import Canvas
 import CanvasRPC
 import CanvasTesting
@@ -15,6 +16,7 @@ import Keyboard
 import Locking
 import Mentions
 import Publishing
+import Scheduling
 import References
 import Selection
 import ShippedTesting
@@ -40,7 +42,8 @@ private let censusFields = #"{"type": "object", "properties": {"role": {"type": 
 /// two types with typed notes, a relationship type with fields, a relating arrow, a locked note, a private note that
 /// mentions it, an arrow between those two, a reference standing for the locked note, a frame, a subboard, and the engineering kit's table,
 /// database, API and class and the GitHub kit's four cards (one drawn in, in a group that says one is missing, and a stack and a search with
-/// more than they show), with both kits on so their ways in are swept too.
+/// more than they show), and the calendar kit's day, meeting and a meeting's details (somebody's copies, so none is the calendar's own), with
+/// the three kits on so their ways in are swept too.
 @MainActor
 final class CensusBoard {
     let m: Minute
@@ -104,6 +107,7 @@ final class CensusBoard {
         money[TitleProperty.self] = "Money"
         editor.turn(EngineeringKit.self, on: true)
         editor.turn(GitHubKit.self, on: true)
+        editor.turn(CalendarKit.self, on: true)
         var reviews = ShapeRecord(Frame(frame: CGRect(x: 40, y: 1190, width: 440, height: 340)))
         reviews[TitleProperty.self] = "To review"
         reviews[GroupAsks.self] = GroupQuestion("reviews for zed")
@@ -111,6 +115,11 @@ final class CensusBoard {
         let stack = ShapeRecord(StackCard(frame: CGRect(x: 560, y: 1230, width: 360, height: 210), of: StackName("acme/shop#447"), heading: "Login"))
         let repository = ShapeRecord(RepositoryCard(frame: CGRect(x: 1000, y: 1230, width: 360, height: 90), repo: RepoName("acme/shop")))
         let search = ShapeRecord(SearchCard(frame: CGRect(x: 1440, y: 1230, width: 360, height: 162), query: everySearch))
+        let monday = CivilDay("2026-12-14")!
+        let day = ShapeRecord(DayCard(frame: CGRect(x: 2800, y: 860, width: 200, height: 240), day: monday))
+        let meeting = ShapeRecord(MeetingCard(frame: CGRect(x: 3060, y: 860, width: 420, height: 60), name: "Webhooks design",
+                                              when: MeetingTime(day: monday, slot: Slot("14:00-15:00")), calendar: "Work", calendarColor: "#1BADF8"))
+        let details = ShapeRecord(MeetingDetails(frame: CGRect(x: 3060, y: 960, width: 320, height: 240)))
         // A note of more types than its chips have room for: a "+N" chip.
         let account = editor.addTypeNote(#"{"type": "object", "properties": {}}"#, title: "Customer Account",
                                          frame: CGRect(x: 1900, y: 40, width: 200, height: 200))
@@ -142,6 +151,9 @@ final class CensusBoard {
             t.insert(stack)
             t.insert(repository)
             t.insert(search)
+            t.insert(day)
+            t.insert(meeting)
+            t.insert(details)
         }
         editor.put([tucked.id], in: frame.id)
         editor.put([pull.id], in: reviews.id)
@@ -161,7 +173,7 @@ final class CensusBoard {
                      account: "Customer Account", gig.id: "Gig", table.id: "orders",
                      database.id: "shop", api.id: "orders API", endpoint.id: "cancelOrder", service.id: "RefundsService", state.id: "paid",
                      reviews.id: "To review", pull.id: "acme/shop#431", stack.id: "the stack", repository.id: "acme/shop",
-                     search.id: "the search"]
+                     search.id: "the search", day.id: "Mon 14 Dec", meeting.id: "Webhooks design", details.id: "the details"]
         for arrow in m.arrows {
             let from = arrow.props.start.binding.flatMap { names[$0.shapeID] } ?? "?", to = arrow.props.end.binding.flatMap { names[$0.shapeID] } ?? "?"
             names[arrow.id] = "the arrow from \(from) to \(to)"

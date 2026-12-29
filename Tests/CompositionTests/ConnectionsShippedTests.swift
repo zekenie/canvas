@@ -1,6 +1,7 @@
 import AppKit
 import Arrows
 import Boards
+import Calendars
 @_spi(Host) import Canvas
 import CanvasTesting
 import CanvasUI
@@ -146,10 +147,13 @@ extension ConnectionGroup {
         let stack = editor.add(StackCard(frame: CGRect(x: 400, y: 700, width: 360, height: 219), of: StackName("acme/shop#447")))
         let repository = editor.add(RepositoryCard(frame: CGRect(x: 800, y: 700, width: 360, height: 90), repo: RepoName("acme/shop")))
         let search = editor.add(SearchCard(frame: CGRect(x: 1200, y: 700, width: 360, height: 162), query: SearchText("is:open label:incident")))
+        let day = editor.add(DayCard(frame: CGRect(x: 1600, y: 700, width: 200, height: 240), day: CivilDay("2026-12-14")))
+        let meeting = editor.add(MeetingCard(frame: CGRect(x: 1900, y: 700, width: 420, height: 60), name: "Webhooks design"))
+        let details = editor.add(MeetingDetails(frame: CGRect(x: 2400, y: 700, width: 320, height: 240)))
         let panel = try require(editor.detailPanel)
         var kinds: Set<ShapeKind> = []
         var tabs: [[String]] = []
-        for id in [note, subboard, frame, arrow, reference, type, table, database, api, endpoint, codeClass, state, dataType, pull, stack, repository, search] {
+        for id in [note, subboard, frame, arrow, reference, type, table, database, api, endpoint, codeClass, state, dataType, pull, stack, repository, search, day, meeting, details] {
             let record = try require(editor.document[id])
             kinds.insert(record.kind)
             tabs.append(panel.layout(for: record).tabs.map(\.title))
@@ -157,7 +161,8 @@ extension ConnectionGroup {
         expectEqual(kinds, Set(editor.registry.kinds), "every kind there is")
         expectEqual(tabs, [["Connections", "Style"], ["Description", "Connections", "Style"], ["Connections", "Style"], ["Connections", "Style"], ["Connections"],
                            ["Connections", "Schema", "Rules", "Style"], ["Connections"], ["Connections"], ["Connections"], ["Connections"], ["Connections"], ["Connections"], ["Connections", "Schema", "Rules", "Style"],
-                           ["Pull Request", "Connections", "Agent"], ["Stack", "Connections", "Agent"], ["Repository", "Connections", "Agent"], ["Search", "Connections"]])
+                           ["Pull Request", "Connections", "Agent"], ["Stack", "Connections", "Agent"], ["Repository", "Connections", "Agent"], ["Search", "Connections"],
+                           ["Day", "Connections"], ["Meeting", "Connections"], ["Meeting", "Connections"]])
     },
 
     test("a note with an arrow out and an arrow in lists the notes at the other ends under Points To and Pointed To By, and no arrow, with a count each") {

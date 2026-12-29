@@ -82,6 +82,7 @@ extension CanvasEditor {
         pointer.view = tracker.location
         pointer.world = camera.toWorld(tracker.location)
         pointer.modifiers = effectiveModifiers
+        pressPointer = pointer
         isFollowingCamera = true
         defer { isFollowingCamera = false }
         session.drag(pointer, in: self)

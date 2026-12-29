@@ -202,9 +202,10 @@ private func frame(_ i: Int) -> CGRect { CGRect(x: i * 150, y: 0, width: 120, he
                 return least
             }
             // An unnamed shape is placed (its board, how near, its place in the file) where a named one is only
-            // matched, so it costs some two times a named one; sorting them all cost several times that.
+            // matched, or with nothing typed not even that, so each costs a match more and some two microseconds; sorting them
+            // all cost several times that.
             let unnamed = run(u, u.unnamed), named = run(m, m.named)
-            expect(unnamed < named * 3 + .milliseconds(5), "\"\(query)\": unnamed \(unnamed), named \(named) (the least of 5 calls)")
+            expect(unnamed < named * 2 + .milliseconds(25), "\"\(query)\": unnamed \(unnamed), named \(named) (the least of 5 calls)")
         }
     },
 ])

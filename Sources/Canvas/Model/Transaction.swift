@@ -10,7 +10,8 @@ import Geometry
 ///
 /// A read-only shape (`registrar.readOnlyShapes`: a locked one) that was in the document before the
 /// transaction isn't changed, restacked, moved or deleted by it, unless the change leaves it no
-/// longer read-only (unlocking it). Whatever the transaction was asked to do to it is dropped, the
+/// longer read-only (unlocking it), or it comes from outside the file and the rule is for such shapes
+/// alone (`CanvasEditor.fromOutside(_:)`). Whatever the transaction was asked to do to it is dropped, the
 /// rest of the transaction stands, and once it's done services hear which shapes it refused
 /// (`EditorService.didRefuseChanges`). What a deletion does to keep the board whole goes through,
 /// read-only or not: its `willDelete` handlers' changes (a shape's dependents going with it), and
@@ -26,7 +27,7 @@ import Geometry
 /// does), to be moved there (`translate(_:by:on:)`) and put down there by the in-or-out rule
 /// (`settle(_:on:)`); and a shape on any board can be changed (`update(_:on:_:)`), in the same commit,
 /// so the same undo step. `contents(of:)` is any board as the transaction leaves it. A shape whose
-/// board, or a board under it, holds a read-only shape isn't deleted, as the Finder won't trash a
+/// board, or a board under it, holds a shape held whole (a locked one) isn't deleted, as the Finder won't trash a
 /// folder holding a locked file. Shape ids are unique across the file: a shape inserted can't have
 /// the id of one on any board.
 ///
@@ -155,7 +156,24 @@ public struct Transaction {
         grownToHold[id] = Growth(was: grownToHold[id]?.was ?? edge, now: now, widens: true)
         return true
     }
-    /// The containers `grow(_:toHold:inset:)` grew, that `makeRoom()` has yet to make room for.
+    /// States that shapes of `board` are bigger than they were, each from the size given, though no kind of theirs makes room as it grows
+    /// (one that lost its time on a day's hours is its own size again): `makeRoom()` makes room for those in a container, down and to the
+    /// right, and the container grows to hold them. One on the board itself is left to who grew it.
+    public mutating func grew(_ sizes: [ShapeID: CGSize], on board: BoardID) {
+        guard board == self.board else {
+            guard var there = transaction(on: board) else { return }
+            there.grew(sizes, on: board)
+            return take(there)
+        }
+        let context = shapes, kinds = registry.containingKinds
+        for (id, size) in sizes {
+            guard let record = document[id], document.container(of: record, containingKinds: kinds) != nil, let frame = context.frame(of: record) else { continue }
+            grownToHold[id] = Growth(was: CGRect(origin: frame.origin, size: size), now: frame, widens: true, isHeld: true)
+            // Not measured again, if its kind makes room too.
+            restedAs(frame, for: id)
+        }
+    }
+    /// What `grow(_:toHold:inset:)` and `grew(_:on:)` said grew, that `makeRoom()` has yet to make room for.
     var grownToHold: [ShapeID: Growth] = [:]
     /// The shapes `restedAs` said a frame of, that `makeRoom()` measures whether or not this transaction wrote them.
     var roomStated: Set<ShapeID> = []
@@ -276,6 +294,12 @@ public struct Transaction {
     /// writing: read-only or not, it changes them, as it may one it added itself. For a run that writes
     /// what it drew again once all of it is in the file (Draw's, over a type its script locks).
     public var continuing: Set<ShapeID> = []
+    /// Whether it writes what something outside the file keeps there (`CanvasEditor.fromOutside(_:)`): shapes
+    /// held only themselves (`registrar.readOnlyShapes(leavingBoardsOpen:)`) are its to change, and a locked one
+    /// is as closed to it as to anybody.
+    var isFromOutside: Bool { changes.fromOutside }
+    /// Says whether it is (`isFromOutside`), as it is made.
+    mutating func comes(fromOutside: Bool) { changes.fromOutside = fromOutside }
     /// Where each container worked out so far tops out in the stack, itself and what it holds
     /// (`topIndex(of:)`): kept while nothing moves in the stack (anything restacked, inserted or
     /// deleted forgets them all), so shapes joining a container one at a time look at what it holds
@@ -560,12 +584,16 @@ public struct Transaction {
     /// read-only container, or on a read-only board, either of which holds it whatever the change.
     private mutating func refuses(_ old: AnyShapeRecord, becoming new: AnyShapeRecord? = nil) -> Bool {
         guard !isCascading, registry.hasReadOnlyRules, !isOwn(old.id),
-              isBoardReadOnly || registry.isReadOnly(old) && (new.map(registry.isReadOnly) ?? true)
+              isBoardReadOnly || isHeldByRule(old) && (new.map(isHeldByRule) ?? true)
                 || registry.isInsideReadOnlyContainer(old, in: document)
         else { return false }
         refused.insert(old.id)
         return true
     }
+
+    /// Whether a rule holds a shape from this transaction, by the record alone: any does, or, for what comes from
+    /// outside the file (`isFromOutside`), one that holds it whole.
+    private func isHeldByRule(_ record: AnyShapeRecord) -> Bool { isFromOutside ? registry.isReadOnlyWhole(record) : registry.isReadOnly(record) }
 
     /// The part a shape has at `address` as this step leaves the file, on whichever board the shape is; nil for a shape or a part
     /// it hasn't.
@@ -588,7 +616,7 @@ public struct Transaction {
     /// the document before the transaction, and it, a container it's in, or the board, is read-only.
     func holds(_ record: AnyShapeRecord) -> Bool {
         !isCascading && registry.hasReadOnlyRules && !isOwn(record.id)
-            && (isBoardReadOnly || registry.isReadOnly(record) || registry.isInsideReadOnlyContainer(record, in: document))
+            && (isBoardReadOnly || isHeldByRule(record) || registry.isInsideReadOnlyContainer(record, in: document))
     }
 
     /// Moves shapes by `delta`, in world units, as dragging them that far would: a box by its
@@ -597,6 +625,29 @@ public struct Transaction {
     /// moves with it, at any depth, read-only or not, once however it's asked for. Read-only shapes
     /// stay (and what's in them), and the others move without them.
     public mutating func translate(_ ids: Set<ShapeID>, by delta: CGPoint) { _ = translated(ids, by: delta) }
+
+    /// `translated`, noted as one of the board's own rules moving them (`ChangeSet.displaced`).
+    mutating func displaced(_ ids: Set<ShapeID>, by delta: CGPoint) -> [ShapeID] {
+        let moved = translated(ids, by: delta)
+        for id in moved { changes.displaced[id] = (changes.displaced[id] ?? .zero) + delta }
+        return moved
+    }
+
+    /// Puts box shapes of `board`, here or elsewhere in the file, where one of the board's own rules has them (`ChangeSet.displaced`:
+    /// a day's hours lay out what is planned on them): nobody put them there, so nothing goes by where they are as if someone had.
+    /// Each by its box alone, whatever it holds staying; read-only ones stay, as with `update`.
+    public mutating func arrange(_ origins: [ShapeID: CGPoint], on board: BoardID) {
+        var was: [(id: ShapeID, origin: CGPoint)] = []
+        do {
+            let there = contents(of: board)
+            for id in origins.keys { if let box = there[id]?.box, box.origin != origins[id] { was.append((id, box.origin)) } }
+        }
+        for (id, from) in was.sorted(by: { $0.id.description < $1.id.description }) {
+            let to = origins[id]!
+            update(id, on: board) { $0.box?.origin = to }
+            if contents(of: board)[id]?.box?.origin == to { changes.displaced[id] = (changes.displaced[id] ?? .zero) + (to - from) }
+        }
+    }
 
     /// `translate`, saying what moved: the shapes asked for that aren't held, and what they carry.
     mutating func translated(_ ids: Set<ShapeID>, by delta: CGPoint) -> [ShapeID] {
@@ -1412,7 +1463,7 @@ public struct Transaction {
     private mutating func refusesForContents(_ record: AnyShapeRecord) -> Bool {
         guard !isCascading, registry.hasReadOnlyRules else { return false }
         let boards = file.subtree([record.id])
-        guard boards.contains(where: { file.contents($0).shapes.contains(where: registry.isReadOnly) }) else { return false }
+        guard boards.contains(where: { file.contents($0).shapes.contains(where: registry.isReadOnlyWhole) }) else { return false }
         refused.insert(record.id)
         return true
     }
@@ -2115,8 +2166,8 @@ public struct Transaction {
             guard let at = location(of: owner) else { return false }
             let there = contents(of: at)
             guard let record = there[owner] else { return false }
-            if at == board { return holds(record) }
-            if stagedIDs[owner] == nil, registry.isReadOnly(record, in: there) { return true }
+            if at == board { return holds(record) && (isBoardReadOnly || registry.closesBoard(record, in: there)) }
+            if stagedIDs[owner] == nil, registry.closesBoard(record, in: there) { return true }
             current = at
         }
         return false
@@ -2147,10 +2198,12 @@ public struct Transaction {
             there.writes.append(id)
         }
         there.placedElsewhere = placedElsewhere
+        there.continuing = continuing
         there.widenedToFit = widenedToFit
         there.makesRoom = makesRoom
         there.mayReachBoardShown = mayReachBoardShown
         there.boardShown = boardShown
+        there.comes(fromOutside: isFromOutside)
         there.stagedFileValues = stagedFileValues
         // What judges what a place takes is told the same of a shape there as here.
         there.began = fileBefore
@@ -2176,6 +2229,7 @@ public struct Transaction {
         var there = there
         there.makeRoom()
         for (id, delta) in there.madeRoom { madeRoom[id] = (madeRoom[id] ?? .zero) + delta }
+        for (id, delta) in there.changes.displaced { changes.displaced[id] = (changes.displaced[id] ?? .zero) + delta }
         placedElsewhere.formUnion(there.placedElsewhere)
         takeRefusals(of: there)
         takeInWrites(of: there)

@@ -112,6 +112,8 @@ The design and what the owner decided are the doc "Kits" (https://claude.ai/arti
   their looks, the title typed in a pill and its draw words never switch.
   It took the place of the example kit, Stickers (`emoji-sticker`), which Kits planned to delete once the first real kit landed, with its tests and its fixture;
   `kits.v0.json` still names `stickers`, an id no plugin joins now, kept and written back as any unknown kit is.
+  GitHub (`GitHubKit`, `github`) is [the GitHub kit](github.md), and Calendar (`CalendarKit`, `calendar`) [the Calendar kit](calendars.md),
+  which the files of File ▸ New from Calendar have on from the start (`NewFile.kits`).
 
 ## Testing
 

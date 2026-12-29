@@ -228,7 +228,11 @@ extension CopyDraggingSession: Session {
         let kinds = editor.registry.containingKinds, document = editor.document
         var gone = Set(copies)
         if !kinds.isEmpty { for id in copies { gone.formUnion(document.descendants(of: id, containingKinds: kinds)) } }
-        editor.transact { $0.delete(gone) }
+        editor.transact {
+            // A copy of a locked shape is locked, and this step made it.
+            $0.continuing = gone
+            $0.delete(gone)
+        }
         editor.selectedShapeIDs = originals.filter { editor.document[$0] != nil }
     }
 }

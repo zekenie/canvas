@@ -15,6 +15,7 @@ import GitHub
 import Keyboard
 import Mentions
 import Queries
+import Scheduling
 import Selection
 import SlashCommands
 import TableOfContents
@@ -81,7 +82,7 @@ final class GroupDesk {
         [KeyboardPlugin(), SelectionPlugin(), TopologyPlugin(), QueriesPlugin(), FixturesPlugin(), DrawPlugin(), DrawingsPlugin(), AdornmentsPlugin(), DetailPanelPlugin(),
          AutomationPlugin(), ContextMenusPlugin(), ClipboardPlugin(pasteboard: pasteboard), SlashCommandsPlugin(), TableOfContentsPlugin(), TitlesPlugin(), TitleNamesPlugin(),
          MentionsPlugin(), PortsPlugin(), BoardsPlugin(), LinksPlugin(), JotsPlugin(), CorralsPlugin(), TilesPlugin(),
-         GitHubPullRequestsPlugin(), GitHubStacksPlugin(), GitHubRepositoriesPlugin(), GitHubSearchesPlugin(),
+         SchedulingPlugin(), GitHubPullRequestsPlugin(), GitHubStacksPlugin(), GitHubRepositoriesPlugin(), GitHubSearchesPlugin(),
          GitHubPlugin(hub: hub, open: { _ in }), GitHubValuesPlugin(), FreezingPlugin(log: RefusalLog())]
     }
 

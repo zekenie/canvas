@@ -2,6 +2,7 @@
 import CanvasTesting
 import CoreGraphics
 import Draw
+import Geometry
 import TestKit
 
 // Placing: where a box of shapes lands, worked out as `canvas draw` places a shape (80 from what it's beside,
@@ -113,6 +114,49 @@ private let hundred = CGSize(width: 100, height: 100)
         let moved = Surroundings(on: .root, moving: hundred, in: busy.editor)?.anywhere().rect
         expect(empty != nil && moved != nil)
         expect(!(moved ?? .zero).intersects(empty ?? .zero), "clear of what's at the middle")
+    },
+
+    test("next, one after another onto an empty board: a row that reads on, 40 apart, level at its top whatever the heights, then a row under it, flush left") {
+        var records: [AnyShapeRecord] = [], frames: [CGRect] = []
+        for size in [CGSize(width: 300, height: 100), CGSize(width: 300, height: 260), CGSize(width: 300, height: 40), CGSize(width: 300, height: 100), CGSize(width: 1400, height: 50), CGSize(width: 50, height: 50)] {
+            let h = try EditorHarness(plugins: [FixturesPlugin()], file: CanvasFile(root: CanvasDocument(shapes: records)))
+            let rect = try require(Surroundings(on: .root, moving: size, in: h.editor)?.next().rect)
+            frames.append(rect)
+            records.append(AnyShapeRecord(ShapeRecord(Box(rect))))
+        }
+        let x = frames[0].minX, y = frames[0].minY
+        expectEqual(frames, [at(x, y, 300, 100), at(x + 340, y, 300, 260), at(x + 680, y, 300, 40), at(x, y + 300, 300, 100),
+                             at(x, y + 440, 1400, 50), at(x, y + 530, 50, 50)], "a row ends short of 1200, or where one alone is longer")
+    },
+
+    test("next: what's in the way of the spot after the front-most sends it under everything, and what a corral holds is the corral's") {
+        let a = ShapeID(), k = ShapeID()
+        let blocked = try harness(box(ShapeID(), 200, 60), box(ShapeID(), 0, 400), box(a, 0, 0))
+        expectEqual(Surroundings(on: .root, moving: CGSize(width: 50, height: 50), in: blocked.editor)?.next().rect, at(340, 0, 50, 50), "past all of its row")
+        let walled = try harness(box(ShapeID(), 120, 110), box(a, 0, 0))
+        expectEqual(Surroundings(on: .root, moving: hundred, in: walled.editor)?.next().rect, at(0, 250))
+        let held = try harness(corral(k, at(0, 0, 600, 400)), box(ShapeID(), 40, 40, in: k))
+        expectEqual(Surroundings(on: .root, moving: hundred, in: held.editor)?.next().rect, at(640, 0))
+    },
+
+    test("next, on a board whose view was left on part of it: only a spot that view shows, else the nearest clear one to its middle; a view of everything doesn't hold it") {
+        let far = box(ShapeID(), 5000, 0), h = try harness(far)
+        h.editor.viewportDidResize(to: CGSize(width: 800, height: 600))
+        h.editor.camera = Camera(origin: .zero, zoom: 1)
+        let surroundings = try require(Surroundings(on: .root, moving: hundred, in: h.editor))
+        expectEqual(surroundings.next(), surroundings.anywhere(), "out of view beside it")
+        h.editor.camera = Camera(origin: CGPoint(x: 4950, y: -50), zoom: 1)
+        expectEqual(Surroundings(on: .root, moving: hundred, in: h.editor)?.next().rect, at(5140, 0))
+        h.editor.camera = Camera(origin: CGPoint(x: 4400, y: -50), zoom: 1)
+        expectEqual(Surroundings(on: .root, moving: hundred, in: h.editor)?.next().rect, at(5140, 0), "past the edge of a view that shows all there is")
+    },
+
+    test("next, clear of what the board has on its floor: right of it from its top, then after what's right of it, whatever lies on it or left of it") {
+        let hours = at(0, 0, 400, 1000)
+        let h = try harness(box(ShapeID(), 50, 300), box(ShapeID(), -400, 0))
+        expectEqual(Surroundings(on: .root, moving: hundred, in: h.editor)?.next(clearOf: hours).rect, at(480, 0))
+        let next = try harness(box(ShapeID(), 480, 0), box(ShapeID(), 50, 300))
+        expectEqual(Surroundings(on: .root, moving: hundred, in: next.editor)?.next(clearOf: hours).rect, at(620, 0))
     },
 
     test("a board the editor can't show, or a size that isn't one: no surroundings") {

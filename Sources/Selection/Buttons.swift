@@ -121,9 +121,12 @@ extension CanvasEditor {
     /// service has settled the change being delivered, if one is (`onceSettled`: what a button is asks the
     /// plugins' services, and where it is what they laid out). Commits do this by themselves.
     public func canvasButtonsDidChange() {
-        selectionState?.lookForButtonOnceSettled()
+        // The selection may be what told whoever asks, as it takes the change in: it's read only once all have.
+        onceSettled(ButtonLook()) { [weak self] in self?.selectionState?.findHoveredButton() }
     }
 }
+
+private struct ButtonLook: Hashable {}
 
 /// A button under the pointer, and the plugin's buttons it's one of.
 @MainActor

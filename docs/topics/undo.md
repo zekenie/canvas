@@ -120,6 +120,29 @@ In the guide, `docs/plugin-system.md`: [Undo](../plugin-system.md#undo).
   So words, a row, words are three steps, and typing in one row is one.
   Typing a value in and deleting it all nets to nothing (no step); ⌘Z with the caret in a row is the field's own text undo first, as in the words.
 
+- What comes from outside the file (`editor.fromOutside { }`, a calendar's meetings): its commits (`ChangeSet.fromOutside`, `byItself` too)
+  make no step, clear no redo and mark nothing edited (`worthSaving:` saves the file for them all the same, [boards on disk](boards-on-disk.md)),
+  and only run while `editor.canTakeFromOutside` (a precondition).
+  The history takes each in (`UndoHistory.takeIn`, `OutsideNews`, `DocumentDelta.swift`): every step, the open one and the last run are rebased
+  as though the file had always been so.
+  A step is what differs between two moments of the file, so the file is taken back through the steps to undo and on through those to redo,
+  has the news put in it at each moment (`OutsideNews.taken(into:)`), and each step is made again of what differs then
+  (`DocumentDelta.takingIn(_:from:to:)`).
+  Never patch a step's records by themselves: a step holds a shape on the board it was on then, and the outside may have it on another now,
+  so a step patched alone puts it on two boards, which traps as it is undone.
+  In a file of some moment a shape goes to the board the outside took it to, whichever that file has it on; one the outside brought back
+  after somebody deleted it is there before and after the deletion, whose undo brings back only what else was on its board;
+  and one the outside only wrote stays on the board that file has it on, as does one taken to a board that file hasn't.
+  `AnyShapeRecord.takingIn(_:over:)` does it part by part: the box's x, y, width and height each, the other props whole, each added value,
+  meta, the stacking key and the container. A part a step had as the commit found it becomes what the commit left; one somebody changed stays.
+  So a card a meeting's move carried along still undoes to the slot it was given, and a step left with nothing is dropped (`lastRun` with it).
+  What stays on a board lets go of what the outside takes from it, and what is taken of what stays: a binding, or a container.
+  A commit that would take out of the file a board a step was made on or reached commits nothing; `undoHistory.needsBoard(of:)` asks ahead,
+  for the card's board and every board under it, an empty one too.
+  A kept `FileState` takes it in too (`editor.takingIn(changes, into:)`, by the same `taken(into:)`):
+  one somebody made since the state was kept stays out of it, one the commit made goes in, and one it took out goes, its boards with it.
+  CanvasTests' `fromOutsideTests`, whose last test has somebody and the outside at a file in any order, from seeds, and undoes and redoes it all.
+
 ## Testing
 
 - While text has the keyboard, Edit › Undo and Redo are the text's own (`BoardWindow.validateMenuItem`, `undo(_:)`),

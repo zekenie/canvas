@@ -19,6 +19,7 @@ Details: [docs/topics/locking.md](../../docs/topics/locking.md), 12k characters.
 ## Don't break
 
 - A locked board (`editor.isBoardReadOnly`) refuses every change on it, its own lock included, each try shaking the shape tried; a subboard on it opens, and its board is read-only too.
+- A locked shape is held whole: it closes its board, and nothing from outside the file writes it.
 - `/unlock` is never reached from a shape's text, since a locked shape's text can't be edited.
 - A plugin list with Locking needs `SlashCommandsPlugin()` (the registry refuses a contribution whose owner isn't installed).
 - Core and horizontal tests use CanvasTesting's `FreezingPlugin` and `Frozen` for read-only shapes, never Locking.

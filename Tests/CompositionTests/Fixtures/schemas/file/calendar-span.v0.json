@@ -1,0 +1,32 @@
+{
+  "examples": [
+    {
+      "count": 84,
+      "first": "2026-12-28",
+      "heard": "2026-01-02T03:04:05Z",
+      "zone": "America/New_York"
+    }
+  ],
+  "schema": {
+    "properties": {
+      "count": {
+        "type": "integer"
+      },
+      "first": {
+        "examples": ["2026-12-28"],
+        "type": "string"
+      },
+      "heard": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "zone": {
+        "examples": ["America/New_York"],
+        "type": "string"
+      }
+    },
+    "required": ["count"],
+    "type": "object"
+  },
+  "steps": []
+}

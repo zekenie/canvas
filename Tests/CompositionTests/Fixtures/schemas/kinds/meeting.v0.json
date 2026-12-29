@@ -1,0 +1,112 @@
+{
+  "examples": [
+    {
+      "calendar": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9551",
+      "calendarColor": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 7790",
+      "event": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 4991",
+      "frame": [[89.5, 90.5], [46.5, 45.5]],
+      "made": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2856",
+      "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 870",
+      "off": "cancelled",
+      "was": "2026-12-28 14:00-15:00",
+      "when": "2026-12-28 14:00-15:00",
+      "zone": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1303"
+    },
+    {
+      "calendar": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9677",
+      "calendarColor": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 7736",
+      "event": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1325",
+      "frame": [[43.5, 44.5], [88.5, 87.5]],
+      "made": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5710",
+      "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1248",
+      "off": "moved 2027-01-04",
+      "was": "2026-12-28",
+      "when": "2026-12-28",
+      "zone": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 7765"
+    }
+  ],
+  "schema": {
+    "$defs": {
+      "core.point": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "core.rect": {
+        "items": false,
+        "prefixItems": [
+          {
+            "$ref": "#/$defs/core.point"
+          },
+          {
+            "$ref": "#/$defs/core.size"
+          }
+        ],
+        "type": "array"
+      },
+      "core.size": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "calendar": {
+        "default": "",
+        "type": "string"
+      },
+      "calendarColor": {
+        "default": "",
+        "type": "string"
+      },
+      "event": {
+        "default": "",
+        "type": "string"
+      },
+      "frame": {
+        "$ref": "#/$defs/core.rect"
+      },
+      "made": {
+        "default": "",
+        "type": "string"
+      },
+      "name": {
+        "default": "",
+        "type": "string"
+      },
+      "off": {
+        "examples": ["cancelled", "moved 2027-01-04"],
+        "type": "string"
+      },
+      "was": {
+        "examples": ["2026-12-28 14:00-15:00", "2026-12-28"],
+        "type": "string"
+      },
+      "when": {
+        "examples": ["2026-12-28 14:00-15:00", "2026-12-28"],
+        "type": "string"
+      },
+      "zone": {
+        "type": "string"
+      }
+    },
+    "required": ["frame"],
+    "type": "object"
+  },
+  "steps": []
+}

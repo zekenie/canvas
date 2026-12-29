@@ -537,11 +537,12 @@ final class ClipboardState {
             let centered = point.flatMap { point in transaction.shapes.bounds(of: placed).map { point - $0.center } }
             // A paste moves what it puts down before it settles it; a duplicate settles it where it is (a
             // container's copy lies over its original and doesn't take it in, the copies go in the
-            // containers their originals are in) and then moves it beside the original.
+            // containers their originals are in, and nothing that merely lies there comes along) and then
+            // moves it beside the original.
             if fixed == nil, let offset = centered ?? offset(placing: placed, in: transaction.shapes), offset != .zero {
                 transaction.translate(Set(placed), by: offset)
             }
-            guard case .settled(let nudges) = transaction.settle(placed) else { throw Transaction.Refused() }
+            guard case .settled(let nudges) = transaction.settle(placed, takingIn: fixed == nil) else { throw Transaction.Refused() }
             if let fixed, fixed != .zero { transaction.translate(Set(placed), by: fixed) }
             let pastedIDs = Set(placed), document = transaction.document
             let tops = placed.filter { id in !(document.container(of: id, containingKinds: kinds).map(pastedIDs.contains) ?? false) }

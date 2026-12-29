@@ -489,7 +489,9 @@ In the guide, `docs/plugin-system.md`: [The module graph](../plugin-system.md#th
   so an arrow opts into being an instance of a type (Types imports neither Arrows nor Connections); StickyNotes on TextEditing, for the text view its editor is,
   on Draw, to put a note beside the one edited (⇧↩, `Surroundings`), and on Types, the horizontal a note opts into to be a type;
   StickyNotes and Subboards on Connections, each for a channel of its own (Subboards for ports on every channel too); StickyNotes,
-  Subboards and Frames on Mentions, notes to hold mentions and all three to be mentioned; Subboards on Boards; Frames on Selection,
+  Subboards and Frames on Mentions, notes to hold mentions and all three to be mentioned; Subboards on Boards,
+  on Moving, for its card to take what's dropped on it, on Scheduling, to be planned for a time, and on Find, to ring its name on the card it has then;
+  Calendars on Moving too, for a meeting's card; Frames on Selection,
   for its marquee and its resizing, on ContextMenus, for Create Frame, and on Keyboard, for the Frame tool's F and Create Frame's ⇧⌘F;
   Subboards and Frames on Transform, Frames to offer the container channel and Subboards to take it,
   which is how a frame turns into a subboard though neither names the other; Engineering, the engineering kit,

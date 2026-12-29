@@ -201,30 +201,15 @@ final class SelectionState {
     /// Tells Observation the selection was read, as reading `selectedIDs` does, for what asks `selectedSet` instead.
     func observeSelection() { access(keyPath: \.selectedIDs) }
 
-    /// Looks for the button under the pointer once every service has settled the change being delivered, at
-    /// once outside one (`onceSettled`); asked again before it has, it looks once.
-    func lookForButtonOnceSettled() {
-        guard !buttonLookAsked else { return }
-        buttonLookAsked = true
-        editor.onceSettled { [weak self] in
-            self?.buttonLookAsked = false
-            self?.findHoveredButton()
-        }
-    }
-    private var buttonLookAsked = false
-
     /// Looks again for the part of a shape the pointer is on, and the row, once every service has settled the change being
     /// delivered, at once outside one. Asked again before it has, it looks once.
     func lookForSpotOnceSettled() {
         let hasRows = storedHover.flatMap { editor.document[$0] }.map { editor.registry.isParted($0.kind) } ?? false
-        guard !spotLookAsked, hasRows || !spotSources.isEmpty || !decorationHits.isEmpty else { return }
-        spotLookAsked = true
-        editor.onceSettled { [weak self] in
-            self?.spotLookAsked = false
-            self?.findHoveredSpot()
-        }
+        guard hasRows || !spotSources.isEmpty || !decorationHits.isEmpty else { return }
+        editor.onceSettled(SpotLook()) { [weak self] in self?.findHoveredSpot() }
     }
-    private var spotLookAsked = false
+
+    private struct SpotLook: Hashable {}
 
     /// The part of the shape hovered that the pointer rests on, and the row, looked for again, in the select tool with nothing under way.
     private func findHoveredSpot() {
@@ -706,7 +691,7 @@ extension SelectionState: EditorService {
         // A shape that became read-only has no handles.
         if hoveredHandle != nil, let id = onlySelectedID, editor.isReadOnly(id) { hoveredHandle = nil }
         // Buttons go with their shapes, and parts with what is written on them: one may have come or gone under the pointer.
-        lookForButtonOnceSettled()
+        editor.canvasButtonsDidChange()
         lookForSpotOnceSettled()
     }
 
@@ -1010,9 +995,10 @@ extension CanvasEditor {
     public func nudgeSelection(by delta: CGPoint) {
         guard canNudge else { return }
         revealIfOffscreen(selectedShapeIDs)
-        let ids = Set(selectedShapeIDs)
         let kinds = registry.containingKinds
         undoHistory.group {
+            let ids = Set(selectedShapeIDs).subtracting(arrowStepped(ArrowStep(delta: delta, edge: nil), on: selectedShapeIDs))
+            guard !ids.isEmpty else { return }
             guard let state = selectionState, !kinds.isEmpty else { return transact("Move") { $0.translate(ids, by: delta) } }
             // What an earlier step's nudges left unsettled (closed where nothing could commit) is not this step's.
             if !undoHistory.willFinish(NudgeSettle()) { state.nudged = nil }

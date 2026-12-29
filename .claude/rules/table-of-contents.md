@@ -24,4 +24,5 @@ Details: [docs/topics/table-of-contents.md](../../docs/topics/table-of-contents.
 - A dragged selection takes only the rows that show, none in a closed section (`showsRow(of:)`).
 - A row that goes lets go only of a hover the pointer on it set (`hover(_:)`), never one the canvas set.
 - A host slot's contributor needs no owner installed, so the shipped list names `TableOfContentsPlugin` alone.
+- What a `contentsLine` reads beyond its shape says it changed with `contentsLinesDidChange(for:)`.
 - `ContentsMoves` (`registrar.contentsMoves(admits:move:)`, one contribution) is Moving's; without one, a drop only restacks.

@@ -137,6 +137,25 @@ import TestKit
             _ = try Registry(plugins: [naming, again])
         }
     },
+    test("the files plugins can start come in plugin order, made as asked or by a form; a title once a menu") {
+        let handed = Handed()
+        let days = Contributor(id: "days") { registrar in
+            registrar.newFile("Today", in: "New from Days") {
+                handed.made.append("Today")
+                return NewFile(name: "Monday") { _ in }
+            }
+            registrar.newFile("Range…", in: "New from Days") { done in Button("Make") { done(NewFile(name: "Range") { _ in }) } }
+        }
+        let registry = try Registry(plugins: [days])
+        expectEqual(registry.newFiles.map(\.title), ["Today", "Range…"])
+        expect(handed.made.isEmpty, "none made until it's chosen")
+        expectEqual(registry.newFiles[0].file?().name, "Monday")
+        expect(registry.newFiles[0].form == nil && registry.newFiles[1].file == nil && registry.newFiles[1].form != nil)
+        let again = Contributor(id: "again") { $0.newFile("Today", in: "New from Days") { NewFile(name: "") { _ in } } }
+        expectThrows(RegistryError.conflict(point: "NewFiles", key: "New from Days › Today", plugins: ["days", "again"])) {
+            _ = try Registry(plugins: [days, again])
+        }
+    },
     test("settings panes come in plugin order, each made when asked; a title once") {
         let handed = Handed()
         let keys = Contributor(id: "keys") { registrar in

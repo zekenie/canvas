@@ -23,7 +23,7 @@ In the guide, `docs/plugin-system.md`: [Moving](../plugin-system.md#moving).
   for a new shape whose arrows run to that box: New Version's copy, U7, UX walk 3 evolve-1; with none placed, on the first side asked, not always right),
   `near(_:avoiding:within:)` (beside a box that is not a shape of the board yet; `avoiding` are boxes a caller has planned and not put down,
   which the landing keeps clear of as of any shape there: each an obstacle numbered after the board's, in its own grid), `inside(_:)` (in a frame),
-  `between(_:_:growing:room:)` (between two shapes) and `anywhere()`.
+  `between(_:_:growing:room:)` (between two shapes), `next(clearOf:)` (after what's on the board) and `anywhere()`.
   A stand-in's landing (`StandInRoute.landing(of:at:in:avoiding:)`, [command line](command-line.md)) is `Surroundings.landing(of:at:avoiding:)`, internal:
   one free box of the pill's size (`Free.implied`, as draw's is) placed by the clauses of its `StandInSpot` (draw's own `Clause` values) against the shape it is
   beside, or the column's last pill, fixed at their geometry bounds, so the rect is the one a `canvas draw` run gives the same pill; one side, the spot's,
@@ -50,7 +50,17 @@ In the guide, `docs/plugin-system.md`: [Moving](../plugin-system.md#moving).
   held directly (`Holder.direct`: nothing in F is a zone of it, so a frame in F is in its way like any shape there); no room that way (it throws: `no_room`),
   from F's top-right, bottom-left and bottom-right in turn (`PlacingStyle.corners`, each pushed its own ways); none,
   at F's top-left `min(40, room / 2)` in per axis, over what's there.
-  Onto a subboard's board (`anywhere`): the one free box with nothing to hang on, draw's spot search from the middle of the view that board would be shown with
+  `canvas draw` places a shape with nowhere said beside what plugins draw on the board's floor (`editor.boardArea(of:)`, a day's hours),
+  never on it, though it fill the view (`LayoutProblem.floor`); `Surroundings` doesn't ask it.
+  Onto a subboard's board, a meeting's or a day's (`next(clearOf:)`, every move onto a board): after what's there, so what's filed one at a time reads
+  in the order it went in and never scatters, as rings round the middle of a view that is fitted again after each do.
+  Right of the front-most shape's row, level with that row's top, `PlacingStyle.rowGap` (40) on; under everything, flush left with it,
+  where something's in the way or the row would pass `rowLength` (1200) and be longer than all that's there.
+  On the board shown, neither spot may be in view: then `anywhere`, so what was put there is seen.
+  The view another board was left with doesn't count, as drops soon fill it and would jump back above the earlier ones.
+  With something on the board's floor (`editor.boardArea(of:)`, a day's hours) the rows are right of it, never on it.
+  With no place at all (`anywhere`; the first onto an empty board): the one free box with nothing to hang on,
+  draw's spot search from the middle of the view that board would be shown with
   (`reading.view`, else `reading.shapes.camera.toWorld(.zero)`), ring by ring, `boardBounds` the grid's; fallback, centered there.
   A landing on the board shown carries the zones the solver says it sits on (`solution.zones`, by id) and, into F, F itself,
   to be raised above (draw's `raise`).

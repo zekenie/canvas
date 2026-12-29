@@ -284,6 +284,8 @@ Once one plugin works, the question is which piece the next feature needs.
 | Ask what a shape offers as slash commands, or run one without typing it | `editor.slashCommands?.commands(for:)`, `run(_:on:with:)` | [What a shape offers](#what-a-shape-offers-and-running-a-command) |
 | Type slash commands in a text view of your own | Make a `SlashCommandTyping(over:owner:commands:)` (or `over:target:`, for the shapes selected) and call `didType`, `didChange(isEdit:)` and `takesKey`; return its `window` as the view's `caretListWindow` | [Hosting in a text view](#hosting-in-a-text-view-slashcommandtyping) |
 | Say how a kind's shapes appear in the table of contents | `x.contentsRow { ContentsLabel(...) }` | [StickyNotes](#the-table-of-contents) |
+| Say how a kind's shapes read as one line of a card that lists its board, where the row says too little | `x.contentsLine { shape, context in ContentsLine("Add refunds", symbol: "eye", trailing: "#431") }` | [A board's things as lines](#a-boards-things-as-lines) |
+| List what's on a board on a card | `context.service(ContentsState.self)?.lines(of: board, most: 3)` | [A board's things as lines](#a-boards-things-as-lines) |
 | Show in a kind's row what other shapes say (the names of the shapes it mentions), kept up to date | `x.contentsRow(affected: { changes, context in ... }) { shape, context in ContentsLabel(...) }` | [Rows read from more than their shape](#rows-read-from-more-than-their-shape) |
 | Give a kind a title: a `title` in its schema, a pill on the canvas, and its row's name | `x.title()`, which Titles keeps (1 to 80 characters); or `x.title { ... }`, derived; or both, derived for the shapes nobody named | [Titles](#a-horizontal-plugin) (derived too) |
 | Rename a shape in the detail panel's header | `x.details(header: { $x in TitleHeader($x) }) {}` | [StickyNotes](#renaming-in-the-header-titleheader) |
@@ -329,7 +331,8 @@ Once one plugin works, the question is which piece the next feature needs.
 | Let a kind's shapes be turned into another kind's (a frame into a subboard), from their menu and as a command, without either kind naming the other | `x.turnable(through: ContainerChannel.self)` on the kind that offers it; `registrar.turnable(into: P.self, through: C.self) { source, transaction in … }` on the kind that takes it, turning with `transaction.turn` and `transaction.move` | [Transform](#transform) |
 | Say what a shape hands over when it turns into another kind (what its target is given) | A `TransformChannel`: `name`, `admits(_:)` and `source(of:in:)`; `ContainerChannel` is the one that ships | [Offering and taking a channel](#offering-and-taking-a-channel), [The container channel](#the-container-channel) |
 | Make a shape another kind under its id, so what binds or names it goes on doing so, and move shapes onto another board of the file, put down there | `transaction.turn(_:into:)`, and `transaction.move(_:to:)` (`move(_:toBoardOwnedBy:)` onto the board below, `move(_:from:to:)` off a board that isn't shown) with `transaction.translate(_:by:on:)`, `move(_:above:on:)` and `settle(_:on:)`, the core's | [Containers](#containers), [Boards in a file](#the-editor-and-the-file) |
-| Place a shape among others as `canvas draw` places one (beside a shape, in a frame, where the view is clear), from any plugin | Draw's `Surroundings` (`near`, `inside`, `between`, `anywhere`: DrawScript's `LayoutProblem` and `ObstacleGrid`, over a board read in place and its solids) | [Moving](#moving) |
+| Place a shape among others as `canvas draw` places one (beside a shape, in a frame, where the view is clear), from any plugin | Draw's `Surroundings` (`near`, `inside`, `between`, `next`, `anywhere`: DrawScript's `LayoutProblem` and `ObstacleGrid`, over a board read in place and its solids) | [Moving](#moving) |
+| Tell what a pointer is dragging, and where it is, from what a key, a command or an agent moved, in a service that hears commits | `editor.pressPointer`: the press under way, nil otherwise | [Dropping onto a card](#dropping-onto-a-card) |
 | Show on a shape what the board it owns holds | `context.drawBoardPreview(ofBoardOwnedBy:in:)` in its render: a rough picture, false until it's built | [Board previews](#the-cores-part-board-previews) |
 | Keep a kind from being selected | `x.unselectable()`, or `x.selectable { ... }` | [Selection](#selection) |
 | Go to shapes, as following a link does (select them, bring them into view, ⌘[ returns), or only bring them into view | Selection's `editor.goTo(_:)`, `editor.reveal(_:)` | [Selection](#selection) |
@@ -356,6 +359,7 @@ Once one plugin works, the question is which piece the next feature needs.
 | Make or change a shape without the pointer: what a kind's tool places, a shape from its JSON, or some of a shape's properties set from JSON | `registry.placement(for:)`, `placement.shape(at:)`; `registry.shape(_:properties:)`, `registry.shape(_:setting:)` | [The command line](#making-and-changing-shapes-without-the-pointer) |
 | Draw a shape away from where it is, for an animation (a shake) | `editor.setDrawingOffset(_:for:)`; adornments follow by themselves, and an overlay with `context.worldDrawingOffset(of:)` | [Refusing a change: the shake](#refusing-a-change-the-shake) |
 | Change where a drag puts the shapes it moves (snap them, keep them on a grid), and draw while it does | `registrar.translationAdjuster { editor, start in … }`, a `TranslationAdjuster`: Snapping claims it | [The translation adjuster](#the-cores-part-the-translation-adjuster) |
+| Have a shape take what's dragged onto it, instead of it being laid over the shape | `registrar.translationTaker { editor, start in … }`, a `TranslationTaker`: Moving claims it | [Dropping onto a card](#dropping-onto-a-card) |
 | Change what box a drag of a resize handle gives a shape (snap its sides), and draw while it does | `registrar.resizeAdjuster { editor, start in … }`, a `ResizeAdjuster`: Snapping claims it | [The resize adjuster](#the-cores-part-the-resize-adjuster) |
 | Ask Claude something (and test it without the network) | `editor.languageModel?.respond(to: ModelRequest(...))`; `ScriptedLanguageModel` in tests | [Language models](#language-models) |
 | Ask yes-or-no questions of a state, each answered with a probability (and test it without the network) | `editor.decisions?.decide(DecisionRequest(state:preface:questions:))` (answered from memory what was asked today), `model.cutoffs.verdict(p)`; `ScriptedDecisionModel` in tests | [Decision models](#decision-models) |
@@ -455,8 +459,9 @@ Horizontals are part of the **platform**: what every shape gets, whatever its ki
 holds three more kinds of module, which are not interfaces a kind plugs into but are still every shape's:
 
 - **Actions**: something you do, a palette, a command or a gesture that no kind opts into and
-  nothing builds on (but a vertical may, and two use Clipboard, to read the pasteboard: [the clipboard](#the-clipboard)). Jump To (⌘K) is a palette over every titled shape, Moving is two slash commands
-  and the table of contents' drops, Snapping is what a drag lines up with, the clipboard is cut, copy
+  nothing builds on (but for a card that takes what's dropped on it, and a vertical may: two use Clipboard, to read the pasteboard, [the clipboard](#the-clipboard), and two Moving, for their
+  cards to keep what's [dropped on them](#dropping-onto-a-card)). Jump To (⌘K) is a palette over every titled shape, Moving is two slash commands,
+  the table of contents' drops and a drag's onto a card, Snapping is what a drag lines up with, the clipboard is cut, copy
   and paste, and [Reordering](#many-kinds-reordering) is the Arrange menu of the kinds painted in document order: each works on the
   shapes its rule covers (Snapping: those with a frame) and no kind opts in. Jump To reaches into
   Titles and Boards itself; it isn't an interface, and a point for it would have one contributor,
@@ -592,7 +597,7 @@ A module's **role** is what kind of module it is. There are seven. From the top 
 | Role | A module has it if it's… | Its line says | For example |
 |---|---|---|---|
 | **Vertical** | a shape that holds something of its own | `product` | StickyNotes, Arrows, Frames |
-| **Action** | something you do: a palette, a command or a gesture that no shape opts into | `platform action` | JumpTo, Clipboard, Snapping |
+| **Action** | something you do: a palette, a command or a gesture that no shape opts into (but a card that takes what's dropped on it: Moving) | `platform action` | JumpTo, Clipboard, Snapping |
 | **Agent command** | what answers an agent at the command line | `platform agent` | Automation, QueryCommands |
 | **Trait** | something any shape can have | `platform trait` | Titles, Locking, Mentions |
 | **Engine** | work that other modules ask for | `platform engine` | Queries, Draw, Topology |
@@ -708,7 +713,7 @@ Ask in this order, and the first yes is where it goes:
 3. Is it a shape that holds something of its own, which no other plugin need build on? Then product.
 4. Otherwise it's platform, what every shape gets, whatever its kind, and its line says its [role](#roles):
    1. Does it answer an agent at the command line? `agent`.
-   2. Is it something you do, that no shape opts into? `action`.
+   2. Is it something you do, that no shape opts into (but to take what's dropped on it)? `action`.
    3. Is it something any shape can have, or does it need to know such a thing? `trait`.
    4. Is it a part of the window that other modules add to? `surface`.
    5. Is it work that other modules ask for? `engine`.
@@ -4625,7 +4630,7 @@ toolbar's tips, the keys its menu items show. And the app takes three more thing
 window, what its Copy as Image draws, and the commands its command server runs. A plugin can't import the window (CanvasUI) or the
 app, and neither can import a plugin (the app and CanvasUI may use only the core and the app's
 own modules). So what passes between them is declared beneath both, in the core,
-[`Sources/Canvas/Plugins/HostSlots.swift`](../Sources/Canvas/Plugins/HostSlots.swift): twelve
+[`Sources/Canvas/Plugins/HostSlots.swift`](../Sources/Canvas/Plugins/HostSlots.swift): fourteen
 extension points a plugin contributes to and the host reads. The menu bar's commands are no slot:
 they're the [commands](#commands) plugins declare with a `menu:`, which the window reads as
 `registry.menuBarCommands`. The core imports SwiftUI for them,
@@ -4644,12 +4649,35 @@ plugins ([What ships](#what-ships)).
 | The inspector (`HostInspectors`, at most one) | `registrar.hostInspector(shownWhile:isRequested:onDismiss:keyboardEntry:) { editor, onExit in … }`: when it has something to show (always, by default), when it's wanted (never), what hiding it meanwhile does (nothing) | `registry.hostInspector` | the detail panel: something to show while shapes are selected, wanted while a takeover is active |
 | What shows in place of the board (`HostPages`, at most one) | `registrar.hostPage(isShown:showsList:setShowsList:keyboardEntry:) { editor in … }`: whether it shows now, its list for the window's Sidebar button, and the view of each part that takes the keyboard | `registry.hostPage`, `editor.isBoardCovered` | FullPage's: a shape opened to fill the window ([Full pages](#full-pages)) |
 | The window's subtitle (`WindowSubtitles`, at most one) | `registrar.windowSubtitle { editor in … }` | `registry.windowSubtitle(for:)` | Boards: the board shown's name, none on the root |
+| The files a plugin can start (`NewFiles`, in plugin order; a title once in a menu) | `registrar.newFile(title, in: menu) { NewFile(name:kits:) { transaction in … } }`, or `newFile(title, in: menu, asking: { done in SomeForm(done) })` for one told something first ([Starting a file](#starting-a-file)) | `registry.newFiles`: a submenu after File ▸ New for each `menu`, there with no board open and whatever kits are on | none yet |
 | Settings panes (`SettingsPanes`, in plugin order, a title once; the first takes the keyboard, `settingsPaneTakesFocus`) | `registrar.settingsPane("Claude") { … }` | `registry.settingsPanes` | the sign-in's, when the model is the signed-in one; the TypeSafe key's under it, when the decision model is Jev; the OpenAI key's under that, when the embedding model is OpenAI's |
 | Tool tips (`ToolTips`, at most one) | `registrar.toolTips { tool, registry in … }` | `registry.toolTip(for:)`, the tool's label without one | Keyboard: "Note (N)" |
 | The keys that run a command, as menus take them (`MenuKeys`, at most one) | `registrar.menuKeys { command, registry in … }`: `[MenuKey]`, each a menu's key equivalent and modifiers, the one an item shows first | `registry.menuKey(of:)`, the first, read by the menu bar's items and a context menu's that run a command; `registry.menuKeys(of:)`, all, whose others held with ⌘ or ⌃ the menu bar answers too (hidden items); none without one | Keyboard: every key that runs the command, in the order registered (Delete as Backspace's character) |
 | The Keyboard Shortcuts window's rows (`KeyboardHelp`, at most one) and key hints (`KeyHints`, any number) | `registrar.keyboardHelp { registry, kits in … }`; `registrar.keyHint("⌥ Drag", "Drag a Copy", while: .pointer)` | `registry.keyboardHelp(kitsOn:)`: the one list's rows, then the hints, each row once, an off kit's left out ([Kits](#kits)); `registry.keyboardHelp`, every kit's | Keyboard: every key it registers; the hints of each plugin that reads a key no shortcut has |
 | What Copy as Image draws (`ImageSources`, at most one) | `registrar.imageSource(isAvailable:) { editor in … }`: whether there is anything to draw, and the shapes of the board shown a picture of the selection (or the board, with nothing selected) shows | `registry.imageSource` | Clipboard: the shapes a copy would take (`editor.imageShapes()`) |
 | The commands (`HostCommands`, at most one) | `registrar.hostCommands(specs:run:)`, both handed the built registry | `registry.hostCommands`: the specs, and how to run one by name | Automation: every plugin's command |
+
+### Starting a file
+
+File ▸ New makes an empty board. A plugin can offer files that start with something in them, in a
+submenu of its own after it. The item's `NewFile` says what the file is called until it's saved (the
+name its save offers), the kits on in it, and what is on it, written by the `start` closure before
+the window shows. That start is written as [from outside the file](#writing-what-something-outside-the-file-keeps):
+it's no undo step and no edit, so a file closed as it was made asks nothing.
+
+```swift
+registrar.newFile("Today", in: "New from Calendar") {
+    NewFile(name: "Mon 28 Dec", kits: [CalendarKit.id]) { transaction in ... }
+}
+registrar.newFile("Sprint…", in: "New from Calendar") { done in SprintForm(done: done) }
+```
+
+A form is any SwiftUI view. The app shows it in a small window titled as the item is, without the
+"…", one at a time: asked for again it's the same window, with what was typed in it, and another
+item's takes its place. The form hands a `NewFile` to `done`, or nil to make none; either closes the
+window, and only the first call counts. Its buttons take `.keyboardShortcut(.cancelAction)` and
+`.defaultAction`, so Return makes and Escape cancels; Escape and ⌘. close the window anyway.
+CanvasUITests' `newBoardsTests` hold the menus, the boards made and the window.
 
 A view a plugin gives is made for a window's canvas: it's handed that board's editor and `onExit`,
 which gives the keyboard back to the canvas (`CanvasFocus.take`), and follows the editor by itself.
@@ -6588,6 +6616,32 @@ ContentsOutline(editor: editor, board: board, highlighted: next, maxHeight: 348)
   row far down lays out the rows before it: some 70 ms to the last of 10,000). Nothing without the
   plugin, or for a board with no rows.
 
+### A board's things as lines
+
+A card that says what's on its board asks for lines, not rows: `ContentsState.lines(of: board, most: n)` is the first `n` of the board's top level in the
+order things were put there, each a `ContentsLine` (words, a symbol and its color, what goes at the end, and what the symbol says to VoiceOver), and how
+many there are of them all. Plain values, so a render draws them itself:
+
+```swift
+let lines = context.service(ContentsState.self)?.lines(of: BoardID(owner: shape.id), most: room)
+```
+
+- **A line says what the kind's row says**, or what the kind gives for it, where a row says too little: a pull request's row is its name, and its line its
+  title, its mark and its number.
+
+  ```swift
+  pull.contentsLine { pull, context in
+      ContentsLine(title(of: pull, context), symbol: "eye", trailing: "#431", spoken: "your turn")
+  }
+  ```
+
+  One per kind; two are a conflict at startup. It reads no other shape. A service it reads says when its answer changes with
+  `editor.contentsLinesDidChange(for: ids)`.
+- **Asked every frame, made once**: only the lines asked for are made, and they're kept while the board is as it was. A write to the board, from here or from
+  an agent, draws the canvas again, and the next frame's are right.
+- **Only what is there**: an arrow is between things, and what the list gathers in a section, a reference, stands for a shape somewhere else.
+
+
 ### Hosting
 
 (The app's window wraps the canvas in CanvasUI's `BoardChrome(editor:showsSidebar:showsInspector:onExit:)`,
@@ -7608,6 +7662,13 @@ record. The core holds them where every change goes through it:
   shake there); a tool that places shapes isn't enabled there (`editor.isToolEnabled(_:)`: `setTool` doesn't
   take it, and one in use goes back to the default tool as the board becomes read-only); and a
   shape edited there as it becomes read-only stops being edited.
+- **Held only itself.** `readOnlyShapes(leavingBoardsOpen: true)` holds the shape and not the board
+  it owns: a card something outside the file keeps (a calendar's meeting), which nobody moves, edits
+  or deletes here and everybody writes on. Its board and those under it are open, and a shape above
+  it isn't refused deletion on its account (`registry.isReadOnlyWhole` is what closes a board and
+  guards a subtree). A container it holds is held as any other. What keeps such shapes writes them
+  [from outside the file](#writing-what-something-outside-the-file-keeps), which this rule, and no
+  other, lets through.
 - **Changing everything or nothing.** `transaction.refusedShapes` is the read-only shapes the
   transaction was asked to change, restack, move or delete so far and didn't (and the read-only
   containers that wouldn't take a shape, a settle's included, and the owners of read-only boards that
@@ -8091,7 +8152,9 @@ one shape at a time, the host, as data-canvas's show on the hovered shape:
   points across, its reach, as a handle's is (`PortStyle` gives the radii: 4, 5 and 12). The open hand shows over one, the closed hand while
   one's pressed.
 - **A press** within 12 view points of a showing dot's center (the nearest, if several) is the dot's,
-  whatever is under it. Where the select tool hasn't seen the pointer move (just after a tool
+  whatever is under it, but on the box of a shape it isn't of, where only its disc is, and where not even
+  that is if the box is under 34 points on screen: a card with another right under it is still moved by its middle, which the
+  other's top dot reaches. Where the select tool hasn't seen the pointer move (just after a tool
   change, or a first click into the window) no dot shows, so none takes the press: it's the
   canvas's, or the shape's. Past the drag threshold, the connector draws a connection from it;
   released without a drag, nothing happens; Escape lets go. `PortsPlugin` comes after `AdornmentsPlugin` in the
@@ -10161,6 +10224,7 @@ a list without Find leaves them out:
 | Contributor | Texts | Where |
 |---|---|---|
 | Titles' `TitleFindPlugin` | each title, named or derived (`registry.title(of:)`), on the kinds that hold `TitleProperty` or derive one | the pill's whole capsule, ringed (it may cut the title short); zoomed out, the cover |
+| Subboards' `SubboardFindPlugin` | the name of a subboard in a time slot, whose pill is hidden | the name on its card, ringed; zoomed out, the cover |
 | Mentions' `MentionFindPlugin` | each `MentionTexts` placement's text (a  note's, an arrow's label), each mention its live name | from the render's own layout, which Find's asking keeps with the drawn text (`MentionTextMemo`; drawing keeps none); a hit in a name is the whole pill; `affected`: `rowsAffected(by:)`. Two contributions, one a look: the placements on a shape's surface, marked, and those `overCanvas` (an arrow's label), washed |
 | GitHub's `GitHubFindPlugin` | each card's title, lines, a stack's pull requests, what a search found and an agent's line | where the card's layout set them (`CardPieces.rects(of:in:)`); none for what's cut short |
 | Types' `FieldFindPlugin` | each value a note that is one holds, as its row shows it (a row with more in it: every text under it, a line each) | the row's value as it hugs it, the fold's words for a folded field; its `affected` is `RowBook.reached(by:)`, asked once every service has the commit |
@@ -12007,7 +12071,8 @@ number of a field asks.
 
 A frame, a subboard and an arrow say their values in a line (`TypeFormulaElsewherePlugin`, after the rows'): a frame's tab after its
 title (a plugin says what follows a title with `titleTabFollowers`, [Adornments](#parts-of-a-label)), the foot of a subboard's card
-(`shape.valuesFoot(edge:)`, then the kind draws `context.valuesFoot(of:in:)` under its picture), an arrow's pill (the first value,
+(`shape.valuesFoot(edge:)`, then the kind draws `context.valuesFoot(of:in:)` under its picture; where a card hasn't always room for one,
+`valuesFoot(edge:) { shape, editor in … }` says the card, or nil), an arrow's pill (the first value,
 `+2 ›` for the others). Each value is a part of its shape whose id is its `FormulaCell`: lit by its mark, pointed at (a spot), pressed
 (it opens where it stands, and a drag from it is a drag of the shape, or of an arrow's label) and reached by ⌥Tab, and it stands somewhere (`formulaPlaces`) for
 whoever writes it.
@@ -12559,6 +12624,11 @@ as SwiftUI sugar is, and the channel and the ports in `SubboardLinks.swift`.)
   preview doesn't flash it. The count is read as the card is drawn, and a preview is of one
   revision of its board, so neither is ever stale: a write to the board while another is shown
   (`transact(on:)`) redraws the canvas as any commit does.
+- **With a time** (`sub.schedulable()`, `SlotSized`: Scheduling's), on a board with a day's hours, it is another card
+  ([SlotCard.swift](../Sources/Subboards/SlotCard.swift)): as long as its slot, with its name, its times at the right and a
+  [line for each thing on its board](#a-boards-things-as-lines), the last that fits saying "+2 more"; under half an hour or so one row, its
+  name, how many and when it starts. No picture and no pill, which would lie over the slot above. Its box keeps its own size for when the
+  time goes.
 - **Its outline** (the selection's, a hover's, the hint) is the core's, the card's rounded edge
   (`indicatorPath`) [stood off it](#outlines) like every closed shape's: the core strokes every
   outline a constant 1.5 view points wide in the accent color (2.5 and fainter for a hover), and
@@ -12615,7 +12685,7 @@ as SwiftUI sugar is, and the channel and the ports in `SubboardLinks.swift`.)
 - **Making one for shapes** is `/create-subboard` ([CreateSubboard.swift](../Sources/Subboards/CreateSubboard.swift)):
   for the shapes it's typed for (in the command bar the shapes selected, or every shape on the board
   with none; on a line of a shape's text, that shape), a new subboard at 240 × 160, its top-left
-  corner at theirs as a turn puts one at a frame's, in the frame they're all in, where the lowest of
+  corner at theirs as a turn puts one at a frame's (on a day's hours, in the time the shapes in slots had between them), in the frame they're all in, where the lowest of
   them was in the stack, holding them on its board where they were, with what they hold and the
   arrows between them (an arrow to a shape left out lets go of that end), through the core's
   `editor.place(_:taking:editing:)` ([Boards in a file](#boards-in-a-file)). It's selected, its name
@@ -13156,16 +13226,18 @@ first of its four sides that's free, or, with none free, on the side that frees 
 shapes move as one block, kept where they are to each other. Both reach every board of the file the
 app can show, not only the one shown, and the shape each takes is a pill picked with `@` on its line,
 where the picker lists only what it takes (for `/move-to`, with nothing typed, every frame and
-subboard it takes, on every board, nearest first). It's an action (no kind opts into it and nothing imports it, as with
-[Jump To](#jump-to) and [Reordering](#many-kinds-reordering)): on [slash
+subboard it takes, on every board, nearest first). And a drag on the canvas let go over a card that keeps what's
+dropped on it (a subboard, a meeting) puts what it moves on the card's board: [Dropping onto a card](#dropping-onto-a-card).
+It's an action, whose commands no kind opts into (as with
+[Jump To](#jump-to) and [Reordering](#many-kinds-reordering)) and whose cards do: on [slash
 commands](#slash-commands) for the commands, on the [table of contents](#dragging-rows) for its
 drops that move shapes (`ContentsMoves`), and on Draw for where a shape
 lands, since it places a shape as [`canvas draw`](#draw) places one (the same solver, the same
 obstacles, the same zones) and moves it with the core's own tools, as draw's commit does.
 Draw's placement for plugins (`Sources/Draw/Surroundings.swift`) is the solver moved out of Moving, so any plugin
 that puts a shape down, not only Moving, places it the same way: `Surroundings(on:moving:in:)`, with
-`near(_:within:)` beside a shape, `inside(_:)` in a frame, `between(_:_:growing:)` between two shapes
-and `anywhere()`, each answering a `Landing` (the board, the box, the shapes to raise it above);
+`near(_:within:)` beside a shape, `inside(_:)` in a frame, `between(_:_:growing:)` between two shapes,
+`next(clearOf:)` after what's on the board and `anywhere()`, each answering a `Landing` (the board, the box, the shapes to raise it above);
 Moving keeps the glue for its `Block` and the commit. Moving keeps the arrows that would cross the edge it moves shapes over:
 an arrow bound to a shape that moves to another board and one that stays goes where its start goes, with
 the start (ending at a reference pill for the shape that stays, landed beside the start where it lands)
@@ -13223,13 +13295,13 @@ registrar.forShapes(adopting: .box) { boxes in
 }
 ```
 
-- **`MovingPlugin`** (id `moving`, the module's one public type) puts both commands on every kind
+- **`MovingPlugin`** (id `moving`) puts both commands on every kind
   whose props are `BoxShapeProps` (the core's capability `.box`, "with a box"), so a link, a tag or an arrow
   offers neither, and fills the table of contents' `ContentsMoves`; both are `SlashCommand.together`,
   handed every shape they act on at once, since several are moved as one block, which running the
   one-shape form on each shape would not do ([Slash commands](#slash-commands)); typed for a selection,
   a shape with no box (a link, an arrow) or that is read-only is not among them (`1 of 2`); the report's line is
-  `moving /move-to /move-near → every shape with a box · CanvasContextMenu → every shape with a box · ContentsMoves`. It's right before
+  `moving /move-to /move-near → every shape with a box · translation taker · key hint ⌘ or ⌃ Drag Over a Card Lay It on the Card · CanvasContextMenu → every shape with a box · ContentsMoves`. It's right before
   `/create-frame`'s and `/create-subboard`'s plugins and Reordering in the shipped list, after every plugin with a command for many kinds, so a note's `/`
   list has `title, lock, private, is-a, color, move-to, move-near`, then `create-frame`, `create-subboard` and Reordering's four. Both steps are "Move", a drag's name ("Undo
   Move To" would read badly). It also puts Move To ▸ in the selection's menu (the Shape
@@ -13278,8 +13350,14 @@ registrar.forShapes(adopting: .box) { boxes in
   goes in F itself, not in a frame nested at F's top-left; with no room from that corner, from F's
   top-right, bottom-left and bottom-right in turn; with none, at F's top-left, 40 in (half its room,
   where F is barely bigger), over what's there. **Onto a subboard's board**:
-  draw's one unplaced shape, at the middle of the view that board would be shown with, or the
-  nearest clear spot around it, ring by ring. Zones are draw's too: a frame that holds X is a region
+  after what's there (`next(clearOf:)`): right of the front-most shape's row, 40 on and level with its top, or in a new row under
+  everything where something's in the way or the row would pass 1,200, so what's filed one at a time reads in the order it went
+  in. The first onto an empty board goes to the middle of the view it would be shown with (`anywhere`), as does one that neither
+  spot shows in a view left on part of the board; and on a day the rows are right of its hours. **Out of a card**, onto a board above the one they are on (the day a meeting is
+  on, by Move To ▸, `/move-to` or a row dropped in the list): beside the card there whose board, or one under it, they leave,
+  as near X, or beside the outermost frame that card is in; into a frame the card is in, beside the card, kept in the frame.
+  Where that board has something on its floor (`editor.boardArea(of:)`: a day's hours, where a shape laid down takes a time),
+  a card on it has them on its right, past what's beside it there, and any other card has them clear of all of it. Zones are draw's too: a frame that holds X is a region
   the shape sits on, not a shape in its way, so a note moved beside a note in a frame lands in the
   frame, and one landing over a zone that paints above it is raised above it.
 - **One step, all or nothing.** It's one `editor.transactWhole("Move")`, with the core's tools as draw's
@@ -13303,7 +13381,7 @@ registrar.forShapes(adopting: .box) { boxes in
   the step was made on first). A move that lands where the shape is commits nothing.
 
 - **Then where it went.** Every move that commits (the commands, Move To ▸ and the table of
-  contents' drops, through the one commit) takes the person to the shapes, so they're never left
+  contents' drops, through the one commit; not a drag onto a card, which says so, `Block.After.stays`) takes the person to the shapes, so they're never left
   where the shapes were (the owner's ask: "being left somewhere after the object you moved is gone
   is not the right move"). Onto another board, that board is shown with them selected there; on
   the board shown, they're selected; what was selected stays so where it holds them all (an arrow
@@ -13330,6 +13408,41 @@ registrar.forShapes(adopting: .box) { boxes in
   frame, one too small, the locked owner of a board, a place a plugin's judge refuses them (a
   constrained frame: `editor.admits(_:on:into:)`), and what goes with them are refused alike.
 
+### Dropping onto a card
+
+A drag on the canvas whose pointer is over a card that keeps what's dropped on it puts what it moves on that card's board. A
+kind whose shapes own boards opts in, and nothing is read from its owning them (a pull request's card owns one to be drawn on,
+and takes no drops):
+
+```swift
+registrar.shape(SubboardDefinition()) { sub in
+    sub.opensBoard(placeholder: "Untitled Subboard", systemImage: "rectangle.stack")
+    sub.takesDrops()          // or registrar.takesDrops(Subboard.self) for a kind another plugin registers
+}
+```
+
+The point is `DropTakingKinds`, Moving's; a kind that isn't `BoardOwning` is refused at startup. Subboards and the calendar's meetings
+take drops. Whatever is dragged goes: it's never asked what kind it is.
+
+- **Which card.** The front-most shape with a box under the pointer, of those the drag doesn't move, if its kind takes drops and
+  the drop would be made (`Drop`, the rule `/move-to` and the list go by: not onto a locked card, a board that refuses them, or
+  with something read-only inside what's dragged). Whether it would is asked once each time that shape changes. Anything else under the
+  pointer, a note lying on the card included, takes nothing, and they're laid down as ever. A card that was under the pointer at the
+  press counts only once the pointer has been off it, so a shape lying on a card can be tidied there. ⌘ or ⌃ held lays them down over the card.
+- **While it's over one** the card is lit and nothing says where they'd be laid down: no outlined frame, no snapping, no guides.
+  That is the core's, through the claim Moving makes: `registrar.translationTaker { editor, start in … }` gives a `TranslationTaker` for each drag
+  that moves shapes (never a placement's), asked `target(for:in:)` on each event past the drag threshold, before the
+  [translation adjuster](#the-cores-part-the-translation-adjuster), and again when held keys change, and told to `put(into:in:)` at the
+  release. The shape it answers is `editor.dropTargetID`, which a plugin that shows where a drag would leave shapes reads to
+  show nothing, as it does while `editor.refusesDrop` says they'd go back (a locked frame is under them); it stays set through the
+  commits the release makes. A commit that changes the lit shape, or an agent's, has the taker asked again, the pointer still. One plugin may claim it.
+- **What goes**: what the drag moves (read-only shapes stay, as in any drag), frames with what they hold, subboards with their
+  boards, and the arrows: one between two that go rides along whether it was dragged or not, one dragged that nothing staying holds goes as far as
+  the rest do, or alone, and one from something that stays is kept through a pill, as every move keeps it.
+- **After it**: one step, Move, the shapes put back where they were first, so undoing it is of the whole drag. The person stays on the
+  board they're on with the card selected: Return opens it, and the next thing can be dropped at once. ⌥ held drops copies. A drop
+  that is refused at the last sends them back where they were and leaves no step.
+
 MovingTests hold it over CanvasTesting's boxes, corrals, pockets, links, cards and freezing, run
 through `editor.slashCommands`, for a shape's text and for the shapes selected (three boxes into a
 corral or onto a pocket's board as one block, beside a disc, a corral and a box together, a frozen
@@ -13340,7 +13453,10 @@ run, a subboard's board, Undo Move) and run both for notes selected, and `conten
 drop notes' rows on a frame's, a subboard's and each other's; `crossingTests` hold the arrows a move keeps over
 relays and links (the start moves, the end moves, a relay reused or the shape itself, a read-only arrow or a private
 end letting go, `/move-near` and a drop from a board not shown, a corral that moves and a relay it must not take along,
-several pills never changing where the shapes land, Undo exact on both boards).
+several pills never changing where the shapes land, Undo exact on both boards); `cardDropTests` drag onto pockets that take drops (what is
+lit and when, what goes, what's refused, the person staying) and `movingOutTests` come back out beside one;
+CanvasTests' TranslationTakerTests hold the core's part, and CompositionTests' `cardDropShippedTests` drop every kind a tool places on a subboard and
+on a meeting.
 
 ## Neighbors
 
@@ -14125,7 +14241,7 @@ The modules, one job each:
 | DrawScript | core | The language `draw` reads (`Script(parsing:)`), the solver that places what it says (`LayoutProblem.solve()`), and the grid its obstacles are filed in (`ObstacleGrid`: boxes only, which any plugin may use to place a shape among others): pure, it knows no canvas, registry, kind or plugin. |
 | FuzzyMatching | core | What's typed matched against text ([FuzzyMatching](#fuzzymatching)): `FuzzyMatcher` (every list's tiers), `TextSearch` (Find's, over folded texts) and `PathMatcher` (Jump To's, over containment paths): pure, it knows no canvas, registry or plugin. |
 | JumpTo | platform action | Jump To (⌘K, [Jump To](#jump-to)): a palette that goes to a shape by its title and where it is, over Titles' titles and the containment tree; no kind opts into it, and nothing imports it. |
-| Moving | platform action | `/move-to` and `/move-near` ([Moving](#moving)): the shapes typed for (a shape's text, or the shapes selected, as one block) moved into a frame, onto a subboard's board or beside a shape, on any board, placed with Draw's placement for plugins (DrawScript's solver, over `ObstacleGrid`) as `draw` places a shape, the arrows that cross to another board kept through reference pills (Draw's `CrossingArrows`); no kind opts into it, and nothing imports it. |
+| Moving | platform action | `/move-to` and `/move-near` ([Moving](#moving)): the shapes typed for (a shape's text, or the shapes selected, as one block) moved into a frame, onto a subboard's board or beside a shape, on any board, placed with Draw's placement for plugins (DrawScript's solver, over `ObstacleGrid`) as `draw` places a shape, the arrows that cross to another board kept through reference pills (Draw's `CrossingArrows`); and a drag let go over a card whose kind takes drops (`takesDrops()`: subboards, meetings) puts what it moves on the card's board. |
 | Neighbors | platform engine | Hover a shape and what it's connected to is outlined by how ([Neighbors](#neighbors)), and select one and its panel's Connections tab lists them by the same ways, then what it's inside and what it holds (`NeighborDetailsPlugin`, on DetailPanel, its search ranked by FuzzyMatching, a shape with no title called as TableOfContents calls it): its lights are titles, colors and the queries that find their shapes, each contributed by the plugin that owns the edges (Arrows' `ArrowLightsPlugin`, Mentions' `MentionLightsPlugin`, Types' `TypeLightsPlugin`), asked of Queries, placed on the board shown by the file's boards (`shape(on:holding:)`), hovered on the canvas or in the table of contents (Selection's `hovered` and `hoveredElsewhere`). |
 | Palette | core | The color math ([Palette](#palette)): a color as sRGB and OKLCH (`RGB`, `OKLCH`), the seven roles one color is drawn in on the light canvas and the dark (`Swatch`, each a `Tone`), contrast, and the one test for a dark appearance: pure, it knows no canvas, registry, plugin or named color. |
 | QueryCommands | platform agent | `query` and `query-vocabulary`, and `--ask` as a call to QueryTranslation's translator, its errors said as the wire's (on Automation, Queries, QueryTranslation and the wire; it declares no point). |
@@ -16916,7 +17032,8 @@ the pointer exactly as with no adjuster (the POC's `pointer.world − grabOffset
 characterization tests pin); along one it changes, each box moves by exactly what it says from where
 it began, so an edge snapped to a line lands on it; and a `CustomTranslation` kind's move gets what
 it says. While ⇧ keeps the drag to one axis, `along` says which (`TranslationAxis`), the delta is
-zero across it, and what the adjuster says across it is ignored: what moves stays there. When held
+zero across it, and what the adjuster says across it is ignored: what moves stays there. It isn't asked, and draws nothing,
+while a shape would take what's dragged ([the translation taker](#dropping-onto-a-card)). When held
 keys change mid-drag, the session asks again with the same pointer, and moves again. `draw(in:)` draws with the session, above the world overlays, so what it shows goes when the
 drag does. At most one plugin may claim it; the report shows it as `translation adjuster`.
 
@@ -17201,6 +17318,12 @@ nothing, and the view chooses, as it always has. A note too short for its text a
   canvas shows it ("44%") above the minimap while it changes, and fades it out a second after
   (`ZoomIndicator`, CanvasUI); a pan never shows it. There's no zoom menu: pinching and
   ⌘-scrolling are how the app zooms. `.zoomToSelection` (⇧2) is Selection's.
+- **What's on a board's floor.** A plugin that draws something there that isn't a shape (a day's
+  hours) says where with `registrar.boardArea { board, editor in rect }`, nil for none. What fits a
+  board in view goes by `editor.boardBounds`, the shapes' bounds and those areas: Zoom to Fit, Home
+  and End, a first visit's camera, a picture of a board. A shape `canvas draw` places with nowhere
+  said lands beside them, never on them (`editor.boardArea(of:)`), even when they fill the view. The
+  minimap still goes by the shapes (`shapeBounds`). Keep the closure cheap: every fit asks it.
 - **The view.** `CanvasView` (CanvasUI) is the only AppKit in the loop. It converts events, reports
   its size, hosts the editing view over its shape, hands AppKit the menu for a secondary click, and draws the editor, all through the editor's `@_spi(Host)`
   API. It also hosts the minimap, in its bottom-left corner (`showsMinimap`; View › Show Minimap):
@@ -17261,7 +17384,8 @@ delivery), so they may read it then: Topology's followers, the type index's obse
 
 In the second round every service settles (`documentDidSettle`, `boardDidSettle`, nothing by
 default), with every service holding the change and none busy, and then what waited for that runs
-(`editor.onceSettled { … }`, in the order asked, at once outside a delivery). What asks what a
+(`editor.onceSettled { … }`, in the order asked, at once outside a delivery; under a key,
+`editor.onceSettled(key) { … }`, once however many ask before it has run). What asks what a
 change affected, reads around the file, looks at what others laid out or tells the window waits for
 the second round: Validation asks its rules' `affected` as it settles, the table of contents its
 rows' and marks', Find's index follows; the select tool's look for a button under a still pointer,
@@ -18073,6 +18197,13 @@ extension CorralDefinition: ShapeContaining {}       // its shapes hold shapes o
   what it lands on there, and what the transaction brought there isn't held, as what it adds isn't.
   A refusal changes nothing there, and the caller throws, dropping the move; the nudges are that
   board's, where nothing glides. On the transaction's own board it's `settle(_:)`.
+  `transaction.rejoin(ids)` (`on: board`) is the rule for shapes something other than a place put where they are (a time puts a card
+  on a day's hours): each is in the container it lies in, or in none, and none is nudged, though it hangs over an edge.
+  What a commit's nudges were, by how far each shape went past where it was put, is `ChangeSet.displaced`, for a service that
+  goes by where a person puts things. A plugin whose own layout says where shapes are (a day's hours) writes it with
+  `transaction.arrange([id: origin], on: board)`, which counts as such a nudge: nobody put them there. Where a container
+  such shapes are in was moved, and took them along, `transaction.keep(ids, in: container, on: board)` has them stay in it,
+  as settling it lets go of what lies mostly outside.
 - **Making room** (`MakingRoom.swift`) is settling's one exception to "a shape that grows later
   stays where it is", for the kinds that opt in (`MakesRoomAsItGrows`, a capability whose two
   requirements have defaults, `roomKeptBelow` and `roomKeptBeside`: the engineering kit's table, API and class, and a sticky note's `MakesRoomWhenWritten`, only for an agent's step (`byAgent`), never as a person types, which keep
@@ -18103,7 +18234,9 @@ extension CorralDefinition: ShapeContaining {}       // its shapes hold shapes o
   its new right edge comes nearer than the reach, or than the room its kind keeps beside it
   (`roomKeptBeside`), moves right by as much as the edge went, or as far as leaves that room, and pushes
   what it reaches in turn; a container the push takes past its right edge grows wider the gap inside. A
-  card that grows both ways in a step pushes both ways, a shape both reach moving both. Where it stops the person takes over:
+  card that grows both ways in a step pushes both ways, a shape both reach moving both. A step can say that shapes of kinds
+  that make no room grew all the same (`transaction.grew([id: size], on: board)`, from what size: a card that lost its time on a
+  day's hours is its own size again): those in a container push there, and it grows to hold them. Where it stops the person takes over:
   read-only shapes stay and push nothing, a read-only container doesn't grow, a shape the step put in
   or moved is pushed as any is when the growth reaches it (and grows nothing by that put), a step
   moves at most `Style.roomMoves` (200, one budget for both ways), shrinking pulls nothing back, and nothing moves up or left.
@@ -18418,6 +18551,34 @@ the file's until either is written), `changes(restoring:)` says what putting it 
 and `restore(_:named:)` puts the whole file back as one new step, an agent's (the board shown shape by
 shape, every other board whole, the file's values), from a board the state has. Checkpoints keeps them
 by id for `canvas checkpoint` and `canvas rewind` ([The command line](#the-command-line)).
+
+### Writing what something outside the file keeps
+
+A plugin that shows in the file what is kept elsewhere (a calendar's meetings) writes it inside
+`editor.fromOutside { ... }`. Nobody edited the file by it, so what commits there (`transact`, on any
+board) makes no undo step, leaves what there is to undo and redo, marks nothing edited and is saved
+with the next edit; a plugin works it out again when the file opens. What can't be had again later
+(what a calendar said on the day) is written with `worthSaving: true`, and a file on disk is saved for
+it. The commits say so (`ChangeSet.fromOutside`, and `byItself`). Shapes [held only themselves](#the-cores-part-read-only-shapes)
+are written; a locked one, and what is on a locked board, is as closed to it as to anybody. It makes
+no room for what it writes.
+
+It waits for the person: only while `editor.canTakeFromOutside` (no press held, no key whose repeats
+are a step, no action or transaction under way, no change being delivered), else it's a precondition
+failure. A caller told no asks again later (`editor.scheduler`).
+
+**Undo takes it in.** Each step is rebased as though the outside had always been so, part by part: a
+part of a record (its box's x, y, width and height each, its props, each added value, its stacking
+key, its container) that a step had as the outside found it becomes what the outside left, and a part
+somebody changed stays the step's. A shape is on the board the outside took it to in every step,
+whichever board the step was made on, and one the outside brought back after somebody deleted it is
+no step's to take away. So undo takes back what a person did and leaves the meetings where
+the calendar has them. A step left with nothing to undo goes. A commit that would take out of the
+file a board a step was made on or reached commits nothing, so a caller that deletes a card asks
+`undoHistory.needsBoard(of:)` first (its board and every board under it). A `FileState` kept to put
+back takes such a commit in the same way (`editor.takingIn(changes, into: state)`), which Checkpoints
+asks as it hears one. A card with the board shown under it may move to another board (a meeting to
+another day): `boardPath` follows it.
 
 **Keys and menus.** The core claims the `.undo` and `.redo` commands (its plugin's, as Hand is),
 Keyboard gives them ⌘Z and ⇧⌘Z (`registrar.shortcut(chord, forCommand:, repeats: true)`, held again
@@ -18812,13 +18973,13 @@ and a test checks it loads and registers.
 `registry.report` prints who contributes what: the runtime half of the graph, pinned by a test.
 
 ```
-core                   tool hand · command undo · command redo · command insertBeside first in InsertMenu.Shapes · command zoomIn in ViewMenu.Zoom · command zoomOut in ViewMenu.Zoom · command zoomToActualSize in ViewMenu.Zoom · command zoomToFit in ViewMenu.Zoom · command pageUp · command pageDown · command scrollToStart · command scrollToEnd · file property kits · command kit:engineering in FileMenu.KitList · command kit:github in FileMenu.KitList
+core                   tool hand · command undo · command redo · command insertBeside first in InsertMenu.Shapes · command zoomIn in ViewMenu.Zoom · command zoomOut in ViewMenu.Zoom · command zoomToActualSize in ViewMenu.Zoom · command zoomToFit in ViewMenu.Zoom · command pageUp · command pageDown · command scrollToStart · command scrollToEnd · file property kits · command kit:engineering in FileMenu.KitList · command kit:github in FileMenu.KitList · command kit:calendar in FileMenu.KitList
 keyboard               service KeyboardState · tool tips · menu keys · keyboard help · key strokes · key releases · shortcut H → tool hand · shortcut Space → Pan · shortcut ⎋ → Cancel · shortcut ⌘. → Cancel · shortcut ⌘Z → command undo · shortcut ⇧⌘Z → command redo · shortcut Q → Tool Lock · shortcut ⇧↩ → command insertBeside · shortcut ⌘= → command zoomIn · shortcut ⌘- → command zoomOut · shortcut = → command zoomIn · shortcut - → command zoomOut · shortcut ⌘0 → command zoomToActualSize · shortcut ⇧0 → command zoomToActualSize · shortcut ⇧1 → command zoomToFit · shortcut ⇞ → command pageUp · shortcut ⇟ → command pageDown · shortcut ↖ → command scrollToStart · shortcut ↘ → command scrollToEnd · key hint ⇧ Drag Move Along One Axis · key hint ⌘ Scroll Zoom
 selection              service SelectionState · service RefusalShake · tool select · shortcut V → tool select · default tool select · outlines · overlay GroupFocusOverlay · overlay HandlesOverlay with raised shapes · overlay PartFocusOverlay with raised shapes · overlay ItemsOverlay with raised shapes · key hint ⇧ or ⌘ Click Add or Remove From Selection · key hint ⌘ Drag Select Shapes Wholly in the Box · key hint ⌥ Drag Drag a Copy · key hint ⇧ Resize Keep Proportions · key hint ⌥ Resize Resize From the Center · command shapes · accessible order · accessible parts · command delete · shortcut ⌫ → command delete · shortcut ⌦ → command delete · acts on items: delete · command selectAll · shortcut ⌘A → command selectAll · command goBack in NavigationSection · shortcut ⌘[ → command goBack · shortcut ⌃- → command goBack · command goForward after goBack in NavigationSection · shortcut ⌘] → command goForward · shortcut ⌃_ → command goForward · command openSelection in NavigationSection · shortcut ⌘↓ → command openSelection · shortcut ↩ → Open Selection · shortcut ⌤ → Open Selection · shortcut ⌥↩ → Open Selection · press focused · command zoomToSelection in ViewMenu.Zoom · shortcut ⇧2 → command zoomToSelection · command smartMagnify · shortcut ← → Nudge, Pan or Step Rows · shortcut ⇧← → Nudge, Pan or Step Rows · shortcut → → Nudge, Pan or Step Rows · shortcut ⇧→ → Nudge, Pan or Step Rows · shortcut ↑ → Nudge, Pan or Step Rows · shortcut ⇧↑ → Nudge, Pan or Step Rows · shortcut ↓ → Nudge, Pan or Step Rows · shortcut ⇧↓ → Nudge, Pan or Step Rows · shortcut ⌥← → Resize or Move Rows · shortcut ⌥⇧← → Resize or Move Rows · shortcut ⌥→ → Resize or Move Rows · shortcut ⌥⇧→ → Resize or Move Rows · shortcut ⌥↑ → Resize or Move Rows · shortcut ⌥⇧↑ → Resize or Move Rows · shortcut ⌥↓ → Resize or Move Rows · shortcut ⌥⇧↓ → Resize or Move Rows · shortcut ⌥⇥ → Next Part · shortcut ⌥⇧⇥ → Previous Part · shortcut ⇥ → Next Shape · shortcut ⇧⇥ → Previous Shape · shortcut ⌥⌘← → Select Nearest Shape · shortcut ⌥⇧⌘← → Add Nearest Shape to Selection · shortcut ⌥⌘→ → Select Nearest Shape · shortcut ⌥⇧⌘→ → Add Nearest Shape to Selection · shortcut ⌥⌘↑ → Select Nearest Shape · shortcut ⌥⇧⌘↑ → Add Nearest Shape to Selection · shortcut ⌥⌘↓ → Select Nearest Shape · shortcut ⌥⇧⌘↓ → Add Nearest Shape to Selection
 topology               service TopologyIndex · edge type stands-for · stand-in lookup
 arrows                 key hint ⌥ Drag an Arrow's End Bind It Exactly · key hint ⌘ or ⌃ Drag an Arrow's End Leave It Unbound · key hint ⇧ Drag an Arrow's End Snap Its Angle · shape arrow v3 · label Arrow → arrow · ContentsRows → arrow · mention layout → arrow · mention text → arrow · property color → arrow · colorable → arrow · property ignoredRules → arrow · type words → arrow · property is → arrow · property fieldValues → arrow · property fieldOrder → arrow · property autofill → arrow · property endRule → arrow · ShapeOpening → arrow · parts ArrowHandles → arrow · accessibility → arrow · ShapeContextMenus in ShapeMenuGroup first → arrow · service ArrowTargeting · service ArrowRowNesting · service ArrowLevels · merges shapes · parts lines → every shape · overlay BindingHintsOverlay · overlay ArrowUnderCardsOverlay with raised shapes
 sticky-notes           key hint ⌘↩ or ⎋ Finish Editing · key hint ⇧↩ in a Note New Note Beside It · key hint ⇥ or ⇧⇥ in a Note Next or Previous Note · service NoteHops · insert beside by default sticky-note · shape sticky-note v4 · tool sticky-note · command insert:sticky-note in InsertMenu.Shapes · shortcut N → tool sticky-note · placement fit → sticky-note · made beside → sticky-note · property color → sticky-note · colorable (yellow) → sticky-note · property ignoredRules → sticky-note · tint → sticky-note · DoubleClickPlacement → sticky-note · ShapeResizing → sticky-note · parts resize handles → sticky-note · property title → sticky-note · ShapeTitles → sticky-note · ContentsTitles → sticky-note · title pill look → sticky-note · title cover surface → sticky-note · ShapeDetails in Schema after Connections → sticky-note · ContentsRows → sticky-note · ports note-link → sticky-note · mention text → sticky-note · mention layout → sticky-note · mentionable → sticky-note · made by a mention → sticky-note · type words → sticky-note · property schema → sticky-note · keeps in step → sticky-note · keeps in step → sticky-note · property relationship → sticky-note · definition walk → sticky-note · property is → sticky-note · property fieldValues → sticky-note · property fieldOrder → sticky-note · property autofill → sticky-note · type rows → sticky-note · accessibility → sticky-note · channel note-link · edge type note-link · paste reader Note · /bulk-create → the command bar's target · key hint ⌥ Click or ⌥↩ Place Notes in a Row
-subboards              shape subboard v1 · tool subboard · command insert:subboard in InsertMenu.Shapes · shortcut B → tool subboard · tint → subboard · property title → subboard · ShapeTitles → subboard · ContentsTitles → subboard · title cover surface → subboard · board → subboard "Untitled Subboard" · ShapeOpening → subboard · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → subboard · property color → subboard · colorable (indigo) → subboard · mentionable → subboard · ContentsRows → subboard · ShapeDetails in Description first → subboard · ports subboard-link → subboard · ports on every channel → subboard · type words → subboard · property is → subboard · property fieldValues → subboard · property fieldOrder → subboard · property autofill → subboard · ValuesFeet → subboard · property ignoredRules → subboard · property constraints → subboard · constrainable → subboard · accessibility → subboard · channel subboard-link · edge type subboard-link · takes channel container → subboard · CanvasContextMenu in TransformMenuGroup after ActionsMenuGroup · /turn-into-subboard → every shape that can turn into subboard
+subboards              shape subboard v1 · tool subboard · command insert:subboard in InsertMenu.Shapes · shortcut B → tool subboard · tint → subboard · property title → subboard · ShapeTitles → subboard · ContentsTitles → subboard · title cover surface → subboard · board → subboard "Untitled Subboard" · ShapeOpening → subboard · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → subboard · takes drops → subboard · property color → subboard · colorable (indigo) → subboard · mentionable → subboard · ContentsRows → subboard · ShapeDetails in Description first → subboard · ports subboard-link → subboard · ports on every channel → subboard · type words → subboard · property is → subboard · property fieldValues → subboard · property fieldOrder → subboard · property autofill → subboard · ValuesFeet → subboard · property ignoredRules → subboard · property constraints → subboard · constrainable → subboard · property time-slot → subboard · ShapeResizing → subboard · parts resize handles → subboard · title pill look → subboard · accessibility → subboard · service SlotCovers · channel subboard-link · edge type subboard-link · takes channel container → subboard · CanvasContextMenu in TransformMenuGroup after ActionsMenuGroup · /turn-into-subboard → every shape that can turn into subboard
 framing                key hint ⇧ Drag a Frame Draw It Square · key hint ⌥ Drag a Frame Draw It From the Center · shape frame · tool frame · command insert:frame in InsertMenu.Shapes · shortcut F → tool frame · property color → frame · colorable → frame · tint → frame · property title → frame · ShapeTitles → frame · ContentsTitles → frame · title tab → frame · mentionable → frame · ShapeResizing → frame · parts resize handles → frame · ContentsRows → frame · ShapeDetails → frame · offers channel container → frame · property is → frame · property fieldValues → frame · property fieldOrder → frame · property ignoredRules → frame · property constraints → frame · constrainable → frame · accessibility → frame · ports frame-link → frame · channel frame-link · edge type frame-link · enclose by default frame · command createFrame · shortcut ⇧⌘F → command createFrame · CanvasContextMenu in FramesMenuGroup after TransformMenuGroup
 references             service ReferenceState · overlay ReferenceButtonOverlay with raised shapes · CanvasButtons · command goToOriginal · shortcut ⌘↓ → command goToOriginal · command interpretReference · command expandReference · command collapseReference · layout input reference-mirror · ShapeFaces · DetailStatuses → reference · ShapePopovers · CanvasContextMenu in ReferencesMenuGroup before ShapeMenuGroup · parts moved · shape reference v3 · tool reference · command insert:reference in InsertMenu.Shapes · shortcut R → tool reference · ports on every channel → reference · ShapeResizing → reference · parts resize handles → reference · ShapeOpening → reference · /expand /collapse → reference · stands in → reference · parts go → reference · accessibility → reference · ContentsRows → reference · ContentsSections → reference · ShapeDetails in Reference first → reference · ShapeContextMenus in ReferencesMenuGroup before ShapeMenuGroup → reference · ValidationRules → reference
 validation             service ValidationEngine · overlay ValidationOverlay with raised shapes · marks shapes · ValidationRules → every shape · accessibility → every shape
@@ -18838,6 +18999,7 @@ board-headings         board heading
 find-in-boards         service FindState · overlay FindOverlay with raised shapes · marks shapes · command find in FindSection · shortcut ⌘F → command find · command findNext in FindSection · shortcut ⌘G → command findNext · command findPrevious in FindSection · shortcut ⇧⌘G → command findPrevious
 find-panel             key hint ↩ or ⇧↩ in Find Next or Previous Hit · key hint ↑ or ↓ in Find Previous or Next Result · key hint ⌘↩ in Find Select Hit and Close · detail takeover
 title-find             findable title → every shape with a title
+subboard-find          findable name in a slot → subboard
 mention-find           findable mention text → every shape with mention text · findable mention text over the canvas → every shape with mention text
 jump-to                service JumpToState · command jumpTo first in PathSection · shortcut ⌘K → command jumpTo · host overlay
 transform              service TransformState
@@ -18923,7 +19085,7 @@ mention-lights         neighbor light · neighbor light · key hint ⌃⌥ Hover
 type-lights            neighbor light · neighbor light · key hint ⌥ Hover a Type Show Its Instances and Subtypes
 engineering-lights     neighbor light · neighbor light · neighbor light · neighbor light · neighbor light · neighbor light
 neighbor-details       service NeighborList · ShapeDetails in Connections → every shape · RowDetails in Connections → every shape with parts
-moving                 /move-to /move-near → every shape with a box · CanvasContextMenu in MoveToMenuGroup before StateMenuGroup → every shape with a box · ContentsMoves
+moving                 /move-to /move-near → every shape with a box · translation taker · key hint ⌘ or ⌃ Drag Over a Card Lay It on the Card · CanvasContextMenu in MoveToMenuGroup before StateMenuGroup → every shape with a box · ContentsMoves
 frame-slash            /create-frame → every shape with a box
 subboard-slash         /create-subboard → every shape with a box
 reordering             command bringToFront in ReorderSection · shortcut ] → command bringToFront · command bringForward in ReorderSection · shortcut ⌥] → command bringForward · command sendBackward in ReorderSection · shortcut ⌥[ → command sendBackward · command sendToBack in ReorderSection · shortcut [ → command sendToBack · ShapeContextMenus in ReorderMenuGroup before StateMenuGroup → every shape painted in document order · /bring-to-front /send-to-back /bring-in-front-of /send-behind → every shape painted in document order
@@ -18933,13 +19095,19 @@ engineering-find       service RowTypeUsers · findable rows → table · findab
 engineering-agents     query word :route("…") members routes · query part names of table · query part names of api · query part names of endpoint · query part names of class · ask fact tables · ask fact apis · ask fact classes
 engineering-commands   command line changes
 engineering-types      kit engineering · key hint ⌘↓ in a Field Show the Field's Details · shape data-type · label Type → data-type · property diff → data-type · keeps in step → data-type · always a type → data-type · property schema → data-type · keeps in step → data-type · keeps in step → data-type · property is → data-type · property color → data-type · colorable → data-type · tool data-type · command insert:data-type in KitShapes<EngineeringKit> · shortcut Y → tool data-type · tint → data-type · property title → data-type · ShapeTitles → data-type · ContentsTitles → data-type · mentionable → data-type · ShapeResizing → data-type · parts resize handles → data-type · ContentsRows → data-type · ShapeDetails → data-type · accessibility → data-type · line rows (fields) → data-type · row moves (fields) → data-type · items rows → data-type · ports joining anything → data-type · connect makings → data-type · RowDetails in Field first → data-type · /type → the command bar's target · draw value fields · findable rows → data-type · query part names of data-type
-github-pull-requests   kit github · service CardKeeper<PullRequestCard> · shape pull-request · label Pull Request → pull-request · tool pull-request · command insert:pull-request in KitShapes<GitHubKit> · shortcut P → tool pull-request · ShapeTitles → pull-request · mentionable → pull-request · ports joining anything → pull-request · ContentsRows → pull-request · ShapeDetails in Pull Request first → pull-request · accessibility → pull-request · title pill look → every shape of kind pull-request · service DrawnCards · adornment DrawnPill → every shape of kind pull-request · parts DrawnPill → every shape of kind pull-request · /pr → the command bar's target
-github-stacks          kit github · service CardKeeper<StackCard> · service StackRowsWatch · shape stack · label Stack → stack · tool stack · command insert:stack in KitShapes<GitHubKit> · shortcut K → tool stack · ShapeResizing → stack · parts resize handles → stack · ShapeTitles → stack · mentionable → stack · ports joining anything → stack · ContentsRows → stack · items pull requests → stack · ShapeDetails in Stack first → stack · accessibility → stack · title pill look → every shape of kind stack · /stack → the command bar's target · command showItsStack · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → pull-request
-github-repositories    kit github · service CardKeeper<RepositoryCard> · shape repository · label Repository → repository · tool repository · command insert:repository in KitShapes<GitHubKit> · shortcut G → tool repository · ShapeTitles → repository · mentionable → repository · ports joining anything → repository · ContentsRows → repository · ShapeDetails in Repository first → repository · accessibility → repository · title pill look → every shape of kind repository · /repo → the command bar's target
-github-searches        kit github · service CardKeeper<SearchCard> · service SearchRowsWatch · shape github-search · label Search → github-search · tool github-search · command insert:github-search in KitShapes<GitHubKit> · ShapeResizing → github-search · parts resize handles → github-search · ShapeTitles → github-search · mentionable → github-search · ports joining anything → github-search · ContentsRows → github-search · items found → github-search · ShapeDetails in Search first → github-search · accessibility → github-search · title pill look → every shape of kind github-search · /search → the command bar's target · command editSearch · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → github-search · command addFound · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → github-search
+scheduling             property time-slot · service SchedulingService · placement fit · overlay SlotPreview
+scheduling-keys        arrow keys
+scheduling-commands    /schedule → the command bar's target · /unschedule → the command bar's target
+scheduling-details     DetailStatuses → every shape holding time-slot
+github-pull-requests   kit github · service CardKeeper<PullRequestCard> · shape pull-request · label Pull Request → pull-request · tool pull-request · command insert:pull-request in KitShapes<GitHubKit> · shortcut P → tool pull-request · ShapeTitles → pull-request · mentionable → pull-request · ports joining anything → pull-request · property time-slot → pull-request · ShapeResizing → pull-request · parts resize handles → pull-request · title pill look → pull-request · ContentsRows → pull-request · ContentsLineForms → pull-request · ShapeDetails in Pull Request first → pull-request · accessibility → pull-request · title pill look → every shape of kind pull-request · service DrawnCards · adornment DrawnPill → every shape of kind pull-request · parts DrawnPill → every shape of kind pull-request · /pr → the command bar's target
+github-stacks          kit github · service CardKeeper<StackCard> · service StackRowsWatch · shape stack · label Stack → stack · tool stack · command insert:stack in KitShapes<GitHubKit> · shortcut K → tool stack · ShapeResizing → stack · parts resize handles → stack · ShapeTitles → stack · mentionable → stack · ports joining anything → stack · ContentsRows → stack · ContentsLineForms → stack · items pull requests → stack · ShapeDetails in Stack first → stack · accessibility → stack · title pill look → every shape of kind stack · /stack → the command bar's target · command showItsStack · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → pull-request
+github-repositories    kit github · service CardKeeper<RepositoryCard> · shape repository · label Repository → repository · tool repository · command insert:repository in KitShapes<GitHubKit> · shortcut G → tool repository · ShapeTitles → repository · mentionable → repository · ports joining anything → repository · ContentsRows → repository · ContentsLineForms → repository · ShapeDetails in Repository first → repository · accessibility → repository · title pill look → every shape of kind repository · /repo → the command bar's target
+github-searches        kit github · service CardKeeper<SearchCard> · service SearchRowsWatch · shape github-search · label Search → github-search · tool github-search · command insert:github-search in KitShapes<GitHubKit> · ShapeResizing → github-search · parts resize handles → github-search · ShapeTitles → github-search · mentionable → github-search · ports joining anything → github-search · ContentsRows → github-search · ContentsLineForms → github-search · items found → github-search · ShapeDetails in Search first → github-search · accessibility → github-search · title pill look → every shape of kind github-search · /search → the command bar's target · command editSearch · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → github-search · command addFound · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → github-search
 github                 file property github-board · service GitHubBoard · property asks · property asks → every shape · file property github-removed · service GitHubGroups · willDelete · draw value asks · adornment GroupMoreChip → every shape holding asks · parts GroupMoreChip → every shape holding asks · ShapeDetails in GitHub → every shape holding asks · command add-from-github · command clear-finished after selectAll in EditMenu.CutCopyPaste · CanvasContextMenu in GroupMenuGroup · service CardOpener · command openOnGitHub after openSelection in NavigationSection · shortcut ⇧⌘O → command openOnGitHub · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → pull-request · board → pull-request "Pull Request" · ShapeOpening → pull-request · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → pull-request · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → stack · ShapeOpening → stack · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → repository · ShapeOpening → repository · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → github-search · ShapeOpening → github-search · paste reader GitHub Links · command line github · command line github add · command line github search · command line github clear · command line github allow rerun · command line github allow land · command line github unwatch · CanvasContextMenu in AgentMenuGroup after ShapeMenuGroup → every shape of the GitHub kit's cards · ShapeDetails in Agent → every shape of the GitHub kit's cards · adornment WatchingPill last → every shape of the GitHub kit's cards · parts WatchingPill → every shape of the GitHub kit's cards · settings pane GitHub
 github-find            service CardFindWatch · findable card words → pull-request · findable card words → stack · findable card words → repository · findable card words → github-search
 github-values          live values from GitHub headline, repository, number, author, state, draft, turn, reason, since, checks, passed, failed, decision, reviews, waitingOn, conflicts, additions, deletions, comments, branch, base, createdAt, pushedAt, mergedAt, closedAt, mergedBy, asOf → pull-request · live values from GitHub repository, state, turn, base, open, merged, pulls, asOf → stack · live values from GitHub turn, checks, passed, failed, branch, open, release, releasedAt, pushedAt, asOf → repository · live values from GitHub count, found, asOf → github-search · service MovedValues
+calendar-cards         kit calendar · service CalendarCards · shape calendar-day · label Day → calendar-day · ShapeTitles → calendar-day · board → calendar-day "Day" · ShapeOpening → calendar-day · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → calendar-day · mentionable → calendar-day · ports joining anything → calendar-day · ContentsRows → calendar-day · ShapeDetails in Day first → calendar-day · accessibility → calendar-day · title pill look → every shape of kind calendar-day · shape meeting · label Meeting → meeting · ShapeTitles → meeting · title pill look → meeting · board → meeting "Meeting" · ShapeOpening → meeting · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → meeting · takes drops → meeting · mentionable → meeting · ports joining anything → meeting · ContentsRows → meeting · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → meeting · ShapeDetails in Meeting first → meeting · accessibility → meeting · shape tints · findable meeting words → meeting · shape meeting-details · label Meeting Details → meeting-details · ports joining anything → meeting-details · ContentsRows → meeting-details · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → meeting-details · ShapeDetails in Meeting first → meeting-details · accessibility → meeting-details · findable details words → meeting-details · command openMeetingLink · service DayHoursState · overlay DayHoursOverlay · overlay NowLineOverlay · board area · host overlay · command calendarAccess in ViewMenu.Panels · command today in NavigationSection · shortcut ⌘T → command today · /today → the command bar's target · read-only shapes, their boards open
+calendar               file property calendar-span · service CalendarBoard · hours · new file Today · new file This Week · new file Sprint… · settings pane Calendar
 highlights             service HighlightState · overlay HighlightFloor · shape paint HighlightPaint · raised shapes HighlightRaising · overlay HighlightOverlay · minimap overlay HighlightMinimap · CanvasButtons · command goToHighlight in NavigationSection · shortcut ⇧H → command goToHighlight · command line highlight
 ```
 
@@ -19003,7 +19171,7 @@ lines (`/title → every shape holding title`, `/lock /unlock → every shape ho
 every shape holding private`, `/turn-into-subboard → every shape that can turn into subboard`: each call
 of the sugar is one entry, its commands as `/name`, then the kind or the scope they're for:
 [Registering commands](#registering-commands)), and Moving's, its line's one entry
-(`moving /move-to /move-near → every shape with a box · CanvasContextMenu → every shape with a box`, [Moving](#moving)),
+(`moving /move-to /move-near → every shape with a box · translation taker · key hint ⌘ or ⌃ Drag Over a Card Lay It on the Card · CanvasContextMenu → every shape with a box`, [Moving](#moving)),
 then Frames' and Subboards' plugins for `/create-frame` and `/create-subboard`, one entry each
 (`frame-slash /create-frame → every shape with a box`, `subboard-slash /create-subboard → every shape with a box`).
 `transform` is the service that says what a shape can turn into (`TransformState`, which hears no

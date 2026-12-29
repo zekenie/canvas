@@ -225,14 +225,15 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   which answer those; every command a plugin places in the menu bar through the controller's one action wherever the keyboard is,
   but in text for one that runs `.whenIdle`; View › Zoom In, Zoom Out, Actual Size and Zoom to Fit, the core's own, placed in View (`ViewMenu.Zoom`,
   the core's section): `.zoomIn` and `.zoomOut` (the next of `Camera.zoomStops`, 10, 25, 50, 100, 200, 400 and 800%, past where the camera's headed,
-  around the middle of what shows of the board, `unobscuredViewport`'s, dimmed at the last), `.zoomToActualSize` (dimmed at 100%) and `.zoomToFit` (every shape,
+  around the middle of what shows of the board, `unobscuredViewport`'s, dimmed at the last), `.zoomToActualSize` (dimmed at 100%) and `.zoomToFit` (every shape
+  and what is on the board's floor, `editor.boardBounds`,
   with a first visit's inset, `CanvasEditor.firstVisitInset`, host API, which a picture of a board fits with too, as close as the zoom goes;
   dimmed on an empty board), each eased over 320 ms, tldraw's, as every eased camera move is (`animateCamera`:
   each edge of the world rect the view shows in a straight line, tldraw's `_animateViewport`, so the point a zoom is around stays put on every frame;
   CanvasTests' `cameraTests` and ZoomTests hold it frame by frame) (Zoom to Fit pressed again goes back: below), and Selection's `.zoomToSelection` after them;
   the core's paging commands, which have no menu item (a key a menu names that no ⌘ is held with would take it from text,
   where it moves the caret) and Keyboard's keys: `.pageUp` and `.pageDown` (⇞ ⇟, a page, `editor.pan(_:far:)`) and `.scrollToStart` and `.scrollToEnd` (↖ ↘,
-  "Start of Board" and "End of Board": the shapes' top left, or bottom right, half a fit's inset in from the view's clear part at the zoom it has,
+  "Start of Board" and "End of Board": `boardBounds`' top left, or bottom right, half a fit's inset in from the view's clear part at the zoom it has,
   centered along a way they fit, eased as the zooms are; while the board has shapes); `editor.pan(_ direction: PanDirection, far:)` (public, with `canPan`,
   the view having a size) moves the view as the Hand would, `Style.panStep` (50) view points, or a page (`Style.panPage`, 0.8 of the clear part along that way),
   eased out over `Style.panDuration` (160 ms) from `cameraTarget`, so a held key's repeats glide on (`animateCamera(to:duration:easing:)`, internal,
@@ -308,6 +309,23 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   what moves stays where it began across it, whatever the adjuster says, and ⇧ pressed or let go mid-drag takes effect at once, adjuster or not);
   an axis it gives back as it came moves exactly as with none, the POC's `pointer.world − grabOffset`,
   and one it changes moves each box by exactly what it says from where it began; it draws with the session);
+  the translation taker (`registrar.translationTaker { editor, start in … }`, which Moving claims: which shape takes what a `TranslatingSession` moves, let go
+  over it, a `TranslationTaker` made as the adjuster is, but never for a placement, whose shapes are new;
+  past the drag threshold each event asks it for that shape before it asks the adjuster, and with one the shape is lit, `editor.dropTargetID`,
+  what moves follows the pointer, the hint is down, and the adjuster is neither asked nor drawn;
+  the light is drawn last of all in the world, over what's dragged (`Style.dropTargetWidth`, `dropTargetFillOpacity`);
+  the release puts what moved back where it was and then has the taker put it in, `put(into:in:)`, in the press's step, so undo is of the whole drag,
+  and one that puts nothing leaves it back, gliding, `endWasRefused`, and no step;
+  `editor.refusesDrop` says the opposite, that what's dragged would go back (a locked frame under it, [containers](containers.md)),
+  and goes as the session ends;
+  a commit that changes the lit shape, or an agent's, which may be to what is dragged, has the taker asked again there and then, the pointer still
+  (it may have been locked, or moved off),
+  so what is let go always goes by the light;
+  `dropTargetID` stays set through the commits of the release, so a service hearing them knows nothing is laid down, and is nil once the session is over,
+  however it ends;
+  the report's `translation taker`, one claim; CanvasTests' TranslationTakerTests);
+  the pointer of the press under way, till the step it makes has closed, `editor.pressPointer`, nil otherwise: how a service that hears a commit tells what
+  a pointer drags, and where it is, from what a key, a command or an agent moved;
   the resize adjuster (`registrar.resizeAdjuster { editor, start in … }`, which Snapping claims too, `ResizeAdjusting.swift`:
   what box a drag that resizes a shape gives it; the core runs no resize, so the plugin that does, Selection's handles, asks for one as the drag begins,
   `editor.resizeAdjuster(for: ResizeStart(id:box:minimum:room:))`, and on each event, and again when held keys change,
@@ -375,7 +393,8 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   the type index's and the relationship index's observers, the sync's readers of a spot, the colors' handlers, Selection's observers),
   and what asks what a change affected, reads around the file or tells the window waits for the second round: every service settles (`documentDidSettle`,
   `boardDidSettle`, nothing by default), none busy (Validation asks its rules' `affected`, the table of contents its rows' and marks', Find's index follows,
-  the cards reload), then what waited for that runs (`editor.onceSettled { … }`, in the order asked, what those ask for after them, at once outside a delivery:
+  the cards reload), then what waited for that runs (`editor.onceSettled { … }`, in the order asked, what those ask for after them, at once outside a delivery;
+  `editor.onceSettled(key) { … }` once, however many ask under the key before it has run, so nobody reads a busy service to see whether one is due:
   what's told while services take a change in and must read around the file or look at what others laid out:
   the select tool's look for a button under a still pointer, after every commit and whenever `canvasButtonsDidChange()` is told;
   Adornments' look at the leads it was told of, which then has the select tool look again; the cards following what the relationships told;
@@ -542,7 +561,12 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
 - The clear view (U11, UX walk 4 firstminute-4-1; `CoveredEdges.swift`): the host's own views over the canvas may cover a corner of the clear part (the minimap,
   bottom-left), which it tells the editor as it tells its edges (`coveredCorners`, `@_spi(Host)`, a `CoveredCorners` of sizes from each corner, margin included;
   CanvasView sets it as it lays the minimap out, and clears it when the minimap is hidden by View ▸ Hide Minimap).
-  A corner is no edge: a fit (a first visit, Zoom to Fit, Selection's `reveal`, the kept fit) fills `unobscuredViewport` as before.
+  A corner is no edge: a fit (a first visit, Zoom to Fit, Selection's `reveal`, the kept fit) fills `unobscuredViewport` as before,
+  never smaller for it.
+  But where all of a board is fitted (`boardFit`: what a file opens on, a first visit, Zoom to Fit) and a shape would be under a corner,
+  the board is moved off it, up or across, by as little as it takes, `Style.keepInViewMargin` clear, if all there is on it, its floor too, stays in view so;
+  with no room either way it stays in the middle.
+  The minimap comes to its corner after the view has its size, so what a file opens on is fitted again as it does (`isArriving`).
   What keeps one shape in view reads `clearView` instead, a `ClearView` (the clear part's rect and its covered corners, view points;
   `insetBy(_:)` grows the corners as it shrinks the rect; `contains(_:)`; `shift(bringing:)`,
   the least pan into the rect and then out of a corner the shorter way, up or across, that stays in the rect, none where neither does):
@@ -685,6 +709,18 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   as it answers it (a size that isn't finite and above zero on both sides counts as the box),
   so it may hold less than the stored box (a relationship type drawn small while it holds nothing) as well as more, and a move never changes it.
   `record.box` is then wrong in both directions for how much room a shape takes: read `context.frame(of:)`.
+  A plugin that draws on a board's floor what is no shape says where (`registrar.boardArea { board, editor in rect }`, nil for none;
+  `CorePoints.BoardAreas`); `editor.boardBounds` is `shapeBounds` with them, and Home, End, Zoom to Fit, a first visit's camera, `BoardPicture`
+  and `canvas draw`'s placing of a shape with nowhere said (`editor.boardArea(of:)`) go by it. The minimap goes by the shapes alone.
+  CanvasTests' `boardAreaTests`, AutomationTests' `drawingTests`.
+- What something outside the file keeps there is written in `editor.fromOutside { }` ([undo](undo.md)): the rules that hold shapes only
+  themselves (`registrar.readOnlyShapes(leavingBoardsOpen: true)`, `registry.isReadOnlyWhole` false) let it through, a locked shape and a
+  locked board don't, `Transaction.isFromOutside` says it, and it makes no room.
+  `editor.canTakeFromOutside` is `canTransact`, no session and no step under way that a commit would join.
+  Such a rule leaves the board the shape owns open (`Registry.closesBoard(_:in:)`: a rule that holds it whole, or a container it's in),
+  and doesn't keep a shape above it from being deleted.
+  An owner on the way down to the board shown may move to another board in such a commit (`transact(on:)` else commits nothing that takes one
+  off its board), and `boardPath` is worked out again from the file (`documentDidChange`), as it is after any commit that reaches another board.
   The kept extent (`ShapeIndex.extent`: what culling, `shapeBounds`, Zoom to Fit, a first visit's camera,
   the minimap's fit and a board picture's size read) is the geometry's, which for a `LaidOutBox` kind is the laid-out frame, never the box it stores;
   a board preview and a plain context still read the stored box (previews ask no provider).

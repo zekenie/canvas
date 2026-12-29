@@ -3,7 +3,8 @@
 Moving: `/move-to` and `/move-near`, slash commands that move the shapes they're typed for (the shape whose text they're typed in, or the shapes selected,
 several as one block) into a frame, onto a subboard's board, or beside a shape, on any board of the file; Move To ▸,
 and the table of contents' drops that move shapes into a frame, onto a subboard's board or out of frames (`ContentsMoves`); what each takes,
-where it lands (`canvas draw`'s placing), the commit, the arrows a move keeps through reference pills, and going where the shapes went.
+where it lands (`canvas draw`'s placing), the commit, the arrows a move keeps through reference pills, and going where the shapes went;
+and a drag on the canvas let go over a card that takes drops (`takesDrops()`: subboards, meetings), which puts what it moves on the card's board.
 
 Related: [placing](placing.md), [slash commands](slash-commands.md), [table of contents](table-of-contents.md), [mentions](mentions.md),
 [command line](command-line.md), [containers](containers.md), [boards in a file](boards-in-a-file.md), [transform](transform.md), [locking](locking.md),
@@ -13,15 +14,18 @@ In the guide, `docs/plugin-system.md`: [Moving](../plugin-system.md#moving).
 
 ## Architecture
 
-- Moving (platform, an action: no kind opts into it and nothing imports it, as with Jump To and `Examples/Reordering`;
-  plugin id `moving`) is two slash commands on the kinds with a box ([slash commands](slash-commands.md)), and the table of contents' `ContentsMoves` (below),
+- Moving (platform, an action: no kind opts into its commands, as with Jump To and `Examples/Reordering`, and the cards that take drops opt into those,
+  so Subboards and Calendars import it; plugin id `moving`) is two slash commands on the kinds with a box
+  ([slash commands](slash-commands.md)), and the table of contents' `ContentsMoves` (below),
   on SlashCommands, ContextMenus, TableOfContents, Draw, Boards (Move To's paths), Selection (going where the shapes went) and Canvas:
-  `MovingPlugin` (its only public type) registers them in `registrar.forShapes(adopting: .box) { $0.slashCommands { … } }`,
+  `MovingPlugin` registers them in `registrar.forShapes(adopting: .box) { $0.slashCommands { … } }`,
   on the kinds whose props are `BoxShapeProps` (the kinds a drag moves; the core's capability `.box`, "with a box"; a link, a tag or an arrow offers neither),
   `SlashCommand.together("move-to", argument: "@frame or subboard", kinds: { $0.containingKinds.union($0.boardOwningKinds) }, shapes:, step: "Move", perform:)`
   and `SlashCommand.together("move-near", shapes:, step: "Move", perform:)` (reach `together`, [slash commands](slash-commands.md):
   each is handed every shape it acts on at once, since several are moved as one block, which the one-shape form run on each shape would not do),
-  so the report's line is `moving /move-to /move-near → every shape with a box · CanvasContextMenu → every shape with a box · ContentsMoves`,
+  so the report's line is
+  `moving /move-to /move-near → every shape with a box · translation taker · key hint ⌘ or ⌃ Drag Over a Card Lay It on the Card
+  · CanvasContextMenu → every shape with a box · ContentsMoves`,
   a note's `/` list has `title, lock, private, is-a, color, move-to, move-near`, then `/create-frame` and `/create-subboard` and Reordering's four
   (`MovingPlugin()` is right before `FrameSlashPlugin()`, `SubboardSlashPlugin()` and `ReorderingPlugin()` in the shipped list,
   after every plugin with a command for other kinds), and both steps are "Move", a drag's name (`MovingStyle.stepName`).
@@ -56,7 +60,32 @@ In the guide, `docs/plugin-system.md`: [Moving](../plugin-system.md#moving).
   100 µs for ten in a debug build), where `/move-near`'s is a set of ids.
 - **Where it lands** is [placing](placing.md)'s (Draw's placement for plugins), Moving's solver moved out so any plugin can use it (`Landing.swift` keeps only
   the `Block` glue: `Surroundings(on:moving: block, in:)`, which hands it the block's box size, its shapes as the ones carried and what they hold as `held`).
-  `/move-to` asks `inside` (a frame) or `anywhere` (a subboard's board), `/move-near` `near`, the drops all three; what each does, and why, is there.
+  `/move-to` asks `inside` (a frame) or `next` (a subboard's board, clear of a day's hours), `/move-near` `near`, the drops all three;
+  what each does, and why, is there.
+- **Out of a card** (`Drop.Way.outOf`): shapes moved from a card's board, or one under it, onto a board above land beside the card there
+  (`Drop.card(on:over:in:)`, from the file's path to where they are), as `near` lands beside a shape, whichever way they are moved,
+  since they were in it as far as that board shows.
+  Onto the board directly it is the outermost container the card is in that they go beside; into a container the card is in, beside the card, kept in it.
+  Never on what the board has on its floor (`near(_:within:clearOf:)`, `editor.boardArea(of:)`: a day's hours, where a shape laid down takes a time):
+  beside a card on it they go right, past what is beside it there, which is where the area's own room is, and beside any other card clear of the whole area.
+- **Dropping onto a card** (`CardDrop`, `CardDrops.swift`; the guide's [Dropping onto a card](../plugin-system.md#dropping-onto-a-card)):
+  Moving claims the core's translation taker ([editor](editor.md)), so a drag whose pointer is over a card that takes drops puts what it moves on its board.
+  A kind opts in with `x.takesDrops()` (`registrar.takesDrops(P.self)` for another plugin's), contributed to `DropTakingKinds`, `BoardOwning` kinds alone
+  (`RegistryError.invalid` otherwise): said, never read from owning a board, as a pull request's card owns one that something else draws.
+  The card is the front-most shape with a box under the pointer of those that stay
+  (`editor.shape(at:where:)`, the hit test's index), asked only while the pointer is over a card that takes drops (`near`):
+  asking brings the index up to date with all the last event moved, which a drag of thousands of shapes otherwise does once a frame.
+  Where those cards are is kept from one event to the next, and read again after a commit that isn't the drag's own, or a zoom.
+  It takes them if its kind takes drops and `Drop` onto its board is not nil and takes everything (`takesWhole`: nothing read-only inside what's dragged,
+  which the commit would shake at and refuse); whether it does is asked once each time that shape changes or those cards are read again
+  (one locked under the drag goes out), and again at the release.
+  What was under the press (`pressedOver`) counts only once the pointer has been off it: a shape lying on a card is tidied there.
+  ⌘ or ⌃ (`MovingStyle.layDownModifiers`, Snapping's own) lays them down over the card, at once, pressed or let go.
+  What goes is what the drag moves: its shapes with boxes, and those with none that nothing staying holds (`Block.loose`: an arrow bound to nothing,
+  or only to what goes), moved as far as the box around them all is, that box counting them too, and alone if that is all there is;
+  an arrow bound to something that stays is no part of the block, and the commit keeps it through a pill as it does every other.
+  `Block.commit(_:then:)` says what is done after: `.follows`, every other move's, or `.stays(on: card)`, a drag's,
+  which leaves the person on the board with the card selected, so the next thing is dropped at once and Return opens it (the owner's: filing several).
 - **The commit** (`Move.swift`, `Block.commit`): one `editor.transactWhole("Move")` with the core's tools as draw's commit uses them,
   the shape moved by where it lands less where it is (what it holds goes along, read-only or not).
   Landing on the board shown: `translate([id], by:)`, `move(_:above:)` each zone and F that paints above it, then `settle([id])`.
@@ -159,7 +188,7 @@ In the guide, `docs/plugin-system.md`: [Moving](../plugin-system.md#moving).
   `/move-to` is this rule (`Move.into` is `Drop(ids, to: place, in:).commit()`, which says whether it moved them, as `Block.commit` does:
   nothing committed is false), and so is Move To ▸.
   Those not in the place (`block`) land one way (`Way`): **into** the container as `/move-to` puts a shape in a frame (`inside`,
-  the container on the place's board), **onto** another board as `/move-to` puts one on a subboard's (`anywhere`),
+  the container on the place's board), **onto** another board as `/move-to` puts one on a subboard's (`next(clearOf:)`),
   or **beside** the outermost container they leave (`outermostLeft`: going to a container they're in at any depth, or the board, from inside one;
   the first's chain decides for the block) as `/move-near` puts one beside it, kept within the container they go to if they go to one (`near(_:within:)`:
   each side's problem held by it, directly; no side placed there, `inside` it), on their own board;
@@ -240,7 +269,7 @@ In the guide, `docs/plugin-system.md`: [Moving](../plugin-system.md#moving).
   nothing on a board a box owns, nothing that goes with a corral or a pocket; `/move-near`: anything but itself and what goes with it,
   frozen targets and other boards' included), `/move-to` (40 in, clear of a box at the corral's top-left, in it, one step, undo and redo exactly, the glide;
   a full corral and one barely bigger; a corral with what it holds; a card being edited put down;
-  a pocket's board at the view's middle and at the nearest clear ring spot, the window going there, undo showing the root and undo and redo exactly,
+  a pocket's board at the view's middle and then after what's there, the window going there, undo showing the root and undo and redo exactly,
   a card edited there no longer edited; a corral on a pocket's board, and the root's from a pocket's board, the window going to the root;
   a target gone not accepted), `/move-near` (each side in turn, all four taken with the nearest pushed out and a tie to the earlier,
   already beside committing nothing with editing going on, into a corral the target's in, out of the one it was in and beside it, raised above a zone,
@@ -298,3 +327,11 @@ In the guide, `docs/plugin-system.md`: [Moving](../plugin-system.md#moving).
   that board shown with all of them selected, a link that rode along too, Back to the root and its camera, Forward to them again;
   into a corral on a pocket's board out of the view that board was left with, brought into view at that view's zoom;
   a row dropped on the row of a corral out of view, followed as the commands are; and a move that lands where the shapes are going nowhere, with no step.
+- `cardDropTests` (`CardDropTests.swift`, `droppingHarness` with a contributor that has pockets take drops) drag boxes, corrals and pockets onto pockets:
+  one step undone and redone as the file's bytes, the board and the selection after, the next dropped at once; a kind that didn't opt in, and one that can't;
+  a frozen box left behind; a frozen pocket, a judge's refusal and a corral holding a frozen box, none lit; the judge asked once while over the card;
+  a refusal at the release; ⌘ and ⌃; the pocket under the press; a box lying on the pocket; into, in and out of a corral.
+  `movingOutTests`: beside the pocket from the list and Move To ▸ alike, from two boards down, beside the corral it is in or in it, and off a floor.
+  CanvasTests' `translationTakerTests` hold the core's part with discs that take shapes, and CompositionTests' `cardDropShippedTests`
+  (`CardDropShippedTests.swift`) drop every kind a tool places on a subboard and on a meeting, each clear of the last, a pull request, a frame and a subboard
+  with what they hold beside a locked note, the arrows among them, copies with ⌥, and a planned subboard onto a meeting and back to the day.

@@ -126,6 +126,16 @@ public struct PluginRegistrar {
         contribute(begin, to: CorePoints.TranslationAdjusters.self)
     }
 
+    /// Which shape takes what a drag moves (a `TranslatingSession`: the selection dragged, or copies of it), let go over
+    /// it: `begin` gets the drag as it begins, and returns what each of its events asks for the shape under the pointer that
+    /// would take them, and what puts them there at the release (`TranslationTaker`), or nil where none could. While there
+    /// is one, it's lit (`editor.dropTargetID`), and nothing shows or changes where they'd be laid down: they follow the
+    /// pointer, no container is outlined, and the translation adjuster isn't asked. Never asked for shapes just placed. At most
+    /// one plugin may claim it (Moving, in the shipped app); otherwise a drag only lays shapes down.
+    public mutating func translationTaker(_ begin: @escaping @MainActor (CanvasEditor, TranslationStart) -> (any TranslationTaker)?) {
+        contribute(begin, to: CorePoints.TranslationTakers.self)
+    }
+
     /// What box a drag that resizes a shape (Selection's resize handles) gives it: `begin` gets the
     /// drag as it begins, and returns what each of its events asks for the box, and what draws while
     /// it runs (`ResizeAdjuster`), or nil to leave the box following the pointer. At most one plugin
@@ -210,8 +220,14 @@ public struct PluginRegistrar {
     /// that (a locked subboard: entered, but nothing on it changes). The rule reads only the record
     /// it's given: a transaction asks it of a shape before and after a change, and the detail panel of
     /// the record it shows. A transaction asks about every shape it changes, so keep it cheap.
-    public mutating func readOnlyShapes(where isReadOnly: @escaping @MainActor (AnyShapeRecord) -> Bool) {
-        contribute(isReadOnly, to: CorePoints.ReadOnlyRules.self)
+    ///
+    /// `leavingBoardsOpen`: only the shape itself is held, where it is and as it is, and the board it owns
+    /// is anybody's: a card something outside the file keeps (a calendar's meeting), which nobody moves or
+    /// deletes here and everybody writes on. A container it holds is held as any read-only one is. What
+    /// keeps such shapes writes them from outside (`CanvasEditor.fromOutside(_:)`), which these rules, and
+    /// no others, let through.
+    public mutating func readOnlyShapes(leavingBoardsOpen: Bool = false, where isReadOnly: @escaping @MainActor (AnyShapeRecord) -> Bool) {
+        contribute(CorePoints.ReadOnlyRule(leavesBoardsOpen: leavingBoardsOpen, holds: isReadOnly), to: CorePoints.ReadOnlyRules.self)
     }
 
     /// What a place takes in: `judge` is asked about shapes about to come into a container, or onto a
@@ -247,6 +263,14 @@ public struct PluginRegistrar {
     /// the shape (the file's colors) says so with `editor.shapeTintsDidChange()`.
     public mutating func shapeTints(_ tint: @escaping @MainActor (AnyShapeRecord, CanvasEditor) -> NSColor?) {
         contribute(tint, to: CorePoints.ShapeTints.self)
+    }
+
+    /// The part of a board that is something without a shape in it, in world units: what an overlay on its floor draws (a day's
+    /// hours), nil on a board it draws nothing on. What shows a board whole takes it in with the board's shapes: a first visit,
+    /// Zoom to Fit, Home and End, and a picture of it (`editor.boardBounds`). Read as each is asked, for the board shown and, as one is
+    /// read or pictured, another of the file.
+    public mutating func boardArea(_ area: @escaping @MainActor (BoardID, CanvasEditor) -> CGRect?) {
+        contribute(area, to: CorePoints.BoardAreas.self)
     }
 }
 

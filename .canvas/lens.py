@@ -58,7 +58,7 @@ RUNGS = ("product", "platform", "core")
 # of it is, its color, the tags that say it). Core's type is called Core module: the band under the others is called Core.
 ROLES = [
     ("Vertical", "A shape that holds something of its own.", "#BE1E6A", ("product",)),
-    ("Action", "Something you do: a palette, a command or a gesture that no shape opts into.", "#C2570C", ("platform action",)),
+    ("Action", "Something you do: a palette, a command or a gesture that no shape opts into (but a card that takes what's dropped on it: Moving).", "#C2570C", ("platform action",)),
     ("Agent command", "What answers an agent at the command line.", "#7A8B2A", ("platform agent",)),
     ("Trait", "Something any shape can have.", "#15803D", ("platform trait",)),
     ("Engine", "Work that other modules ask for.", "#7C3AED", ("platform engine",)),

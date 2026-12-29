@@ -126,6 +126,10 @@ extension PluginRegistrar {
             stack.mentionable(detail: { $0.props.heading.isEmpty ? nil : $0.props.heading })
             stack.joinsAnything()
             stack.contentsRow { stack, _ in ContentsLabel(stack.props.rowText, placeholder: StackStyle.label, systemImage: StackStyle.symbol) }
+            stack.contentsLine { stack, context in
+                let face = faces.face(of: AnyShapeRecord(stack), context.service(GitHubBoard.self))
+                return face.line(face.title, known: stack.props.of?.pull.short, whole: stack.props.of?.text, placeholder: StackStyle.label, symbol: StackStyle.symbol)
+            }
             stack.pullItems()
             stack.details(header: { $stack in
                 TitleHeader($stack.heading, placeholder: StackStyle.heading, subtitle: stack.of?.text)

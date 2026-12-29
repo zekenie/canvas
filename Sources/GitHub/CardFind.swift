@@ -2,6 +2,7 @@ import AppKit
 import Canvas
 import Find
 import Palette
+import Scheduling
 
 /// Find over the cards: the title, the lines under it, a stack's pull requests, what a search found and an agent's line, a text each, marked where the
 /// card's own layout puts them. What's at a line's end (how long, how many) and at a card's foot isn't searched.
@@ -18,12 +19,26 @@ enum CardFind {
     private static func register<P: ShapeProps>(into registrar: inout PluginRegistrar, _: P.Type, _ form: CardForm, saying faces: CardFaces,
                                                 by layout: @escaping CardDrawing.Layout) {
         registrar.findableTexts("card words", of: P.self, texts: { shape, context in
-            texts(of: faces.face(of: AnyShapeRecord(shape), context.service(GitHubBoard.self)), form)
+            let face = faces.face(of: AnyShapeRecord(shape), context.service(GitHubBoard.self))
+            // A card in a slot draws its title, its number (it has no pill) and, where it's long enough, whose turn it is.
+            if let slot = shape[SlotProperty.self], let pull = AnyShapeRecord(shape).typed(as: PullRequestCard.self)?.props.pull {
+                let shown = texts(of: face, form).filter { $0.field != CardWordsField.says || HourScale.size(of: slot).height >= SlotCardStyle.saysFits }
+                return [FindableText(field: CardWordsField.number, text: pull.short)] + shown.filter {
+                    [CardWordsField.title, CardWordsField.says].contains($0.field)
+                        || $0.field == CardWordsField.line(0) && SlotCard.hasWords(HourScale.size(of: slot).height)
+                }
+            }
+            return texts(of: face, form)
         }, rects: { shape, field, ranges, context in
             let shapes = context.editor.shapeContext, record = AnyShapeRecord(shape)
             guard let bounds = shapes.geometry(of: shape.id)?.bounds, !bounds.isNull, let frame = record.box else { return ranges.map { _ in [] } }
             let face = faces.face(of: record, context.service(GitHubBoard.self))
-            let pieces = CardLayouts.pieces(face, form, frame.size, dark: NSAppearance.currentDrawing().isDark, by: layout)
+            let dark = NSAppearance.currentDrawing().isDark
+            let pieces = if let slot = shape[SlotProperty.self], let pull = record.typed(as: PullRequestCard.self)?.props.pull {
+                SlotCard.pieces(face, slot, number: pull.short, size: HourScale.size(of: slot), dark: dark)
+            } else {
+                CardLayouts.pieces(face, form, frame.size, dark: dark, by: layout)
+            }
             return ranges.map { range in
                 pieces.rects(of: range, in: field).map { $0.offsetBy(dx: frame.minX - bounds.minX, dy: frame.minY - bounds.minY) }
             }

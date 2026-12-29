@@ -43,40 +43,56 @@ struct Move {
 /// Shapes that move together, as one: on one board of the file the editor can show, each with a box and
 /// not kept aside, back to front, less those another of them holds (it takes them along). Where they
 /// land is worked out for the box around them all (`box`), and they keep where they are to each other.
+///
+/// A drag's may have shapes with no box besides (`loose`: an arrow dragged with them), which go to another board as far as the
+/// rest do; or only those.
 @MainActor
 struct Block {
     let editor: CanvasEditor
     /// Back to front.
     let shapes: [AnyShapeRecord]
+    /// Those with no box, which nothing that stays holds in place.
+    let loose: [ShapeID]
     /// The board they're on.
     let board: BoardID
     /// The box around them all: the frames they are laid out in (`editor.frame(inFile:)`, which a shape on
-    /// a board that isn't shown has too), so where they land makes room for what is drawn.
+    /// a board that isn't shown has too), and the bounds of the loose, so where they land makes room for what is drawn.
     let box: CGRect
     /// What the containers among them hold, at any depth, which goes with them.
     let carried: Set<ShapeID>
 
     /// Nil for no shapes, shapes on more than one board, or on one the editor can't show, and for a
-    /// shape kept aside or with no box.
-    init?(_ ids: [ShapeID], in editor: CanvasEditor) {
+    /// shape kept aside, or with no box but for `loose`.
+    init?(_ ids: [ShapeID], loose: [ShapeID] = [], in editor: CanvasEditor) {
         let file = editor.file
-        guard let first = ids.first, let board = file.board(containing: first), editor.canShow(board) else { return nil }
+        guard let first = ids.first ?? loose.first, let board = file.board(containing: first), editor.canShow(board) else { return nil }
         let document = editor.contents(of: board), kinds = editor.registry.containingKinds
         var records: [AnyShapeRecord] = []
         for id in Set(ids) {
             guard let record = document[id], !record.isOpaque, record.box != nil else { return nil }
             records.append(record)
         }
+        guard loose.allSatisfy({ document[$0]?.isOpaque == false }) else { return nil }
         let carried = kinds.isEmpty ? [] : Set(records.flatMap { document.descendants(of: $0.id, containingKinds: kinds) })
         records = records.filter { !carried.contains($0.id) }.sorted { (document.index(of: $0.id) ?? 0) < (document.index(of: $1.id) ?? 0) }
         self.editor = editor
         shapes = records
+        self.loose = loose
         self.board = board
-        box = records.compactMap { editor.frame(inFile: $0.id) ?? $0.box }.reduce(CGRect.null) { $0.union($1) }
+        box = (records.compactMap { editor.frame(inFile: $0.id) ?? $0.box } + loose.compactMap { editor.geometry(inFile: $0).flatMap { $0.outline.isEmpty ? nil : $0.bounds } })
+            .reduce(CGRect.null) { $0.union($1) }
         self.carried = carried
     }
 
     var ids: Set<ShapeID> { Set(shapes.map(\.id)) }
+
+    /// What is done once they've moved.
+    enum After: Equatable {
+        /// The editor goes where they went (`follow`).
+        case follows
+        /// The person stays on the board they're on, this shape selected: what they were dropped on.
+        case stays(on: ShapeID)
+    }
 
     /// Moves the shapes where they land, with what they hold, in one transaction, one undo step ("Move"),
     /// with the core's tools as draw's commit uses them, each by where the box around them lands less
@@ -94,18 +110,19 @@ struct Block {
     /// what was typed kept), as a `canvas draw` that moves it puts it down, and what moved glides there
     /// from where it was. Moved onto another board, the shapes are gone from the board shown (the core
     /// ends their editing), and nothing glides. Then the editor goes where they went (`follow`), so
-    /// the person is never left where they were.
+    /// the person is never left where they were; but for a drag onto a card, which leaves them there with the card selected
+    /// (`After`), as they were putting things away and have the next one to.
     /// Whether it moved them: false for one that commits nothing (refused, or landing where they are).
     @discardableResult
-    func commit(_ landing: Landing, finish: (inout Transaction) throws -> Void = { _ in }) -> Bool {
-        let ids = ids, editor = editor, source = board, target = landing.board, shown = editor.board, kinds = editor.registry.containingKinds
+    func commit(_ landing: Landing, then: After = .follows, finish: (inout Transaction) throws -> Void = { _ in }) -> Bool {
+        let ids = ids, all = self.ids.union(loose), editor = editor, source = board, target = landing.board, shown = editor.board, kinds = editor.registry.containingKinds
         let delta = CGPoint(x: landing.rect.minX - box.minX, y: landing.rect.minY - box.minY)
         let order = shapes.map(\.id)
         // Where the person is and what they have selected before the move: what going after the shapes is a step back to.
         let start = editor.navigationStart, selected = editor.selectedShapeIDs, revision = editor.revision
         // The arrows that would cross the edge, kept through reference pills: an arrow goes where its start goes (planned from
         // the board as it is, written in the transaction below).
-        let rebinding = target == source ? nil : CrossingArrows(moving: ids.union(carried), from: source, to: target, by: delta,
+        let rebinding = target == source ? nil : CrossingArrows(moving: all.union(carried), from: source, to: target, by: delta,
                                                                   label: { [registry = editor.registry] in registry.mentionAppearance(of: $0)?.label ?? "" }, in: editor)
         let committed = editor.transactWhole(MovingStyle.stepName) { transaction -> [ShapeID: CGPoint] in
             var placed: Set<ShapeID> = []
@@ -115,7 +132,7 @@ struct Block {
                 let rebound = rebinding?.rebind(in: &transaction)
                 // Onto the board first, so what's bound to them across the edge lets go where it's drawn (an
                 // arrow's end stays where the shape was, as after a cut), then where they go there.
-                let asked = ids.union(rebound?.along ?? [])
+                let asked = all.union(rebound?.along ?? [])
                 let moved = source == shown ? transaction.move(asked, to: target) : transaction.move(asked, from: source, to: target)
                 guard moved else { throw Transaction.Refused() }
                 // An arrow that rode on a stand-in is bound to what the destination had, and the stand-in goes.
@@ -123,7 +140,7 @@ struct Block {
                 placed = rebound?.placed ?? []
             }
             // What the move took along (an arrow bound only to them) goes as far as they do.
-            transaction.translate(ids.union(transaction.rodeAlong), by: delta, on: target)
+            transaction.translate(all.union(transaction.rodeAlong), by: delta, on: target)
             guard transaction.refusedShapes.isEmpty else { throw Transaction.Refused() }
             if target == source {
                 // Raised over what they're put on that paints above any of them, together, in their order.
@@ -156,7 +173,10 @@ struct Block {
             if let editing = editor.editingShapeID, let by = moved[editing], by != .zero { editor.endEditing(discarding: false) }
             editor.glide(moved)
         }
-        follow(onto: target, from: start, selected: selected)
+        switch then {
+        case .follows: follow(onto: target, from: start, selected: selected)
+        case .stays(on: let card): editor.selectedShapeIDs = [card]
+        }
         return true
     }
 

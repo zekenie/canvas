@@ -77,7 +77,10 @@ public struct Registry {
     let layoutProviders: [String: LayoutProvider]
     /// Every plugin's rule for which shapes can't change (`registrar.readOnlyShapes`), found once:
     /// a transaction asks them about every shape it changes.
-    private let readOnlyRules: [@MainActor (AnyShapeRecord) -> Bool]
+    private let readOnlyRules: [CorePoints.ReadOnlyRule]
+    /// Those of them that hold a shape with the board it owns and all under it: every one but those that leave
+    /// boards open (`readOnlyShapes(leavingBoardsOpen:)`).
+    private let closingRules: [CorePoints.ReadOnlyRule]
     /// Every plugin's judge of what a place takes (`registrar.admission`), found once, in plugin order:
     /// a transaction asks them about every shape that comes into a place, while there is one.
     let admissionRules: [CorePoints.Admissions.Contribution]
@@ -167,6 +170,7 @@ public struct Registry {
             return (provider.name, provider)
         }, uniquingKeysWith: { first, _ in first })
         readOnlyRules = (byPoint[ObjectIdentifier(CorePoints.ReadOnlyRules.self)] ?? []).map { $0.value as! CorePoints.ReadOnlyRules.Contribution }
+        closingRules = readOnlyRules.filter { !$0.leavesBoardsOpen }
         shapeTintRules = (byPoint[ObjectIdentifier(CorePoints.ShapeTints.self)] ?? []).map { $0.value as! CorePoints.ShapeTints.Contribution }
         admissionRules = (byPoint[ObjectIdentifier(CorePoints.Admissions.self)] ?? []).map { $0.value as! CorePoints.Admissions.Contribution }
         var fits: [CorePoints.PlacementFits.Contribution] = [], kindFits: [ShapeKind: [CorePoints.PlacementFits.Contribution]] = [:]
@@ -515,7 +519,15 @@ public struct Registry {
     /// alone: what a rule says of one shape. A shape in a read-only container is read-only too, which
     /// this doesn't see: what goes by a shape in its board asks `isReadOnly(_:in:)`.
     public func isReadOnly(_ shape: AnyShapeRecord) -> Bool {
-        readOnlyRules.contains { $0(shape) }
+        readOnlyRules.contains { $0.holds(shape) }
+    }
+
+    /// Whether a plugin's rule says the shape can't change with all it holds, the board it owns too (a locked
+    /// one), by the record alone: `isReadOnly(_:)`, but for a shape held only itself, whose board stays open
+    /// (`registrar.readOnlyShapes(leavingBoardsOpen:)`). What closes a board, and what a shape can't be
+    /// deleted over the head of, goes by this.
+    public func isReadOnlyWhole(_ shape: AnyShapeRecord) -> Bool {
+        closingRules.contains { $0.holds(shape) }
     }
 
     /// Whether any installed plugin says some shapes can't change: without one, nothing need ask.
@@ -703,6 +715,9 @@ public struct Registry {
     var translationAdjuster: (@MainActor (CanvasEditor, TranslationStart) -> (any TranslationAdjuster)?)? {
         contributions(to: CorePoints.TranslationAdjusters.self).first?.value
     }
+    var translationTaker: (@MainActor (CanvasEditor, TranslationStart) -> (any TranslationTaker)?)? {
+        contributions(to: CorePoints.TranslationTakers.self).first?.value
+    }
     var resizeAdjuster: (@MainActor (CanvasEditor, ResizeStart) -> (any ResizeAdjuster)?)? {
         contributions(to: CorePoints.ResizeAdjusters.self).first?.value
     }
@@ -805,10 +820,12 @@ struct RawContribution {
             case is CorePoints.PartsMoved.Type: "parts moved"
             case is CorePoints.StandInLookups.Type: "stand-in lookup"
             case is CorePoints.KeepsInStep.Type: "keeps in step → \(target)"
-            case is CorePoints.ReadOnlyRules.Type: "read-only shapes"
+            case is CorePoints.ReadOnlyRules.Type:
+                "read-only shapes" + ((value as? CorePoints.ReadOnlyRule)?.leavesBoardsOpen == true ? ", their boards open" : "")
             case is CorePoints.Admissions.Type: "admission"
             case is CorePoints.PlacementFits.Type: "placement fit" + (target == .any ? "" : " → \(target)")
             case is CorePoints.ShapeTints.Type: "shape tints"
+            case is CorePoints.BoardAreas.Type: "board area"
             case is CorePoints.OutlineSources.Type: "outlines"
             case is CorePoints.DefaultTool.Type: "default tool \(value)"
             case is CorePoints.InsertBesideByDefault.Type: "insert beside by default \(value)"
@@ -819,6 +836,7 @@ struct RawContribution {
             case is CorePoints.KeyStrokes.Type: "key strokes"
             case is CorePoints.KeyReleases.Type: "key releases"
             case is CorePoints.TranslationAdjusters.Type: "translation adjuster"
+            case is CorePoints.TranslationTakers.Type: "translation taker"
             case is CorePoints.ResizeAdjusters.Type: "resize adjuster"
             case is CorePoints.Merging.Type: "merges shapes"
             case is CorePoints.Marks.Type: "marks shapes"

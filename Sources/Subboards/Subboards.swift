@@ -7,7 +7,10 @@ import CoreGraphics
 import Keyboard
 import LanguageRules
 import Mentions
+import Moving
 import Palette
+import Scheduling
+import TableOfContents
 import Titles
 import Transform
 import Types
@@ -60,7 +63,8 @@ extension Subboard {
 /// description in a tab of its own), Types (it can be of types, its description its words, its
 /// values in the panel) and ports (a link on a channel of its own, `SubboardLink`, and
 /// on every other: anything with ports connects to a subboard, and a subboard to anything). Going
-/// back up, and the path, are Boards'. It takes Transform's container channel: a shape that holds
+/// back up, and the path, are Boards'. It can have a time on a board with a day's hours (Scheduling), and its card says what's on its
+/// board there, a line each (the table of contents'). It takes Transform's container channel: a shape that holds
 /// shapes (a frame) can be turned into a subboard, a subboard's size at its top-left corner,
 /// holding on its board what the shape held.
 public struct SubboardsPlugin: ListedPlugin {
@@ -78,6 +82,7 @@ public struct SubboardsPlugin: ListedPlugin {
                 context.service(ColorBook.self)?.color(\.surface, of: shape)
             }
             sub.opensBoard(placeholder: Subboard.placeholder, systemImage: Subboard.systemImage)
+            sub.takesDrops()                               // a drag let go over it goes on its board
             sub.colorable(default: .indigo)                // the card's border, symbol and fill, indigo until it has a color
             sub.mentionable(following: .opens)             // by its name, else "Untitled Subboard"; followed, it's entered
             sub.subboardRow()                              // the table of contents, named by Titles
@@ -85,13 +90,28 @@ public struct SubboardsPlugin: ListedPlugin {
             sub.subboardLinks()                            // and ports: arrows to and from a subboard, on its channel and every other
             sub.typeWords(\.description, drawnIn: { _ in nil })   // its description is its words, drawn nowhere: what a type's fields fill from
             sub.typeable()                                 // and it can be of types: chips above it, its values in the panel's Types tab
-            sub.valuesFoot(edge: SubboardStyle.borderWidth)  // and its card says them along its foot, under its picture
+            // and its card says them along its foot, under its picture; in a slot, where the lines of what's on its board leave room
+            sub.valuesFoot(edge: SubboardStyle.borderWidth) { sub, editor in
+                let card = editor.shapeContext.frame(of: sub)
+                guard sub[SlotProperty.self] != nil else { return card }
+                let count = editor.tableOfContents?.lines(of: BoardID(owner: sub.id), most: 0).count ?? 0
+                return SlotLayout.hasFoot(under: count, in: card.height) ? card : nil
+            }
             sub.checkedByRules()                           // and it is checked against its types' rules
             sub.constrainable()                            // and its board can say what it accepts: its funnel chip, its Rules tab
+            sub.schedulable()                              // and be put on a day's hours: as long as its time, saying what's on its board
+            sub.titlePillLook { sub, _ in                  // there its card says its name, and a pill would lie over the slot above
+                sub[SlotProperty.self] == nil ? nil : TitlePillLook(hidesPill: true)
+            }
             sub.accessibility { sub, editor in             // VoiceOver reads what its board holds as its value, as its card says it: "3 shapes"
-                AccessibleTraits(value: SubboardStyle.caption(of: editor.file[BoardID(owner: sub.id)].shapes.count))
+                if let slot = sub[SlotProperty.self] {     // and in a slot, its times and its lines
+                    let room = SlotLayout.room(in: HourScale.size(of: slot).height)
+                    return AccessibleTraits(value: SlotCard.spoken(slot, editor.tableOfContents?.lines(of: BoardID(owner: sub.id), most: room) ?? ContentsLines([], of: 0)))
+                }
+                return AccessibleTraits(value: SubboardStyle.caption(of: editor.file[BoardID(owner: sub.id)].shapes.count))
             }
         }
+        registrar.service { SlotCovers(editor: $0) }
         registrar.channel(SubboardLink.self)               // which this plugin declares
         // Shapes that hold shapes (a frame) turn into a subboard: one a subboard's size at their top-left
         // corner, holding on its board what they held. Turn into Subboard in their menu, and /turn-into-subboard.

@@ -16,6 +16,13 @@ import Geometry
 /// `CustomTranslation` kind's whole record from before its begin. Placing a shape starts one; so may
 /// any tool (dragging a selection).
 ///
+/// A shape may take what's dragged instead of having it laid over it (`registrar.translationTaker`: Moving's, a card that
+/// keeps it on its board). Past the drag threshold each event asks for one before anything else: while there is one, it is
+/// lit (`editor.dropTargetID`), the shapes follow the pointer, and what would say where they'd be laid down (the hint, the
+/// adjuster and what it draws) says nothing. Let go over it, they go back where they were and are then put there, in the
+/// press's step, so undoing it puts back the board as it was before the drag; if they can't be, they stay back and the press
+/// leaves no step. Shapes just placed are never taken.
+///
 /// With containers about, past the drag threshold, each drag event outlines the container what's
 /// dragged would go into (the hint), unless it's read-only or would refuse it (`registrar.admission`,
 /// asked as a try); and the release settles what was dropped
@@ -41,6 +48,8 @@ public final class TranslatingSession {
     /// The read-only shapes left where they are, until services hear of them.
     private var refused: Set<ShapeID>
     private let adjuster: (any TranslationAdjuster)?
+    /// Says which shape would take what's dragged; nil for a placement's.
+    private let taker: (any TranslationTaker)?
     /// The last drag event's pointer, to move again from when held keys change.
     private var last: Pointer?
     /// How far the last drag event moved what moves, in world units.
@@ -59,12 +68,13 @@ public final class TranslatingSession {
     /// The container last found under what's dragged, and whether it would take it, asked once each
     /// time it changes (`editor.admits`).
     private var judged: (target: ShapeID, admits: Bool)?
-    /// Whether the release was refused (a read-only container, a place that refuses what comes in): what was dragged went
+    /// Whether the release was refused (a read-only container, a place that refuses what comes in, a shape that would take them
+    /// and couldn't): what was dragged went
     /// back and the press leaves no step of its own. Read after `end`, by a session that carries copies.
     public private(set) var endWasRefused = false
 
     /// `origin` is where the drag began, in world units. Every `beginTranslation` runs now, and then
-    /// the translation adjuster's `begin`, if a plugin claims it.
+    /// the translation adjuster's and the taker's `begin`, if a plugin claims them.
     public convenience init(ids: [ShapeID], from origin: CGPoint, in editor: CanvasEditor) {
         self.init(ids: ids, from: origin, arePlaced: false, in: editor)
     }
@@ -114,7 +124,9 @@ public final class TranslatingSession {
         self.frames = frames
         self.moves = moves
         self.refused = held.subtracting(carried)
-        adjuster = before.isEmpty ? nil : registry.translationAdjuster?(editor, TranslationStart(ids: before.map(\.id), origin: origin))
+        let start = TranslationStart(ids: before.map(\.id), origin: origin)
+        adjuster = before.isEmpty ? nil : registry.translationAdjuster?(editor, start)
+        taker = before.isEmpty || arePlaced ? nil : registry.translationTaker?(editor, start)
     }
 }
 
@@ -133,11 +145,21 @@ extension TranslatingSession: Session {
             editor.refuseChanges(to: ids)
         }
         guard !before.isEmpty else { return }
+        // First, so what a commit of the move says is heard with it as it is.
+        let target = isPastThreshold ? taker?.target(for: pointer, in: editor) : nil
+        if editor.dropTargetID != target { editor.dropTargetID = target }
+        if target != nil, editor.lookForDropTarget == nil {
+            editor.lookForDropTarget = { [weak self, unowned editor] in
+                guard let self, var pointer = last else { return nil }
+                pointer.world = editor.camera.toWorld(pointer.view)
+                return taker?.target(for: pointer, in: editor)
+            }
+        }
         var delta = pointer.world - origin
         // ⇧ keeps it to the axis the pointer has come further along; along the other it stays.
         let axis: TranslationAxis? = pointer.modifiers.contains(.shift) ? (abs(delta.x) < abs(delta.y) ? .y : .x) : nil
         delta = axis?.keeping(delta) ?? delta
-        var moved = adjuster?.adjust(delta, along: axis, for: pointer, in: editor) ?? delta
+        var moved = target == nil ? adjuster?.adjust(delta, along: axis, for: pointer, in: editor) ?? delta : delta
         moved = axis?.keeping(moved) ?? moved
         self.moved = moved
         editor.transact("Move") { tx in
@@ -154,14 +176,14 @@ extension TranslatingSession: Session {
             }
             for move in moves { move(moved, &tx) }
         }
-        if isPastThreshold { outlineTarget(in: editor) }
+        if target != nil { clearHint(in: editor) } else if isPastThreshold { outlineTarget(in: editor) }
     }
 
     /// Held keys changed mid-drag: the move is made again where the pointer is, without its moving,
-    /// with an adjuster, which may read them (⌘ lets Snapping's shapes follow the pointer exactly),
-    /// or when ⇧ came or went (it keeps to an axis, or stops).
+    /// with an adjuster or a taker, which may read them (⌘ lets Snapping's shapes follow the pointer exactly, and lays them
+    /// over a card), or when ⇧ came or went (it keeps to an axis, or stops).
     public func modifiersChanged(_ modifiers: Modifiers, in editor: CanvasEditor) {
-        guard var pointer = last, adjuster != nil || modifiers.contains(.shift) != pointer.modifiers.contains(.shift) else { return }
+        guard var pointer = last, adjuster != nil || taker != nil || modifiers.contains(.shift) != pointer.modifiers.contains(.shift) else { return }
         pointer.world = editor.camera.toWorld(pointer.view)
         pointer.modifiers = modifiers
         drag(pointer, in: editor)
@@ -169,9 +191,20 @@ extension TranslatingSession: Session {
 
     /// The release, past the drag threshold, settles what was dropped (in the press's step, as it
     /// ends after this), and what that nudges glides there; a read-only container refusing it sends
-    /// what was dragged back, gliding from where it was dropped, and the press comes to nothing.
+    /// what was dragged back, gliding from where it was dropped, and the press comes to nothing. Over a shape that takes
+    /// them, they're put there instead, from where they were before the drag.
     public func end(_ pointer: Pointer, in editor: CanvasEditor) {
         clearHint(in: editor)
+        editor.lookForDropTarget = nil
+        if let target = editor.dropTargetID, let taker {
+            putBack(in: editor)
+            if !taker.put(into: target, in: editor) {
+                endWasRefused = true
+                glideBack(in: editor)
+            }
+            editor.dropTargetID = nil
+            return
+        }
         guard isPastThreshold, !roots.isEmpty, !editor.registry.containingKinds.isEmpty else { return }
         let roots = roots
         let settlement = editor.transact("Move") { $0.settle(roots) }
@@ -181,8 +214,7 @@ extension TranslatingSession: Session {
         case .refused:
             endWasRefused = true
             putBack(in: editor)
-            let back = CGPoint(x: -moved.x, y: -moved.y)
-            editor.glide(Dictionary(before.map { ($0.id, back) }, uniquingKeysWith: { first, _ in first }))
+            glideBack(in: editor)
         }
     }
 
@@ -192,11 +224,14 @@ extension TranslatingSession: Session {
     /// `beginTranslation`, which may change more than where it is (an arrow's precise ends).
     public func cancel(in editor: CanvasEditor) -> Bool {
         clearHint(in: editor)
+        (editor.dropTargetID, editor.lookForDropTarget) = (nil, nil)
         putBack(in: editor)
         return true
     }
 
-    public func draw(in context: OverlayContext) { adjuster?.draw(in: context) }
+    public func draw(in context: OverlayContext) {
+        if context.editor.dropTargetID == nil { adjuster?.draw(in: context) }
+    }
 
     /// What the drag moved, back where it was before it (Escape's, and a refused drop's).
     private func putBack(in editor: CanvasEditor) {
@@ -210,6 +245,12 @@ extension TranslatingSession: Session {
                 }
             }
         }
+    }
+
+    /// What was put back glides there from where it was let go.
+    private func glideBack(in editor: CanvasEditor) {
+        let back = CGPoint(x: -moved.x, y: -moved.y)
+        editor.glide(Dictionary(before.map { ($0.id, back) }, uniquingKeysWith: { first, _ in first }))
     }
 
     /// Outlines the container what's dragged would go into (the hint), as the board is now: by the
@@ -238,13 +279,14 @@ extension TranslatingSession: Session {
             groups[document.container(of: record, containingKinds: kinds), default: []].append(box)
         }
         let found = ContainerRule.sites(sites, excluding: [], in: document, containingKinds: kinds)
-        let targets = Set(groups.values.map { ContainerRule.target(of: $0, among: found) })
-        var target = targets.count == 1 ? targets.first! : nil
+        let targets = groups.values.reduce(into: Set<ShapeID?>()) { $0.formUnion(ContainerRule.targets(of: $1, among: found)) }
+        var target = targets.count == 1 ? targets.first! : nil, refuses = targets.contains { $0.map { editor.isReadOnly($0) } ?? false }
         if let id = target, editor.isReadOnly(id) { target = nil }
         if let id = target, editor.registry.judgesAdmission {
             if judged?.target != id { judged = (id, editor.admits(roots, into: .container(id), areNew: arePlaced)) }
-            if judged?.admits == false { target = nil }
+            if judged?.admits == false { (target, refuses) = (nil, true) }
         }
+        editor.refusesDrop = refuses
         guard target != hinted else { return }
         hinted = target
         editor.hintedShapeID = target
@@ -252,6 +294,7 @@ extension TranslatingSession: Session {
 
     /// Takes the hint down: the drag is over (and a placement's that ends it its own way).
     func clearHint(in editor: CanvasEditor) {
+        editor.refusesDrop = false
         guard hinted != nil else { return }
         if editor.hintedShapeID == hinted { editor.hintedShapeID = nil }
         hinted = nil
@@ -338,8 +381,8 @@ extension PlacingSession: Session {
     }
 }
 
-/// A drag that moves shapes (a `TranslatingSession`), as it begins: what the plugin that adjusts it
-/// is given (`registrar.translationAdjuster`).
+/// A drag that moves shapes (a `TranslatingSession`), as it begins: what the plugin that adjusts it is given
+/// (`registrar.translationAdjuster`), and the one that says what takes what it moves (`registrar.translationTaker`).
 public struct TranslationStart: Sendable {
     /// What it moves, in the order it was given, then what the containers among them hold, which goes
     /// with them, back to front: read-only shapes are left out (they stay put), but for what a
@@ -376,4 +419,19 @@ public protocol TranslationAdjuster: AnyObject {
     func adjust(_ delta: CGPoint, along axis: TranslationAxis?, for pointer: Pointer, in editor: CanvasEditor) -> CGPoint
     /// Draws what it shows while the drag runs (guides), in world units, above the world overlays.
     func draw(in context: OverlayContext)
+}
+
+/// Which shape takes what a drag moves (`TranslatingSession`), let go over it: made as the drag begins by the plugin that
+/// claims it (`registrar.translationTaker`; Moving's, whose shapes are the cards that keep what's dropped on their boards), and
+/// kept for as long as the drag lasts.
+@MainActor
+public protocol TranslationTaker: AnyObject {
+    /// The shape that would take what's dragged with the pointer here, or nil for none: they're laid down where they are, as
+    /// with no taker. Asked on every drag event past the drag threshold, and again, with the same pointer, when held keys change, so it
+    /// goes by what is under the pointer (`editor.shape(at:where:)`), never every shape of the board, and asks whether a shape
+    /// takes them once each time the shape changes.
+    func target(for pointer: Pointer, in editor: CanvasEditor) -> ShapeID?
+    /// The release, over the shape it last answered: what was dragged is back where it was before the drag, and is put there now, in
+    /// the press's step. Whether it was: false leaves them where they were.
+    func put(into target: ShapeID, in editor: CanvasEditor) -> Bool
 }

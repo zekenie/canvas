@@ -153,6 +153,7 @@ Called Pull Request, placed by the Pull Request tool
 | `private` | true\|false |
 | `says` | text (≤ 48) |
 | `saysAbout` | text |
+| `time-slot` | text |
 
 **edges**: none
 
@@ -280,6 +281,7 @@ Called Subboard, placed by the Subboard tool
 | `is` | JSON [text] (<Title> of a type or shape) |
 | `locked` | true\|false |
 | `private` | true\|false |
+| `time-slot` | text |
 
 | edges leave by | channels |
 |---|---|

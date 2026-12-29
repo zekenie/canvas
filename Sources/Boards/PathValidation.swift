@@ -13,6 +13,7 @@ import Validation
 /// Titles as Titles reads them (`registry.title(of:)`: named or derived, folded), containers as every
 /// path names them (`registry.containerName(of:)`: an untitled one by its placeholder, so two "A"s in
 /// two untitled frames share a path), compared exactly; an untitled note's first line is no title.
+/// None on a shape of a kind whose titles repeat (`title(repeats: true)`), which nobody could rename.
 /// On every board the editor can show, but shapes kept aside. A warning, never an error: each shape
 /// is fine alone.
 ///
@@ -47,7 +48,7 @@ public struct PathValidationPlugin: ListedPlugin {
                 guard let reading = shapes.reading, let index = reading.service(PathIndex.self) else { return [] }
                 return index.touched(by: changes, reading: reading)
             }) { shape, context in
-                guard context.registry.title(of: shape) != nil else { return [] }
+                guard context.registry.title(of: shape) != nil, !context.registry.titlesRepeat(shape.kind) else { return [] }
                 // Without an editor (a run's check, before it commits) the index is asked through the reading the shapes
                 // have, for the paths as the run leaves them.
                 let shared: ShapePath.Key?

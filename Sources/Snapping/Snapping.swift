@@ -31,9 +31,9 @@ public struct SnappingPlugin: ListedPlugin {
 
 extension CanvasEditor {
     /// What the drag or the resize under way shows of how what it moves lines up, in world units:
-    /// nothing while nothing lines up, or neither is under way.
+    /// nothing while nothing lines up, neither is under way, or a shape would take what's dragged (`dropTargetID`).
     public var snapGuides: [SnapGuide] {
-        guard let state = service(SnapState.self) else { return [] }
+        guard dropTargetID == nil, let state = service(SnapState.self) else { return [] }
         return (state.drag?.guides ?? []) + (state.resize?.guides ?? [])
     }
 }

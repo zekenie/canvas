@@ -86,6 +86,7 @@ public enum BoardMenus {
         let own: [OwnItems] = [
             OwnItems(FileMenu.Open.self, [
                 item("New", #selector(NSDocumentController.newDocument(_:)), "n"),
+            ] + newFiles(registry) + [
                 item("Open…", #selector(NSDocumentController.openDocument(_:)), "o"),
                 submenu("Open Recent", menu("Open Recent", [item("Clear Menu", #selector(NSDocumentController.clearRecentDocuments(_:)))])),
             ]),

@@ -13,7 +13,8 @@ final class CheckpointBook {
         let id: String
         let name: String?
         let made: Date
-        let state: FileState
+        /// Takes in what comes from outside the file, so a rewind takes back nothing of it.
+        var state: FileState
         /// The person's commits counted when it was made: what they changed after it is counted past it.
         let mark: Int
     }
@@ -64,7 +65,13 @@ final class CheckpointBook {
 extension CheckpointBook: EditorService {
     func documentDidChange(_ changes: ChangeSet, in editor: CanvasEditor) {
         // An agent's step undone or redone, by anyone, changes what was the agent's: none of it is the person's.
-        guard !checkpoints.isEmpty, !changes.byAgent, !changes.restoredAgentStep else { return }
+        guard !checkpoints.isEmpty else { return }
+        // What came from outside (a calendar's meetings) is nobody's to take back: the states kept have it too.
+        if changes.fromOutside {
+            for index in checkpoints.indices { checkpoints[index].state = editor.takingIn(changes, into: checkpoints[index].state) }
+            return
+        }
+        guard !changes.byAgent, !changes.restoredAgentStep else { return }
         count += 1
         for id in changes.shapeIDs.union(changes.elsewhere) {
             touched[id] = count

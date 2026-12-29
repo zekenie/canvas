@@ -102,6 +102,10 @@ extension PluginRegistrar {
             search.contentsRow { search, _ in
                 ContentsLabel(search.props.query?.text ?? "", placeholder: SearchStyle.label, systemImage: SearchStyle.symbol)
             }
+            search.contentsLine { search, context in
+                let count = faces.face(of: AnyShapeRecord(search), context.service(GitHubBoard.self)).count
+                return ContentsLine(search.props.query?.text ?? "", placeholder: SearchStyle.label, symbol: SearchStyle.symbol, trailing: count.map { $0.formatted() })
+            }
             search.foundItems()
             search.details(header: { $search in DetailHeader(search.query?.text ?? SearchStyle.label) }) {
                 DetailSection(in: SearchTab.self, when: { $0.isNamed }) { $search in

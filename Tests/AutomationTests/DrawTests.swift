@@ -709,6 +709,18 @@ extension Reading: ShapeProperty {
         let order = [shape("Badge", in: editor), r, shape("Zone", in: editor)].map { $0.flatMap { editor.document.index(of: $0.id) } ?? -1 }
         expect(order[0] > order[1] && order[1] > order[2], "Badge, R and Zone are at \(order)")
     },
+    test("a shape with nowhere said lands beside what's drawn on the board's floor, never on it, though that fills the view") {
+        for floor in [CGRect(x: 300, y: 200, width: 400, height: 600), CGRect(x: 0, y: 0, width: 2000, height: 2000)] {
+            let hours = Contributor(id: "hours") { $0.boardArea { _, _ in floor } }
+            let editor = try drawEditor([hours])
+            let result = try drawn("tile", on: editor)
+            let made = try require(editor.document.shapes.first?.box)
+            expect(!made.intersects(floor), "\(made) is on \(floor): \(rows(result))")
+            // One said to be somewhere is there, floor or no floor.
+            let said = try drawn(#"tile "Legend" inside view top-right"#, on: editor)
+            expectEqual(rows(said).first?["at"], [[740, 140], [120, 80]])
+        }
+    },
     test("the view is where the camera is headed: a drawing just after the view starts to glide lands in the view it glides to") {
         let editor = CanvasEditor(registry: try drawEditor().registry, scheduler: ManualScheduler())
         editor.viewportDidResize(to: CGSize(width: 800, height: 600))

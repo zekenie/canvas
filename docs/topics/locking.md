@@ -25,6 +25,10 @@ In the guide, `docs/plugin-system.md`: [Locking](../plugin-system.md#locking).
   a click on the open lock locks the shape again, so a click by mistake can be taken back.
   Locked is something the shape knows: `LockedProperty` (`locked: true`, nil when unlocked), an added property every kind opts into (`optInEveryShape`),
   read as `record.isLocked`, set with `editor.lock(ids)` and `editor.unlock(ids)`; a locked shape's copy is locked.
+  Its rule holds a shape whole, so a locked subboard's board is read-only, unlike a rule that leaves boards open
+  (`readOnlyShapes(leavingBoardsOpen:)`: a card something outside the file keeps, a calendar's meeting, whose board stays anybody's).
+  A commit from outside the file (`editor.fromOutside`) writes what such a rule holds and never what is locked;
+  a shape such a rule holds can't be locked here, since locking it would be a change to it.
   Locking tells the core locked shapes are read-only (`registrar.readOnlyShapes`), so nothing changes, moves, restacks,
   edits or deletes one (a drag moves the rest of the selection, Delete and Cut take the rest, the panel is disabled, there are no handles),
   while it's still selected, copied, listed and bound to.

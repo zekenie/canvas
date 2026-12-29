@@ -254,4 +254,60 @@ import TestKit
         h.wait(320)
         expectEqual(h.editor.camera, fit, "so nothing to go back to")
     },
+    test("a board fitted in view is moved off the corner the host covers (the minimap) where a shape is under it and there's room, by as little as it takes, at the zoom it had") {
+        let corner = CoveredCorners(bottomLeft: CGSize(width: 212, height: 162)), view = CGSize(width: 1000, height: 800)
+        @MainActor func fitted(_ boxes: [CGRect], floor: CGRect = .null, _ corner: CoveredCorners) throws -> (camera: Camera, plain: Camera) {
+            let h = try EditorHarness(plugins: [FixturesPlugin(), Contributor(id: "floor") { $0.boardArea { _, _ in floor } }])
+            h.editor.viewportDidResize(to: view)
+            h.editor.coveredCorners = corner
+            for box in boxes { h.add(Box(box)) }
+            h.editor.perform(.zoomToFit)
+            h.wait(320)
+            return (h.editor.camera, Camera(fitting: boxes.reduce(floor) { $0.union($1) }, in: view, inset: 64))
+        }
+        // As tall as there is room for, so across: 16 points clear of the corner's side.
+        let tall = try fitted([CGRect(x: 0, y: 0, width: 700, height: 736)], corner)
+        expectEqual(tall.plain.toView(CGPoint(x: 0, y: 736)), CGPoint(x: 150, y: 768), "in the middle its foot is under the minimap")
+        expectEqual(tall.camera.toView(CGPoint(x: 0, y: 736)), CGPoint(x: 228, y: 768))
+        expectEqual(tall.camera.zoom, tall.plain.zoom)
+        // As wide, so up.
+        let wide = try fitted([CGRect(x: 0, y: 0, width: 936, height: 500)], corner)
+        expectEqual(wide.camera.toView(CGPoint(x: 0, y: 500)), CGPoint(x: 32, y: 622))
+        // Both: left in the middle, no smaller.
+        let full = try fitted([CGRect(x: 0, y: 0, width: 936, height: 736)], corner)
+        expectEqual(full.camera, full.plain)
+        // Nothing under it, though the board's bounds are: left in the middle.
+        let apart = try fitted([CGRect(x: 0, y: 0, width: 700, height: 300), CGRect(x: 300, y: 500, width: 400, height: 236)], corner)
+        expectEqual(apart.camera, apart.plain)
+        // What's drawn on its floor stays in view with its shapes: room for them alone is none.
+        let floored = try fitted([CGRect(x: 0, y: 300, width: 700, height: 436)], floor: CGRect(x: 0, y: 0, width: 936, height: 736), corner)
+        expectEqual(floored.camera, floored.plain)
+        // No minimap.
+        expectEqual(try fitted([CGRect(x: 0, y: 0, width: 700, height: 736)], CoveredCorners()).camera, tall.plain)
+    },
+    test("a file opens clear of the minimap though it comes to its corner after the view has its size, a first visit is as clear, and what reads a board unseen has the same view") {
+        let pocket = ShapeID(), box = AnyShapeRecord(ShapeRecord(id: ShapeID(), Box(CGRect(x: 0, y: 0, width: 700, height: 736))))
+        let corner = CoveredCorners(bottomLeft: CGSize(width: 212, height: 162)), size = CGSize(width: 1000, height: 800)
+        let h = try EditorHarness(plugins: [FixturesPlugin(), PocketsPlugin()], file: CanvasFile(root: CanvasDocument(shapes: [box]), children: [:]))
+        h.editor.fitOnArrival()
+        h.editor.viewportDidResize(to: size)
+        expectEqual(h.editor.camera.toView(CGPoint.zero).x, 150)
+        h.editor.coveredCorners = corner
+        expectEqual(h.editor.camera.toView(CGPoint.zero).x, 228)
+        expect(h.editor.isArriving, "still nobody's zoom")
+        h.editor.camera.pan(by: CGSize(width: 40, height: 0))
+        h.editor.coveredCorners = CoveredCorners()
+        expectEqual(h.editor.camera.toView(CGPoint.zero).x, 268, "once somebody has moved it, it's theirs")
+
+        let inside = AnyShapeRecord(ShapeRecord(id: ShapeID(), Box(CGRect(x: 0, y: 0, width: 700, height: 736))))
+        let file = CanvasFile(root: CanvasDocument(shapes: [AnyShapeRecord(ShapeRecord(id: pocket, Pocket(CGRect(x: 0, y: 0, width: 100, height: 100))))]),
+                              children: [pocket: CanvasDocument(shapes: [inside])])
+        let nested = try EditorHarness(plugins: [FixturesPlugin(), PocketsPlugin()], file: file)
+        nested.editor.viewportDidResize(to: size)
+        nested.editor.coveredCorners = corner
+        let read = try require(nested.editor.reading(of: BoardID(owner: pocket))?.view)
+        expect(nested.editor.showBoard(BoardID(owner: pocket)))
+        expectEqual(nested.editor.camera.toView(CGPoint.zero).x, 228)
+        expectEqual(read, nested.editor.camera.toWorld(CGRect(origin: .zero, size: size)))
+    },
 ])

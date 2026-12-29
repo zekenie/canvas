@@ -100,6 +100,10 @@ public enum Style {
     static let hintedPartRadius: CGFloat = 5
     static let hintedPartWidth: CGFloat = 2
     static let hintedPartFillOpacity: CGFloat = 0.16
+    /// The light on the shape that would take what's dragged (`editor.dropTargetID`), over it and what's dragged: its outline
+    /// stroked this wide (view points), in the hint's color, and filled faintly.
+    static let dropTargetWidth: CGFloat = 3
+    static let dropTargetFillOpacity: CGFloat = 0.16
     /// A row lit in a tinted group's color (`TintedOutlines.parts`): its rect as far inside and as round as the hinted one's,
     /// stroked thinner and filled fainter, since several may be lit at once and each has words to read.
     static let tintedPartWidth: CGFloat = 1.5

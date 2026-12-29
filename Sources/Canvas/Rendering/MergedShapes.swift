@@ -179,7 +179,7 @@ struct MarkedShapes {
     init() {}
 
     init(_ outlines: Outlines, in editor: CanvasEditor) {
-        few = [editor.hintedShapeID, editor.editingShapeID, editor.editingStandIn].compactMap { $0 }
+        few = [editor.hintedShapeID, editor.dropTargetID, editor.editingShapeID, editor.editingStandIn].compactMap { $0 }
         for list in [outlines.shapes, outlines.faintShapes] {
             if list.count <= Self.fewAtMost { few += list } else { many.append(editor.outlineMembers.members(of: list)) }
         }

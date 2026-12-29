@@ -88,6 +88,12 @@ enum CorePoints {
         static var owner: PluginID { .core }
     }
 
+    /// What a plugin draws on a board's floor takes up, beside its shapes (`registrar.boardArea`).
+    enum BoardAreas: ExtensionPoint {
+        typealias Contribution = @MainActor (BoardID, CanvasEditor) -> CGRect?
+        static var owner: PluginID { .core }
+    }
+
     enum OutlineSources: ExtensionPoint {
         typealias Contribution = @MainActor (CanvasEditor) -> Outlines
         static var owner: PluginID { .core }
@@ -99,10 +105,16 @@ enum CorePoints {
         static var owner: PluginID { .core }
     }
 
+    struct ReadOnlyRule {
+        /// Whether the board a shape the rule holds owns stays open: the shape alone can't change.
+        let leavesBoardsOpen: Bool
+        let holds: @MainActor (AnyShapeRecord) -> Bool
+    }
+
     /// Which shapes can't change (`registrar.readOnlyShapes`): a shape is read-only when any rule
     /// says so.
     enum ReadOnlyRules: ExtensionPoint {
-        typealias Contribution = @MainActor (AnyShapeRecord) -> Bool
+        typealias Contribution = ReadOnlyRule
         static var owner: PluginID { .core }
     }
 
@@ -190,6 +202,14 @@ enum CorePoints {
         typealias Contribution = @MainActor (CanvasEditor, TranslationStart) -> (any TranslationAdjuster)?
         static var owner: PluginID { .core }
         static func uniqueKeys(of _: Contribution, for _: ShapeTarget) -> [AnyHashable] { ["the translation adjuster"] }
+    }
+
+    /// Which shape takes what a drag moves, let go over it (`TranslationTaker`). One plugin may claim it;
+    /// otherwise shapes are only ever laid down where they are dropped.
+    enum TranslationTakers: KeyedExtensionPoint {
+        typealias Contribution = @MainActor (CanvasEditor, TranslationStart) -> (any TranslationTaker)?
+        static var owner: PluginID { .core }
+        static func uniqueKeys(of _: Contribution, for _: ShapeTarget) -> [AnyHashable] { ["the translation taker"] }
     }
 
     /// What box a drag that resizes a shape gives it (`ResizeAdjuster`). One plugin may claim it;

@@ -165,6 +165,8 @@ extension Transaction {
         /// Whether a right edge that went right counts: the step widened it to fit what it says, or it is a container grown
         /// to hold what the push took past its edge.
         var widens = false
+        /// Whether its container grows to hold it even from over its edge, where it hung before it grew.
+        var isHeld = false
 
         /// How far its far edge went along `axis`.
         fileprivate func grew(along axis: RoomAxis) -> CGFloat {
@@ -200,12 +202,14 @@ extension Transaction {
         for pass in passes { for (id, delta) in pass.push where delta > 0 { moves[id] = (moves[id] ?? .zero) + pass.axis.vector(delta) } }
         var byDelta: [[CGFloat]: Set<ShapeID>] = [:]
         for (id, delta) in moves { byDelta[[delta.x, delta.y], default: []].insert(id) }
-        for (delta, ids) in byDelta.sorted(by: { ($0.key[1], $0.key[0]) < ($1.key[1], $1.key[0]) }) { translate(ids, by: CGPoint(x: delta[0], y: delta[1])) }
+        for (delta, ids) in byDelta.sorted(by: { ($0.key[1], $0.key[0]) < ($1.key[1], $1.key[0]) }) {
+            _ = displaced(ids, by: CGPoint(x: delta[0], y: delta[1]))
+        }
         // The container grows to hold what went down or right in it, from inside it, the gap inside its edge.
         guard let level, let holder = document[level], let edge = holder.box, !holds(holder), budget > 0 else { return (moves, nil) }
         var (right, bottom) = (edge.maxX, edge.maxY)
         for pass in passes {
-            for (node, moved) in pass.processed where pass.axis.end(node.frame) <= pass.axis.end(edge) + epsilon {
+            for (node, moved) in pass.processed where pass.axis.end(node.frame) <= pass.axis.end(edge) + epsilon || growths[node.record.id]?.isHeld == true {
                 let farther = pass.axis.end(node.frame) + moved + Style.containerGap
                 if pass.axis == .down { bottom = max(bottom, farther) } else { right = max(right, farther) }
             }

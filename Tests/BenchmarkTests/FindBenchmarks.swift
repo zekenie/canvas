@@ -1,6 +1,7 @@
 import AppKit
 import Boards
 import Engineering
+import Calendars
 @_spi(Host) import Canvas
 import CanvasTesting
 import Connections
@@ -9,6 +10,7 @@ import Geometry
 import GitHub
 import Mentions
 import StickyNotes
+import Subboards
 import TestKit
 import Titles
 import Types
@@ -46,7 +48,7 @@ extension Budget {
 
 /// The shipped list without Find and what contributes to it.
 @MainActor func pluginsWithoutFind(_ pasteboard: NSPasteboard) -> [any CanvasPlugin] {
-    shippedPlugins(pasteboard).filter { ![PluginID.findInBoards, .findPanel, .titleFind, .mentionFind, .fieldFind, .engineeringFind, .engineeringTypes, .gitHubFind].contains($0.id) }
+    shippedPlugins(pasteboard).filter { ![PluginID.findInBoards, .findPanel, .titleFind, .mentionFind, .fieldFind, .engineeringFind, .engineeringTypes, .gitHubFind, .subboardFind, .calendarCards].contains($0.id) }
 }
 
 /// Opens Find on a harness and builds its index to the end, a scheduler turn a slice.

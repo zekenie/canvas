@@ -472,6 +472,14 @@ extension Drawing {
         result.lineCheck = lineCheck
         result.arrows = edgeRows.map(\.1.record)
         result.attributes = attributeWritings + edgeRows.flatMap(\.1.writings)
+        result.held = items.flatMap { item -> [DrawHeld] in
+            guard !item.written.isEmpty, let properties = transaction.document[item.record.id]?.propertiesJSON else { return [] }
+            return item.shape.attributes.compactMap { attribute in
+                guard item.written[attribute.key] != nil, let value = properties[attribute.key], value != .null else { return nil }
+                return DrawHeld(line: item.statement.line, name: subject(of: item), shape: item.record.id, attribute: attribute.key,
+                                written: attribute.value.written, value: value)
+            }
+        }
         // What a second look at the issues needs, once the file's answers have come (`DrawAftermath`): only with a check to ask.
         if keepsAftermath, registry.drawCheck != nil, !wrote.isEmpty || !brings.looked.isEmpty {
             result.aftermath = DrawAftermath(written: wrote, looked: brings.looked, said: brings.said, more: brings.more, restated: rowsSay,

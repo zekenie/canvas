@@ -29,6 +29,7 @@ In the guide, `docs/plugin-system.md`: [Selection](../plugin-system.md#selection
   which also selects for VoiceOver's press on a shape, bringing it into view if it's off it, as Tab does: [editor](editor.md), Commands;
   [accessibility](accessibility.md)), and tells the core each time the selection changes (`editor.accessibilityFocusDidChange()`, from `tellObservers`:
   the selection is VoiceOver's focus), the arrow keys' nudge (1 world unit, 10 with ⇧, `nudgeSelection(by:)`, a `translate` in one "Move", no snapping,
+  what a plugin takes of the step (`ArrowSteps`, before the translate: a shape in a time slot, [scheduling](scheduling.md)) left out of it,
   the selection first brought into view if it is not (`revealIfOffscreen`, as Delete does too, so a key's effect shows: P7), again and again while held,
   one undo step, while something's selected and nothing's under way or edited; a locked shape stays, refused, and shakes; as that step closes,
   the key let go (`undoHistory.finishing`, [undo](undo.md); never between repeats), what the nudges moved settles in its last commit
@@ -93,6 +94,8 @@ In the guide, `docs/plugin-system.md`: [Selection](../plugin-system.md#selection
   and each event with the box the pointer gives and `ResizeHandle.scaling(of:keepingProportions:fromCenter:)`, again when held keys change;
   Snapping's snaps the sides that move, [snapping](snapping.md)), kept in the room whatever it says, and it draws with the session;
   the translation adjuster is a move's, never a resize's; Escape puts the box back, leaving no step.
+  A kind that gives only its height has no left or right side handle, and keeps the top, foot and corner ones.
+  A keyboard resize (⌥ and an arrow) is offered to `ArrowSteps` first, as a nudge is: what a plugin takes there, Selection doesn't resize.
   The frame resized is the one the shape is laid out in (`resizeFrame(of:)`: `context.frame(of:)`, its box for most kinds), and its handles are on it:
   a kind laid out past its box (`LaidOutBox`) resizes only if it takes a frame its own way (`CustomSizing`, [plugins and kinds](plugins-and-kinds.md):
   the note), and then only the shapes its `isResizable` says (not a relationship type's pill).
@@ -177,7 +180,7 @@ In the guide, `docs/plugin-system.md`: [Selection](../plugin-system.md#selection
   so a note in a selected frame is pressed as itself) puts them down in place in the press's step, selects them and drags them (`CopyDraggingSession`:
   Escape deletes them and reselects what was selected; none made for a selection with a read-only shape, which the drag refuses as ever);
   a lone box pressed with ⌥ waits for the drag threshold instead of following the pointer at once, where a plugin claims it and the shape isn't read-only;
-  the copies of a container's content go with it on Escape.
+  the copies of a container's content go with it on Escape, and so do those of read-only shapes that came along (an arrow at what is copied).
   SelectionTests' `CopyDragTests` hold the point with a plugin of its own (copies in place of the shapes, one step with the drag, Escape, none made, no ⌥).
   Every kind is selectable unless it opts out (`x.unselectable()`, or `x.selectable { ... }` per shape); the select tool sees through such shapes,
   nothing else does.
@@ -196,7 +199,7 @@ In the guide, `docs/plugin-system.md`: [Selection](../plugin-system.md#selection
   and released without a drag does nothing, with the open hand over one and the closed hand while it's pressed; Escape lets go of either.
   `editor.hoveredButton` and `editor.pressedButton` say what to draw hovered and pressed (both cleared as a drag hands over),
   a plugin whose buttons change without a commit calls `editor.canvasButtonsDidChange()` (the select tool looks again under the pointer once every service has
-  settled the change being delivered, if one is, `editor.onceSettled`, and asked again before then it looks once; every commit asks it),
+  settled the change being delivered, if one is, `editor.onceSettled` under a key, so asked again before then it looks once; every commit asks it),
   and `editor.pointerOverCanvas` is where the pointer is over the canvas in the select tool (view points, as it last moved with nothing under way;
   nil once it's left the canvas or gone over the minimap or the editing view, another tool is current, or Escape let go of a dragged button's press,
   until it moves again), for buttons that show only while it's near (a port's dots).

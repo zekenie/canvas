@@ -107,6 +107,7 @@ Each topic file starts with what it covers, the topics it touches, and its secti
 - [titles](.claude/rules/titles.md): named and derived titles, the pill and the looks other plugins give it
 - [locking](.claude/rules/locking.md): locked shapes, read-only, the chip, `/lock`
 - [grouping](.claude/rules/grouping.md): shapes grouped, selected as one
+- [scheduling](.claude/rules/scheduling.md): a shape in a time slot on a day's hours
 - [publishing](.claude/rules/publishing.md): shapes public by default
 - [connections](.claude/rules/connections.md): ports, channels
 - [mentions](.claude/rules/mentions.md): mentions in text
@@ -125,10 +126,10 @@ Each topic file starts with what it covers, the topics it touches, and its secti
 - [checkpoints](.claude/rules/checkpoints.md): an agent going back to where a turn of its began
 - [highlights](.claude/rules/highlights.md): an agent pointing something out: `canvas highlight`, its styles
 
-**Platform**, actions (something you do; only a product uses one: Clipboard, to read the pasteboard)
+**Platform**, actions (something you do; only a product uses one: Clipboard, to read the pasteboard, and Moving, to take drops)
 - [clipboard](.claude/rules/clipboard.md): cut, copy and paste
 - [jump to](.claude/rules/jump-to.md): ⌘K, a palette that goes to a shape by its title and where it is
-- [moving](.claude/rules/moving.md): `/move-to` and `/move-near`
+- [moving](.claude/rules/moving.md): `/move-to` and `/move-near`, and dropping onto a card
 - [snapping](.claude/rules/snapping.md): what a drag, and a resize, snaps to, and its guides
 - Reordering (`Examples/`) has no file of its own: Arrange is in [context menus](.claude/rules/context-menus.md), its slash commands in [slash commands](.claude/rules/slash-commands.md).
 
@@ -143,4 +144,5 @@ Each topic file starts with what it covers, the topics it touches, and its secti
 - [frames](.claude/rules/frames.md): a region that holds shapes, the Frame tool, and Create Frame
 - [engineering](.claude/rules/engineering.md): the engineering kit
 - [GitHub](.claude/rules/github.md): the GitHub kit, pull requests, stacks, repositories and searches as cards
+- [calendars](.claude/rules/calendars.md): the Calendar kit, a file for a day, a week or a sprint with its meetings on it
 - Sticky notes have no file of their own: [editing](.claude/rules/editing.md) holds a note's editor against its render, and the files of what notes opt into hold the rest.

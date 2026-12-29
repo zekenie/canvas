@@ -225,6 +225,8 @@ public final class ContentsState {
     @ObservationIgnored private var rowHoverElsewhere: ShapeID?
     /// The boards whose outlines have been read (`outline(of:)`), while they're on the path.
     @ObservationIgnored private var outlines: [BoardID: Outline] = [:]
+    /// The lines of what's on the boards asked about (`lines(of:most:)`).
+    @ObservationIgnored var keptLines: [BoardID: KeptLines] = [:]
     /// The editor's revision as of the last commit whose change set this service has heard, and as
     /// of the last that did more than move shapes: what the rows of an outline that read more than
     /// their shapes may have changed with (a move names nothing anew: a drag's every event).
@@ -590,10 +592,8 @@ public final class ContentsState {
             outlines[board] = made
             return made.entries
         }
-        // A commit since that did more than move shapes, or one this service hasn't heard yet (read
-        // by a service that hears first), may have changed what they read.
         if kept.heard != now {
-            if lastBeyondMoves > kept.heard || changesHeard != now, remakeRowsReadingOthers(in: &kept.rows) {
+            if mayHaveRenamed(since: kept.heard), remakeRowsReadingOthers(in: &kept.rows) {
                 let rows = kept.rows
                 kept.entries = ContentsListing(shapes: editor.contents(of: board).shapes.map(\.id)) { rows[$0] }.entries
                 outlinesMade += 1
@@ -604,6 +604,11 @@ public final class ContentsState {
         outlines[board] = kept
         return kept.entries
     }
+
+    /// Whether a row that reads more than its shape may say something else than at the editor's revision
+    /// `heard`: a commit since did more than move shapes, or is one this service hasn't heard yet (read by a
+    /// service that hears first).
+    func mayHaveRenamed(since heard: Int) -> Bool { lastBeyondMoves > heard || changesHeard != editor.revision }
 
     /// A board's outline (`outline(of:)`), and which rows these are: a list showing them reads them
     /// again when the version changes, and does nothing when it doesn't.
@@ -717,14 +722,14 @@ public final class ContentsState {
     /// container it's in: read from its record, as the core goes by it (a container the board keeps
     /// aside, or of a kind that holds nothing here, holds nothing). O(1) more than its row.
     private func makeRow(of record: AnyShapeRecord, in document: CanvasDocument, marked: Bool) -> ShapeRow {
-        let kind = kindRows(record.kind), contribution = kind.contribution, registry = editor.registry
-        let isListed = !record.isOpaque && (contribution?.isListed(record) ?? true)
+        let kind = kindRows(record.kind), registry = editor.registry
+        let isListed = lists(record)
         let ownsBoard = registry.ownsShowableBoard(record)
         #if DEBUG
         rowsMade += 1
         #endif
         return ShapeRow(record: record, isListed: isListed,
-                        parent: contribution?.parent?(record, ContentsContext(editor: editor)) ?? registry.container(of: record, in: document),
+                        parent: parent(of: record, in: document),
                         ownsBoard: ownsBoard, startsExpanded: !ownsBoard && registry.isContainer(record), section: kind.section,
                         row: resolvedRow(of: record, kind: kind), symbol: kind.symbol, kindName: kind.name,
                         marks: marked ? marks(of: record, isListed: isListed, kind: kind) : [])
@@ -754,6 +759,25 @@ public final class ContentsState {
         guard let label = resolvedRow(of: record, kind: kindRows(record.kind)).label else { return nil }
         let text = label.text
         return text.isEmpty ? nil : text
+    }
+
+    // MARK: What a shape's line is made of (`lines(of:most:)`)
+
+    /// The shape's line as its row says it; a row that is no `ContentsLabel` says its kind's name.
+    func rowLine(of record: AnyShapeRecord) -> ContentsLine {
+        let kind = kindRows(record.kind)
+        return ContentsLine(resolvedRow(of: record, kind: kind).label ?? ContentsLabel(kind.name))
+    }
+
+    func symbol(of kind: ShapeKind) -> String { kindRows(kind).symbol }
+    func name(of kind: ShapeKind) -> String { kindRows(kind).name }
+    func section(of kind: ShapeKind) -> ContentsSection? { kindRows(kind).section }
+    func readsOtherShapes(_ kind: ShapeKind) -> Bool { kindRows(kind).readsOtherShapes }
+
+    /// Whether the list lists a shape, and the shape its row goes under, listed or not.
+    func lists(_ record: AnyShapeRecord) -> Bool { !record.isOpaque && (kindRows(record.kind).contribution?.isListed(record) ?? true) }
+    func parent(of record: AnyShapeRecord, in document: CanvasDocument) -> ShapeID? {
+        kindNestingParent(of: record) ?? editor.registry.container(of: record, in: document)
     }
 
     /// The marks of a shape's row: none for a shape that isn't listed.
@@ -806,6 +830,7 @@ extension ContentsState: EditorService {
         kept.removeAll()
         touchedAway = [:]
         outlines = [:]
+        keptLines = [:]
         boardsMayHaveChanged += 1
         forget(Set(rows.keys))
     }
@@ -932,7 +957,10 @@ extension ContentsState: EditorService {
         outlines = outlines.filter { path.contains($0.key) }
         // A switch names nothing anew; a file put in place with it may have renamed anything.
         changesHeard = editor.revision
-        if change.isFileReplaced { lastBeyondMoves = editor.revision }
+        if change.isFileReplaced {
+            lastBeyondMoves = editor.revision
+            keptLines = [:]
+        }
         boardsMayHaveChanged += 1
     }
 
@@ -999,8 +1027,10 @@ extension CanvasEditor {
     /// What these shapes' rows show, or where they nest, changed other than through a commit (what a
     /// service lends a row, `ContentsContext.service`, or `nestedUnder` reads: its answer arrived):
     /// their rows are made again, and the list redrawn, as `adornmentsDidChange(for:)` does for
-    /// adornments. Nothing for a shape not on the board shown.
+    /// adornments; and their lines where another shape draws them (`contentsLinesDidChange(for:)`), whichever
+    /// board they're on. No row is for a shape not on the board shown.
     public func contentsDidChange(for ids: Set<ShapeID>) {
         tableOfContents?.forget(ids)
+        contentsLinesDidChange(for: ids)
     }
 }

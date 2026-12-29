@@ -161,16 +161,19 @@ final class ElsewhereValues {
 
     // MARK: A card's foot
 
-    /// How wide the border of a kind's card is, that its foot is inside; nil for a kind with no foot.
-    private func footEdge(of kind: ShapeKind) -> CGFloat? {
-        editor.registry.memo(FootKind(kind: kind)) { editor.registry.contributions(to: ValuesFeet.self, for: kind).first?.edge }
+    /// How a kind's card has its foot; nil for a kind with none.
+    private func footMark(of kind: ShapeKind) -> ValuesFootMark? {
+        editor.registry.memo(FootKind(kind: kind)) { editor.registry.contributions(to: ValuesFeet.self, for: kind).first }
     }
+
+    /// The card a shape's foot is along; nil for one of another kind, and one with no room for a foot now.
+    private func footCard(of record: AnyShapeRecord) -> CGRect? { footMark(of: record.kind)?.card(record, editor) }
 
     private struct FootKind: Hashable { let kind: ShapeKind }
 
     /// The foot of a shape's card, its values set once and laid out once for a width: nil for one with none to say, and for a kind with no foot.
     func foot(of id: ShapeID, kind: ShapeKind, in card: CGRect, record: () -> AnyShapeRecord) -> ValuesFoot? {
-        guard let edge = footEdge(of: kind) else { return nil }
+        guard let edge = footMark(of: kind)?.edge else { return nil }
         if kept[id] == nil {
             guard let book = editor.fieldBook else { return nil }
             if kept.count >= 4_096 { kept = [:] }
@@ -194,8 +197,8 @@ final class ElsewhereValues {
     /// skeleton, and for any other kind.
     private func saying(of record: AnyShapeRecord) -> (parts: [AdornmentFrame.Part], labels: [AdornmentFrame])? {
         guard !editor.drawsSkeleton(of: record.id) else { return nil }
-        if footEdge(of: record.kind) != nil {
-            return (record.box.flatMap { foot(of: record.id, kind: record.kind, in: $0, record: { record })?.parts } ?? [], [])
+        if footMark(of: record.kind) != nil {
+            return (footCard(of: record).flatMap { foot(of: record.id, kind: record.kind, in: $0, record: { record })?.parts } ?? [], [])
         }
         guard editor.registry.titleTabIsFollowed(record.kind) || editor.registry.relates(record.kind) else { return nil }
         let labels = editor.adornmentFrames(of: record.id)
@@ -218,7 +221,7 @@ final class ElsewhereValues {
                 places.append(FormulaPlace(own.slot, word.rect, own.content, wordsSize: part.wordsSize, wordsInset: part.wordsInset))
             }
         }
-        if let said, let next = footEdge(of: record.kind).map({ nextOnFoot(of: record, edge: $0, after: said.parts.last) }) ?? nextOffShape(of: record, labels: labels) {
+        if let said, let next = footMark(of: record.kind).map({ nextOnFoot(of: record, edge: $0.edge, after: said.parts.last) }) ?? nextOffShape(of: record, labels: labels) {
             places.append(next)
         }
         return places
@@ -232,7 +235,7 @@ final class ElsewhereValues {
 
     /// Where the next value goes along a card's foot: past the last, or where the first would be; never past the card.
     private func nextOnFoot(of record: AnyShapeRecord, edge: CGFloat, after last: AdornmentFrame.Part?) -> FormulaPlace? {
-        guard let card = record.box else { return nil }
+        guard let card = footCard(of: record) else { return nil }
         let strip = ValuesFootStyle.strip(of: card, edge: edge), outset = FormulaMarkLook.padding, height = ValuesFootStyle.parts.boxHeight
         let width = Self.width(of: FieldWords.addValue, in: ValuesFootStyle.font) + 2 * outset
         let end = last.map { ($0.words.last?.rect ?? $0.rect).maxX - outset + ElsewhereWords.Gaps.foot.values } ?? strip.minX + ValuesFootStyle.inset
@@ -265,7 +268,7 @@ final class ElsewhereValues {
 
     /// What stands for the values a card's foot has no room for, at a point (world units) on the card.
     func more(at point: CGPoint, on record: AnyShapeRecord) -> MoreValues? {
-        guard footEdge(of: record.kind) != nil, let last = saying(of: record)?.parts.last, last.isMore, last.rect.contains(point) else { return nil }
+        guard footMark(of: record.kind) != nil, let last = saying(of: record)?.parts.last, last.isMore, last.rect.contains(point) else { return nil }
         return last.id.base.base as? MoreValues
     }
 

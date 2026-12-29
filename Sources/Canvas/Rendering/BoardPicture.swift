@@ -52,10 +52,10 @@ public final class BoardPicture {
         self.showing = showing
     }
 
-    /// What the picture shows, in world units: the board's shapes' bounds, or those of the shapes
+    /// What the picture shows, in world units: the board's bounds (`boardBounds`), or those of the shapes
     /// it shows; null for none.
     private var bounds: CGRect {
-        guard let showing else { return editor.shapeBounds }
+        guard let showing else { return editor.boardBounds }
         return editor.shapeContext.bounds(of: Array(showing)) ?? .null
     }
 
@@ -72,7 +72,7 @@ public final class BoardPicture {
         self.init(file: try BoardCodec(registry: registry).decode(data).file, registry: registry)
     }
 
-    /// Whether the board has nothing to show: no shape, or none with bounds.
+    /// Whether the board has nothing to show: no shape, or none with bounds, and nothing on its floor.
     public var isEmpty: Bool { bounds.isNull }
 
     /// The size of a picture of what it is about, in whole view points: its bounds at `maxZoom` with

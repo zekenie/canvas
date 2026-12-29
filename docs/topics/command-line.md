@@ -1152,6 +1152,11 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   at the stored size); `DrawCommit`'s rows report `at` as the origin the transaction leaves at `room` (not `transaction.shapes.frame(of:)`:
   a note the script restates as it is, whose type the same script changes, is untouched by the transaction, which would give the size before,
   and the row would disagree with `measure`), and "was over the edge" is judged at `room` from the origin before and after settling.
+  A shape that the step moved or sized as it closed (`undoHistory.finishing`: one with a `time-slot:`, put on its day's hours,
+  [scheduling](scheduling.md)) says where it is then (`DrawResult.readPlaces`); a dry run, which closes no step, says where the script placed it.
+  A value a statement wrote by its attribute's name that is gone once the step has closed (the shape has the default, or none: a `time-slot:` on a board
+  with no hours) is a warning on the statement's line, naming the attribute and the value as written (`DrawResult.warnDropped`).
+  A value made into another is not said, and neither is one written through an attribute that writes part of a property.
   A shape grown by a type is not settled again (`DrawCommit:95` asks whether the statement resized it).
   `transaction.settle` asks the transaction, which lays out afresh what the run added or wrote, over the run's records as inserted: the same answer.
   AutomationTests' `DrawRoomTests` (a stretch and its gauge, a text format for the gauge's title) hold the rows, the obstacles, the pen's edge, `size:`,

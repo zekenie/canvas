@@ -156,7 +156,9 @@ public enum ResizeHandle: CaseIterable, Hashable, Sendable {
         let room = SelectionStyle.resizeHandleRoom
         guard box.width >= room, box.height >= room else { return [] }
         return allCases.filter { handle in
-            if axes != .both, handle.x == 0 || handle.y == 0 { return false }
+            // A shape resized by its width alone has no handle at a side's middle; by its height alone, its top's and its foot's.
+            if axes == .width, handle.x == 0 || handle.y == 0 { return false }
+            if axes == .height, handle.y == 0 { return false }
             if handle.x == 0 { return box.width >= 2 * room }       // the top's and the bottom's
             if handle.y == 0 { return box.height >= 2 * room }      // the left's and the right's
             return true
@@ -382,6 +384,9 @@ extension CanvasEditor {
     func resize(_ id: ShapeID, moving handle: ResizeHandle, by delta: CGPoint) {
         guard let record = document[id], let box = resizeFrame(of: record), let minimum = selectionState?.minimumSizes[record.kind] else { return }
         guard !isReadOnly(id) else { return refuseChanges(to: [id]) }
+        let step = ArrowStep(delta: delta, edge: CGPoint(x: handle.x, y: handle.y))
+        let taken: Set<ShapeID> = undoHistory.group { arrowStepped(step, on: [id]) }
+        guard taken.isEmpty else { return }
         var resized = handle.resizing(box, by: delta, keepingProportions: false, fromCenter: false, minimum: minimum)
         if let room = ResizingSession.room(for: record, box: box, in: self) { resized = resized.intersection(room) }
         guard resized != box, !resized.isNull, resized.width > 0, resized.height > 0 else { return }

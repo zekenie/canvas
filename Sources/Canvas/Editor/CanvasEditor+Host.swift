@@ -23,9 +23,25 @@ extension CanvasEditor {
         return currentTool.help(in: self)
     }
 
+    /// Has the board a file opens on shown as any board is at a first visit (`showBoard`), its shapes and its floor fitted into the view, once the
+    /// view has a size. For a file whose view nobody remembers; before its window is on screen.
+    @_spi(Host) public func fitOnArrival() { fitsOnArrival = true }
+
+    /// Whether the camera is still being fitted for that, as the window comes to its size and its chrome to its place: no zoom of the person's.
+    @_spi(Host) public var isArriving: Bool {
+        fitsOnArrival || keptView.map { $0.isArrival && scheduler.now < $0.until && cameraTarget == $0.camera } == true
+    }
+
     /// The view's new size, in view points.
     @_spi(Host) public func viewportDidResize(to size: CGSize) {
         viewportSize = size
+        if fitsOnArrival, !unobscuredViewport.isEmpty {
+            if let fit = boardFit(maxZoom: 1) {
+                animateCamera(to: fit, duration: .zero)
+                keptView = KeptView(rect: boardBounds, keeping: .board(maxZoom: 1), camera: fit, until: scheduler.now + Style.viewSettle, isArrival: true)
+            }
+            fitsOnArrival = false
+        }
         keepViewAfterViewChange()
         cardFollowsCamera()
     }
@@ -60,6 +76,7 @@ extension CanvasEditor {
         pressLocation = pointer.view
         pressDragged = false
         lastPointer = pointer
+        pressPointer = pointer
         currentTool.pointerDown(pointer, in: self)
         tellBoardPressed()
         refreshCursor()
@@ -89,12 +106,14 @@ extension CanvasEditor {
         pressLocation = pointer.view
         pressDragged = false
         lastPointer = pointer
+        pressPointer = pointer
         session = HandSession(press: pointer.view)
         refreshCursor()
     }
 
     @_spi(Host) public func pointerDragged(_ event: PointerEvent) {
         let pointer = sample(event)
+        pressPointer = pointer
         session?.drag(pointer, in: self)
         dragDidReachSession(pointer)
         refreshCursor()
@@ -105,6 +124,7 @@ extension CanvasEditor {
         stopEdgeScrolling()
         pressLocation = nil
         lastPointer = nil
+        pressPointer = pointer
         // Only what the release itself asks for: what was asked while the press lasted is not the new shape's editing view's.
         askedAtRelease = nil
         if let finished = session {
@@ -118,6 +138,7 @@ extension CanvasEditor {
             if isHandHeld { currentTool.pointerExited(in: self) } else { currentTool.pointerMoved(pointer, in: self) }
         }
         undoHistory.pressEnded()
+        pressPointer = nil
         keepInViewAfterRelease()
         refreshCursor()
     }

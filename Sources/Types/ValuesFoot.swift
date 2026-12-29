@@ -19,13 +19,19 @@ extension ValuesFeet: ExtensionPoint {
 public struct ValuesFootMark {
     /// How wide the card's border is: the foot is inside it.
     let edge: CGFloat
+    /// The card the foot is along the bottom of; nil while a shape's has no room for one.
+    let card: @MainActor (AnyShapeRecord, CanvasEditor) -> CGRect?
 }
 
 extension ShapeRegistrar {
     /// This kind's card says its shape's values along its foot, inside its border (`edge`): the kind draws it (`RenderContext.valuesFoot(of:in:)`),
     /// and what else the card shows above it (`ValuesFoot.above`). Where the values stand is a place for whatever lights or writes them.
-    public mutating func valuesFoot(edge: CGFloat = 0) {
-        contribute(ValuesFootMark(edge: edge), to: ValuesFeet.self)
+    /// `card` is the card a shape has now, where that isn't always one with room for a foot: nil for none, and the kind draws none there.
+    public mutating func valuesFoot(edge: CGFloat = 0, in card: (@MainActor (ShapeRecord<Definition.Props>, CanvasEditor) -> CGRect?)? = nil) {
+        contribute(ValuesFootMark(edge: edge, card: { record, editor in
+            guard let card, let shape = record.typed(as: Definition.Props.self) else { return editor.shapeContext.frame(of: record) }
+            return card(shape, editor)
+        }), to: ValuesFeet.self)
     }
 }
 

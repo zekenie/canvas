@@ -14,6 +14,7 @@ import Drawings
 import GitHub
 import Keyboard
 import Mentions
+import Scheduling
 import Selection
 import SlashCommands
 import SwiftUI
@@ -58,7 +59,7 @@ final class CardDesk {
     func plugins() -> [any CanvasPlugin] {
         [KeyboardPlugin(), SelectionPlugin(), TopologyPlugin(), FixturesPlugin(), DrawPlugin(), DrawingsPlugin(), AdornmentsPlugin(), DetailPanelPlugin(),
          AutomationPlugin(), ContextMenusPlugin(), ClipboardPlugin(pasteboard: pasteboard), SlashCommandsPlugin(), TableOfContentsPlugin(), TitlesPlugin(),
-         TitleNamesPlugin(), MentionsPlugin(), PortsPlugin(), BoardsPlugin(),
+         TitleNamesPlugin(), MentionsPlugin(), PortsPlugin(), BoardsPlugin(), SchedulingPlugin(),
          GitHubPullRequestsPlugin(faces: CardFaces { [weak self] record, _ in
              record.typed(as: PullRequestCard.self)?.props.pull.flatMap { self?.faces[$0] }
          }),

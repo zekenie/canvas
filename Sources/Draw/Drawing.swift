@@ -873,7 +873,7 @@ struct Drawing {
                 throw DrawError(statement, .boardShown, "\(said) holds \(holds), so it can't be deleted",
                                 hint: "show a board above it first: \(program) show --root")
             }
-            if boards.contains(where: { file[$0].shapes.contains(where: registry.isReadOnly) }) {
+            if boards.contains(where: { file[$0].shapes.contains(where: registry.isReadOnlyWhole) }) {
                 throw DrawError(statement, .readOnly, "\(said) holds a read-only shape (locked, say) on its board, so it can't be deleted",
                                 hint: "leave it out of the script, or ask the user to unlock what's on its board")
             }

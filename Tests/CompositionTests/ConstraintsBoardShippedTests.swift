@@ -147,13 +147,13 @@ private let onlyTasks = Constraint(says: "only tasks", query: ":is-a(\"Task\")")
         expectEqual(b.editor.undoHistory.undoName, "Add Constraint")
         expectEqual(board.pill?.words, "Accepts only tasks and 1 more", "its own beside Sprint's")
     },
-    test("the shipped overlays are the path, the palette and the funnel, in that order, and the pill clears the path on a subboard's board in a narrow window") {
+    test("the shipped overlays are the path, the palette, the funnel and the calendar's notice, in that order, and the pill clears the path on a subboard's board in a narrow window") {
         let b = RootBoard()
         let sub = b.editor.add(Subboard(frame: CGRect(x: 100, y: 400, width: 240, height: 160)))
         b.editor.transact("Title") { $0.update(sub) { $0[TitleProperty.self] = "Sprint 12 with a long name" } }
         b.editor.constraintWriter?.add(Constraint(says: "only tasks that are small, owned by one person and due this week", query: ":is-a(\"Task\")"), to: .shape(sub))
         b.settle()
-        expectEqual(b.editor.registry.hostOverlays.map(\.alignment), [.top, .center, .topLeading])
+        expectEqual(b.editor.registry.hostOverlays.map(\.alignment), [.top, .center, .topLeading, .bottom])
         expect(b.h.enter(sub))
         let (window, hosting, _) = b.window(size: CGSize(width: 420, height: 300))
         defer { window.close() }

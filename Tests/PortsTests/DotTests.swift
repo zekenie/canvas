@@ -219,6 +219,36 @@ import Topology
         h.release()
         expectEqual(connections.begun.map(\.shape), [box])
     },
+    test("over another box a dot takes a press on its disc alone, and none on one too small on screen: a card with one right under it is moved by its middle") {
+        let connections = ConnectionLog()
+        let h = try portsHarness(connections)
+        let above = h.add(Box(CGRect(x: boxFrame.minX, y: boxFrame.minY - 40, width: boxFrame.width, height: 38)))
+        let box = h.add(Box(boxFrame))                                // its top dot is 12 above it, over the lower half of the other
+        let dot = topDot
+        h.move(to: dot + CGPoint(x: 0, y: -8))
+        expectEqual(h.editor.hoveredButton, nil)
+        h.press()
+        h.drag(to: dot + CGPoint(x: 0, y: -60))
+        h.release()
+        expect(connections.begun.isEmpty)
+        expectEqual(h.editor.selectedShapeIDs, [above])
+        h.editor.undo()
+        h.move(to: dot + CGPoint(x: 3, y: 0))
+        expectEqual(h.editor.hoveredButton, AnyHashable(PortDot(shape: box, side: .top)), "the disc still connects")
+        // Half as big on screen, the disc is on the other's middle, and the card is moved from anywhere on it, come to from either.
+        h.editor.camera = Camera(origin: .zero, zoom: 0.5)
+        let middle = h.view(CGPoint(x: boxFrame.midX, y: boxFrame.minY - 21))
+        for from in [CGPoint(x: 0, y: -30), CGPoint(x: 0, y: 30)] {
+            h.move(to: middle + from)
+            h.move(to: middle)
+            expectEqual(h.editor.hoveredButton, nil)
+        }
+        h.press()
+        h.drag(to: middle + CGPoint(x: 0, y: -60))
+        h.release()
+        expect(connections.begun.isEmpty)
+        expectEqual(h.editor.selectedShapeIDs, [above])
+    },
     test("a handle under the pointer takes the hover and lights no dot, and starts none showing; the dots that showed stay, unlit, as it is crossed") {
         let h = try portsHarness(more: [dialsPlugin()])
         let dial = h.add(Dial(boxFrame))

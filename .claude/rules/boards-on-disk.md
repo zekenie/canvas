@@ -32,6 +32,7 @@ Details: [docs/topics/boards-on-disk.md](../../docs/topics/boards-on-disk.md), 1
 ## Don't break
 
 - `BoardDocument` (an `NSDocument`, autosaved in place) saves `editor.file` and opens and reverts with `replaceFile`.
+- What starts a board with something in it (`start(_: NewFile)`) or writes from outside (`fromOutside`) marks no edit; `worthSaving: true` autosaves a file that is on disk for it.
 - A shape's stored box is the shape with no layout input: a kind laid out larger or smaller than it stores (`LaidOutBox`) never writes the laid-out size.
 - Add freely (a kind, a property, a member with a default, an enum case): no step. Rename, remove, or change the type or default of a member boards hold: one step, last in `migrations`, which `./test.sh CompositionTests` prints. It can't see a new meaning under the same name and type: write the step, and rename the member too.
 - A step that landed never changes or goes away. It sees one saved value, and uses no type of the app's own. A kind, or a property's `key`, called something else says what it was beside it, for good (`formerly`, no step); the test prints that too.

@@ -79,8 +79,8 @@ extension EditorHarness {
 
         let k = Kitchen()
         let h = try turnHarness(k.file)
-        expectEqual(h.editor.slashCommands?.commands(for: k.k).map(\.name), ["turn-into-subboard", "title"], "in plugin order: Subboards' before Titles'")
-        expectEqual(h.editor.slashCommands?.commands(for: k.z).map(\.name), [])
+        expectEqual(h.editor.slashCommands?.commands(for: k.k).map(\.name), ["turn-into-subboard", "title", "move-to", "move-near"], "in plugin order: Subboards' before Titles'")
+        expectEqual(h.editor.slashCommands?.commands(for: k.z).map(\.name), ["move-to", "move-near"])
     },
 
     test("a corral titled Kitchen turns into a subboard of 240 × 160 at its corner: the same shape under its id with its title, what it held on its board where it was, a corral inside still holding its box; the item reads Turn into Subboard, and it's one step") {
