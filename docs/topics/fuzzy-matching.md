@@ -20,7 +20,8 @@ In the guide, `docs/plugin-system.md`: [FuzzyMatching](../plugin-system.md#fuzzy
 - `FuzzyMatcher` is every list's ranking: a `Query` folded once per keystroke and a `Label` once per label (or its keys back to back in a
   list's buffer, `appendKeys`), the tiers in `FuzzyRanking` (exact 1000, prefix 800, word prefixes 600, substring 400, subsequence up to 300,
   one typo 100 for a query of 4 or more that matched nothing above, and under it the words, 80 less 10 a typo, next),
-  `match`, `matches`, and `rank`, the two passes (every tier but those last two, then both over the rest when fewer than 8 matched: `forgiving`), and `ranking`, the same saying whether the second pass ran (what it found was read from every label,
+  `match`, `matches`, and `rank`, the two passes (every tier but those last two, then both over the rest when fewer than 8 matched:
+  `forgiving`), and `ranking`, the same saying whether the second pass ran (what it found was read from every label,
   so a list that ranks a narrowed set gets the same list only when it did not: Mentions' `forgave`).
   Two entry points serve `PathMatcher`: `match(_:in:allowSubsequence:)` (public: the brute force in the tests uses it) and the internal
   `score(_:in:allowSubsequence:)` (no ranges, no allocation), which leave the bare subsequence out,
@@ -32,7 +33,8 @@ In the guide, `docs/plugin-system.md`: [FuzzyMatching](../plugin-system.md#fuzzy
 - The words' tier (`FuzzyWords.swift`, `FuzzyMatcher.words`; the owner's ask, 2026-12-18: "slash menu type aheads and typeaheads in general need fuzzy search")
   is for what the others miss: the query's words in any order (`subboard create`, `create-subboard`), run together with a typo (`createfrmae`),
   with a label's word passed over (`snedback`, `send-to-back`), and a typo in each.
-  Each query word begins at a label word of its own, with its first letter, and goes on over the separators; one passed on to begins with its own first letter too.
+  Each query word begins at a label word of its own, with its first letter, and goes on over the separators;
+  one passed on to begins with its own first letter too.
   A space, a hyphen, an underscore or an apostrophe parts two; a query with any other mark, `create()`, is no words and isn't tried.
   A word of 4 letters or more may have one typo, a shorter one none (`typosAllowed`).
   Two in long ones, tried first, made words spelled right find others: `shipping` Snapping, `reviewer` Review.

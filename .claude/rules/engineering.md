@@ -44,7 +44,7 @@ paths:
 
 # The engineering kit
 
-The engineering kit (`Sources/Engineering`, product): database tables and the databases that hold them, REST APIs, classes, the code between the two, types, what they pass around, and states, what something goes through; the module and its parts, the kinds and what they keep, the column, endpoint, header, server, method and field grammars, a table's columns and an API's server and endpoints written a line each, and what is to change, marked.
+The engineering kit (`Sources/Engineering`, product): database tables and the databases that hold them, REST APIs, classes, the code between the two, types, what they pass around, and states, what something goes through; the module and its parts, the kinds and what they keep, the column, endpoint, header, server, method and field grammars, columns, servers and endpoints written a line each, and what is to change, marked.
 
 Related: [kits](kits.md), [line rows](line-rows.md), [types](types.md), [plugins and kinds](plugins-and-kinds.md), [titles](titles.md), [containers](containers.md), [frames](frames.md), [slash commands](slash-commands.md), [context menus](context-menus.md), [command line](command-line.md), [boards on disk](boards-on-disk.md), [palette](palette.md) ([every topic](../../CLAUDE.md#map)).
 

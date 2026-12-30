@@ -40,7 +40,8 @@ In the guide, `docs/plugin-system.md`: [Grouping](../plugin-system.md#grouping),
   false when nothing was written); the shapes stay selected and Selection works out what the selection is inside again once the index hears the commit;
   nothing restacks (tldraw's group takes the stack place of its topmost shape: an intended deviation).
   The commands `.group` (⌥⌘G) and `.ungroup` (⌥⇧⌘G), Grouping's own, each one declaration (the owner's shape for every command:
-  `registrar.command(.group, title: "Group", in: GroupingSection.self, shortcut: KeyChord("g", [.command, .option]), runs: .whenIdle, isEnabled: { $0.editor.canGroup($0.shapes) }) { $0.editor.group($0.shapes) }`;
+  `registrar.command(.group, title: "Group", in: GroupingSection.self, shortcut: KeyChord("g", [.command, .option]), runs: .whenIdle,
+  isEnabled: { $0.editor.canGroup($0.shapes) }) { $0.editor.group($0.shapes) }`;
   [editor](editor.md), Commands; [keyboard](keyboard.md): Arrange › Group and Ungroup), Keynote's and Freeform's keys,
   since ⌘G is Find Next (tldraw's ⌘G toggles and ⇧⌘G ungroups; its ⌥⌘G frames a selection, which this app hasn't built); one rule each,
   over the shapes they're given: of kinds that hold `groups`, two parts or more for Group, a group held whole for Ungroup; from a key or the menu bar,

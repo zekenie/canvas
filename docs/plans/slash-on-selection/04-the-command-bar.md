@@ -135,7 +135,7 @@ Any of: Escape, ⌘. or the `/` deleted; a run (before the command runs); the se
 
 ### Docs (same commit)
 
-- `CLAUDE.md`, the map: "[slash commands](.claude/rules/slash-commands.md): commands typed on a line of a shape's text, and in the command bar `/` opens under the selection".
+- `CLAUDE.md`, the map: "[slash commands](../../../.claude/rules/slash-commands.md): commands typed on a line of a shape's text, and in the command bar `/` opens under the selection".
 - `docs/topics/slash-commands.md`: a bullet for the bar (all of the above), and its Testing.
 - `docs/plugin-system.md`, "Slash commands": the opening paragraph, and a subsection "The command bar" with this plan's wireframes and the README's flows.
 - `docs/topics/keyboard.md`: the `/` command and where the Keyboard Shortcuts window files it.

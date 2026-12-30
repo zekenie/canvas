@@ -23,7 +23,8 @@ In the guide, `docs/plugin-system.md`: [Keyboard shortcuts](../plugin-system.md#
   `registrar.shortcut(chord, forCommand:, repeats:)` for another's command, `registrar.shortcut(chord, "Title", joining: [...])` for a key another plugin's
   command key shares (FormulaFaces' `=`: Add Value runs before Zoom In while one shape that takes a value is selected,
   and the key goes on to zoom when no command can run;
-  References' ⌘↓: Go to Original runs before Open Selection, of a reference with somewhere to go; the joined key must run commands already, or the registry refuses it, and it claims no chord),
+  References' ⌘↓: Go to Original runs before Open Selection, of a reference with somewhere to go;
+  the joined key must run commands already, or the registry refuses it, and it claims no chord),
   and `registrar.shortcut(chord, "Title", forCommands: [...])` for one key that runs the first of several commands that can (Locking's ⇧L, `[.lock, .unlock]`,
   never both possible: each command's items show the key, and the Keyboard Shortcuts window lists one row under the title said, "Lock or Unlock",
   filed as the first command) (Keyboard gives the core's Hand H, Space held its pan (`registrar.shortcut(chord, "Title", whileHeld:released:)`: down,

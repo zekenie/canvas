@@ -10,7 +10,7 @@ LineRows (`Sources/LineRows`, platform, a trait a kind opts into): a shape's row
 
 Related: [editing](editing.md), [text editing](text-editing.md), [titles](titles.md), [keyboard navigation](keyboard-navigation.md), [undo](undo.md), [shape references](shape-references.md), [full page](full-page.md), [engineering](engineering.md) ([every topic](../../CLAUDE.md#map)).
 
-In the guide, `docs/plugin-system.md`: [Rows written as lines](../../docs/plugin-system.md#rows-written-as-lines). The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1idCbPUmrZT8FVXBf); this landed as its K2, "Write columns", K11, "Fold and find", K7, "Change in place" (the card), K8, "Rows as items", K12, "Write an API" (the fixed line, action rows, indents, the "›"), K9, "Drag rows", and K16, "Change and retire an API" (take-outs of another kind, shapes that are their row, leads that act).
+In the guide, `docs/plugin-system.md`: [Rows written as lines](../../docs/plugin-system.md#rows-written-as-lines). The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1idCbPUmrZT8FVXBf); which of its parts landed here is in the text.
 
 Details: [docs/topics/line-rows.md](../../docs/topics/line-rows.md), 75k characters. Search it for the names you're changing (`grep -n Session docs/topics/line-rows.md`); don't read it whole.
 

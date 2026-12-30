@@ -104,7 +104,8 @@ In the guide, `docs/plugin-system.md`: [The module graph](../plugin-system.md#th
   The folder is a Claude Code plugin marketplace: `.claude-plugin/marketplace.json` (name `infinite-canvas`, an owner, one plugin, `canvas`, at `./canvas`),
   `canvas/.claude-plugin/plugin.json` (it and the marketplace's entry say the build id as `version`: Claude Code may keep a versioned cache of a plugin,
   so each build must be another version), and `canvas/skills/<skill>/` for each skill in `AGENT_SKILLS` (build.sh, near its top: `canvas`,
-  `canvas-digest`, `canvas-github`, `canvas-ingest` and `canvas-pr`; a listed skill whose `.claude/skills/<name>/SKILL.md` is missing stops the build, saying which).
+  `canvas-digest`, `canvas-github`, `canvas-ingest` and `canvas-pr`; a listed skill whose `.claude/skills/<name>/SKILL.md` is missing stops the build,
+  saying which).
   Each is a copy of its folder in `.claude/skills` without the paths in `AGENT_SKILL_LEFT_OUT` (canvas-digest's `tool/test`),
   without dotfiles and Python's caches (`canvas-ingest/examples/*/.canvas` stays, one folder under an example and no deeper:
   an example repository keeps its settings and lens there as every repository does, [ingest](ingest.md);
@@ -193,7 +194,7 @@ In the guide, `docs/plugin-system.md`: [The module graph](../plugin-system.md#th
   and so may one named after a plugin of M that says so, `// layer: test of M` (ArrowPortsTests, of Arrows; TitleQueriesTests, of Titles);
   an `of` on any line but a test's and a private executable's is refused, and an extension's names the app itself, `// layer: core private of InfiniteCanvas`.
   Non-test modules live in `Sources/X`, or `Examples/X` with `path:`; test modules in `Tests/X`.
-- Every build.sh mode audits first; `./build.sh audit` does only that.
+- Every build.sh mode audits first; `./build.sh audit` does only that, after the [lint](#the-lint).
   What it reads of each module is kept in `build/audit` and read again only for a module that changed, and a pass is kept by every input's name, size and mtime,
   so auditing what already passed costs one stat; after an edit, every check is one pass over all the modules' code (the shipped plugins' declarations are found
   in one read, and an id's uses by the pieces between quotes of each line, looked up), a few seconds.
@@ -238,6 +239,31 @@ In the guide, `docs/plugin-system.md`: [The module graph](../plugin-system.md#th
   A file's name is lowercase letters, digits and hyphens, at most 14 characters (a section's name is at most 16), which every build.sh mode checks.
   Shipped: `ask-prompt.txt`, `ask-rule.txt`, `ask-bound.txt` and `ask-accepts.txt`, which `QueryTranslationPlugin()` reads
   ([language models](language-models.md)), and `rule-prompt.txt`, which `LanguageRulesPlugin()` reads ([language rules](language-rules.md)).
+
+## The lint
+
+- `python3 scripts/lint.py` (`mise run lint`) holds the rules a line of text can show broken, over every file git sees, in about a second.
+  `build.sh` runs it before the audit, and so does `./test.sh` through it, but for the modes that only read the graph (`graph`, `dot`, `api`, `list`)
+  and `agents`; it stops the build, naming each `file:line`, what is wrong and what to do instead.
+  It asks git for the files, so a copy of the source that is no checkout of its own (a zip, a folder inside another repository) builds without it.
+- It holds, in the code, what the compiler lets by:
+  a conformance to `ShapeDefinition`, `Tool`, `Session`, `EditorService`, `MentionScope`, `TransformChannel` or a protocol that refines one
+  (it reads which from the sources) said on the declaration and not in an extension, and so for an extension point that implements `check` or `summary`;
+  a timer that isn't `editor.scheduler`'s; the person's own pasteboard (`NSPasteboard.general`), in the tests too;
+  a `print` or a log outside the app and the command line, so that no key reaches one; Core Graphics' `lineSubtracting`;
+  and, in the canvas-digest tool, `Math`'s functions that engines round differently, and `localeCompare`.
+  Comments and strings are blanked first, so neither can trip a rule or satisfy one.
+- And in the docs: a link whose file, heading or anchor isn't there, and a code fence that never closes (the records in `history/` are left as they were said);
+  a card over 2,500 characters, its `paths:` aside, as Claude Code leaves them out when it loads one; a line of a topic over 160 characters, but a table's row;
+  a card with no `paths:`, a path that matches no file, and a source no card's paths match, whose rules nobody who opens it would see.
+- `python3 scripts/lint.py --landing [COMMIT]` checks a commit (HEAD) about to land on main:
+  that its `Session:` trailer names a record, and that the commit holds it.
+  A commit on a branch has none until it lands, so a build doesn't ask.
+- A new rule goes there when a pattern finds it with next to no false hits; one that needs the graph is the audit's, and one that needs a run is a test's.
+  A place that breaks one on purpose is named in the rule's `allowed`, with why.
+  Tried and left out, for their false hits: a `transact` with no name (services that write in a step already open), numbers of the UI outside a style enum,
+  and a topic untouched by a change to its sources.
+- LintTests (SkillToolsTests) plants each mistake in a small checkout of its own.
 
 ## What ships
 

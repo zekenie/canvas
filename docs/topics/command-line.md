@@ -58,7 +58,8 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   so a command's change is an undo step on that board; each command runs in a task kept against its board, and a client gone is answered `cancelled`,
   a board closed (`BoardDocument.close()`) `board_closed`, at once, the task cancelled and what it returns later dropped (every command, `draw` included,
   runs a main-actor hop after its request, so one cancelled before it starts never runs).
-  Every other command is Automation's (platform, agent commands, which the app's server reaches through the host's slot for commands, [host slots](host-slots.md):
+  Every other command is Automation's (platform, agent commands, which the app's server reaches through the host's slot for commands,
+  [host slots](host-slots.md):
   `AutomationPlugin` fills it, `registrar.hostCommands`, with `automationCommands` and `runAutomationCommand`,
   and the app starts its server on `CommandServer.Commands(registry:)`, `registry.hostCommands`, async, as `Registry.runAutomationCommand` is):
   `registrar.automationCommand("name", "summary", params: P.self, positionals:, examples:) { params, context in … }`,
@@ -924,14 +925,16 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   targets inside X first, duplicates by identity, renames beside, group, share, measure, show,
   capture) and CompositionTests' `drawPathsShippedTests` (`canvas` as built over the shipped frames and subboards: a shape moved between frames by its id,
   `board`'s hint off the window's board) and `drawBroughtFarShippedTests` (two instances of one title on two boards, each warned of by its path) hold it.
-- **A kind drawn as wide as what it holds reads** (the core's `ReadsWhole`, Capabilities.swift; guide, "draw"): a box kind that conforms to `ReadsWhole` (in an extension:
+- **A kind drawn as wide as what it holds reads** (the core's `ReadsWhole`, Capabilities.swift; guide, "draw"):
+  a box kind that conforms to `ReadsWhole` (in an extension:
   `wholeWidth(of:in:)`, the width its values read whole at, over the board as the run leaves it) is made that wide where it's narrower,
   as a line typed makes it, what it derives from its width (a table's height) worked out again there:
   what it is in grows to hold it and what is beside it there is pushed right ([containers](containers.md)), short only of what nothing pushes,
   a read-only shape beside it or beside a container it is in, which grows no farther than that leaves room for (`Drawing.roomAcross`);
   where the run makes no room (`canvas apply`), as far as it has room where it stays,
   short of its frame's edge and of every shape beside it the run doesn't move.
-  Never narrower, when a statement makes it or sets a value of it and gives no `size:` (`registry.widened(toReadWhole:in:most:)`, after the registry builds the record),
+  Never narrower, when a statement makes it or sets a value of it and gives no `size:` (`registry.widened(toReadWhole:in:most:)`,
+  after the registry builds the record),
   as a commit of its rows widens it (`Transaction.widenToReadWhole`); a restated shape a script leaves as it is keeps its width, so a run again is `unchanged`.
   The engineering kit's table (its columns' lines), class (its methods) and API (its endpoints) conform ([engineering](engineering.md)).
 - Room below what grows (U11, [placing](placing.md)): with no `gap:` said, the solver keeps a box placed below a shape of a kind that keeps room below it as it
@@ -1430,7 +1433,7 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   \"emial\" isn't a field of Order, `of Order or Gift`, or of the row it sits under; a shape of no type has values of its own, and no warning).
   A row's `problems` say where by `FieldProblem.placeName` and `pointer` (a field's name and JSON Pointer,
   or `from` and `to` for an end of an arrow of a relationship type, or a relationship row's name;
-  [relationships](relationships.md#the-check-on-an-arrow-checksrelationcheckswift-checksrelationwordsswift-fieldchecks)),
+  [relationships](relationships.md#the-check-on-an-arrow-checksrelationchecksswift-checksrelationwordsswift-fieldchecks)),
   the one mapping Validation's rule and the queries use too.
   A run says what an arrow's ends say, over the run's own graph (`RelationshipIndex.graph(in:)`, [relationships](relationships.md)): the types,
   the relationship type, the ends and the notes the script draws together are judged by each other, so a misfit a script draws is on its row (`problems`,
@@ -1453,7 +1456,7 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
 - A note a run draws, changes or restates reports its relationship rows too: a Needed row left empty is a `needed` problem and a row that breaks Only one a
   `wrong` one (and the run's error warning), the row's name as `field` (`staff is needed`, `jobs has 2 notes, and should have at most 1`),
   judged against the ends and the arrows the run itself writes (`FieldChecks.noteProblems`, over the run's graph:
-  [relationships](relationships.md#the-check-on-a-notes-rows)).
+  [relationships](relationships.md#the-check-on-a-notes-rows-checksrelationchecksswift-fieldchecks)).
   `canvas draw` never takes an arrow away for Only one.
   The skill's relationships page has a section on it, SkillTests running its blocks.
 - Constraints in draw ([constraints](constraints.md)): a type's `$constraints` is written by `schema:` as `$rules` is (kept by a schema that says none:

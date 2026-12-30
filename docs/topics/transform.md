@@ -71,7 +71,9 @@ In the guide, `docs/plugin-system.md`: [Transform](../plugin-system.md#transform
   It returns whether it turned any.
 - The first edge is frame → subboard.
   Frames only offers (`frame.turnable(through: ContainerChannel.self)`, the last of its opt-ins); Subboards takes it, after its shape block:
-  `registrar.turnable(into: Subboard.self, through: ContainerChannel.self) { container, transaction in guard transaction.turn(container.id, into: Subboard(frame: CGRect(origin: container.frame.origin, size: Subboard.defaultSize))) else { return }; transaction.move(container.inside, toBoardOwnedBy: container.id) }`
+  `registrar.turnable(into: Subboard.self, through: ContainerChannel.self) { container, transaction in guard transaction.turn(container.id,
+  into: Subboard(frame: CGRect(origin: container.frame.origin, size: Subboard.defaultSize))) else { return };
+  transaction.move(container.inside, toBoardOwnedBy: container.id) }`
   (the guard because a refused turn leaves a frame, which owns no board, onto which `move` moves nothing).
   So the subboard is 240 × 160 at the frame's top-left corner and keeps the frame's id: what mentions or is bound to it, its place in the stack,
   the frame it's in and its title, its types and its values (`title`, `is` and `fieldValues`, added properties both kinds hold,

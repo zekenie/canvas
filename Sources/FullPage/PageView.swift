@@ -55,7 +55,7 @@ final class PageView: NSView {
     private(set) var gone: PageGoneView?
     private var parts: [PagePart] = []
     /// Says how many the filter found, once the typing stops.
-    private var said: Task<Void, Never>?
+    private var said: ScheduledTask?
     private var hasShown = false
 
     var row: PaneTitleRow? { didSet { if row != oldValue { needsLayout = true } } }
@@ -464,11 +464,7 @@ final class PageView: NSView {
             body?.reveal(first)
         }
         let count = list.partCount
-        said = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(600))
-            guard !Task.isCancelled else { return }
-            self?.editor.announce(PageStyle.matches(count))
-        }
+        said = editor.scheduler.schedule(after: .milliseconds(600)) { [weak self] in self?.editor.announce(PageStyle.matches(count)) }
     }
 }
 

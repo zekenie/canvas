@@ -300,7 +300,8 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
 - `formulas:` in `canvas draw` (on a type, on any one shape, on an edge), `:typed-over`, `computed` in the rows of a draw and a query,
   and a query's test that reads an answer are Types' `AgentFormulasPlugin` ([types](types.md#agents)),
   over points Draw and Queries own that know no formula ([command line](command-line.md), [queries](queries.md)).
-- `canvas calculate` (FormulaCommands, platform, an agent command: [command line](command-line.md)) works a formula out for every shape a query finds, or for none,
+- `canvas calculate` (FormulaCommands, platform, an agent command: [command line](command-line.md)) works a formula out for every shape a query finds,
+  or for none,
   over the same engine (`FormulaIndex.workings(_:)`: what is asked is a `FormulaAsk`, which says whether several things may be the answer and whether what was
   read is wanted; all asked at once are told in one run of the graph, which stops between any two of them for a change;
   what isn't explained takes a part that reads nothing of the shape from where it is kept, worked out once) and says what each came to,
@@ -549,7 +550,8 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
   the rows what they were until that lands, so a lit one stays lit.
   The file isn't read for fewer than three letters.
   Whole formulas fitted by no word as typed are listed where each word is near one of theirs (`WholeFormulas.isNear`: `the bigest cost`),
-  after every name (`summ` is `summary` before it is a sum), to be picked: Return on the words asks the model, never takes one that only comes near (`askOrTake`).
+  after every name (`summ` is `summary` before it is a sum), to be picked:
+  Return on the words asks the model, never takes one that only comes near (`askOrTake`).
 - **Whole formulas in words** (`WholeFormulas`, pure over `IdeaInput`) are made from the names the shape answers to and what stands in them: sums, averages,
   counts, the latest and the earliest of what its rows, what is inside it and what points at it hold, what is left of a limit,
   a color once a limit is reached or a day has passed; words typed find them by what a person calls them (`fits`:

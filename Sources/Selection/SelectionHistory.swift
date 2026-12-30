@@ -20,7 +20,9 @@ public struct NavigationPlace {
 
 /// What says where the person is besides the board, the selection and the camera, and leaves it (`registrar.navigationPlace`). At most
 /// one: there is one window's worth of place.
-public enum NavigationPlaces: KeyedExtensionPoint {
+public enum NavigationPlaces {}
+
+extension NavigationPlaces: KeyedExtensionPoint {
     public typealias Contribution = NavigationPlacing
     public static var owner: PluginID { .selection }
     public static func uniqueKeys(of _: NavigationPlacing, for _: ShapeTarget) -> [AnyHashable] { ["place"] }

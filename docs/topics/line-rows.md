@@ -14,6 +14,7 @@ Related: [editing](editing.md), [text editing](text-editing.md), [titles](titles
 [shape references](shape-references.md), [engineering](engineering.md) ([every topic](../../CLAUDE.md#map)).
 
 In the guide, `docs/plugin-system.md`: [Rows written as lines](../plugin-system.md#rows-written-as-lines).
+
 The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1idCbPUmrZT8FVXBf); this landed as its K2, "Write columns", K11, "Fold and find",
 K7, "Change in place" (the card), K8, "Rows as items", K12, "Write an API" (the fixed line, action rows, indents, the "›"), K9, "Drag rows", and K16,
 "Change and retire an API" (take-outs of another kind, shapes that are their row, leads that act).
@@ -215,7 +216,8 @@ K7, "Change in place" (the card), K8, "Rows as items", K12, "Write an API" (the 
   A line is a draft until the caret leaves it (↑ ↓ Tab ⇧Tab ↩ ⌥↑ ⌥↓ ⇧↩, Escape ⌘↩ ⌘↑, the keyboard leaving, asked only while `editor.canTransact`),
   then one step the kind names, an ordinary commit of its own (never the editing session's), announced to VoiceOver:
   a waiting line with words is added ("Add Column"), a row's changed line written ("Rename Column", "Change Column"),
-  an emptied row taken out ("Delete Column"), a line as it was shown, nothing: what a line reads as can differ from what is stored with nothing typed (a type note
+  an emptied row taken out ("Delete Column"), a line as it was shown, nothing:
+  what a line reads as can differ from what is stored with nothing typed (a type note
   renamed under an endpoint's body: the line prints its name now), so the session keeps the line it showed and the row it stood for,
   writes nothing while the line is that, and names a changed one against that row ("Rename Column" when the name alone changed).
   A row taken out by another writer under the caret leaves its line a draft on the waiting line, the keyboard kept:
@@ -312,11 +314,14 @@ K7, "Change in place" (the card), K8, "Rows as items", K12, "Write an API" (the 
   A change of that width pans the view by as little as keeps the caret and the rest of its line, to the line's end, in the clear view (`EditContext.keepInView`,
   `keepCaretInView`), as a text editor scrolls to its caret: a long line typed into a table by the inspector's edge is never typed blind under it (U11,
   UX walk 4 tables-4-1).
-- **The width at rest** (U1, apis 17, tables 30, paste 03): a kind's definition may say how wide its rows read whole at rest (the core's `ReadsWhole.wholeWidth(of:in:)`,
+- **The width at rest** (U1, apis 17, tables 30, paste 03): a kind's definition may say how wide its rows read whole at rest (the core's
+  `ReadsWhole.wholeWidth(of:in:)`,
   asked of the shape's record, so a kind may keep more of it whole than its rows; at most its own widest; nil by default).
-  A commit that leaves the shape narrower writes that width in the same step (`Transaction.widenToReadWhole`, never narrower, held to `widestLine` where the kind has one):
+  A commit that leaves the shape narrower writes that width in the same step (`Transaction.widenToReadWhole`, never narrower,
+  held to `widestLine` where the kind has one):
   `write` (a typed line, the card, rows selected on the canvas; public, so a kind's other writers of a row go through it), rows pasted or dropped into a shape,
-  and a take-out's new shape before it's placed (`Registry.widened(toReadWhole:in:)`); `write` and rows dropped into a shape say so to the transaction (`widenedByWords`),
+  and a take-out's new shape before it's placed (`Registry.widened(toReadWhole:in:)`);
+  `write` and rows dropped into a shape say so to the transaction (`widenedByWords`),
   so a shape that widens to read what was typed makes room to its right as one that grows taller does below ([containers](containers.md)),
   while a width given by hand moves no neighbor.
   So what was typed reads whole once the caret leaves, and the shape doesn't jump narrower; the width while typing then has nothing left to do.
@@ -500,6 +505,8 @@ K7, "Change in place" (the card), K8, "Rows as items", K12, "Write an API" (the 
   and the rows' lines as text (`.string`, a line each, as typed).
   The pasteboard is the editor's (the core's `editor.pasteboard`, Clipboard's: [host slots](host-slots.md)),
   so the line editor and the canvas share one and a test's is its own; with none, rows go on none.
+  Text pasted in a line, and in a line of a row's card, is read from it too (`LineField.pasteboard`, which both hosts set):
+  with none (a plugin list without Clipboard) AppKit pastes a line as it does anywhere, and no block becomes rows.
   `copyRows(_:of:)` carries the arrows the rows start (Topology's edges as their carriers emit them, `isConnection`, the source part a row's),
   never those ending there; `cutRows(_:of:)` carries every arrow on the board bound to a row (but read-only ones) and deletes them with the rows,
   one step counting them ("Cut Columns and 2 Arrows", `RowSteps.cut`; the core's take-along for the rest),

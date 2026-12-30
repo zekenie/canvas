@@ -69,6 +69,8 @@ public final class LineField: EditingTextView, UndoesBoardWhenEmpty {
     public var onKey: ((LineKey) -> Bool)?
     /// The text changed by typing, pasting, a pick or an undo (not by `show`).
     public var onChange: (() -> Void)?
+    /// Where a paste is read from: the editor's pasteboard, a test's its own.
+    public var pasteboard: (() -> NSPasteboard?)?
     /// A block of several lines pasted (true: taken, as rows).
     public var onPasteLines: ((String) -> Bool)?
     /// One line pasted, where it's about a row there is already (true: taken, that row changed); any other is typed.
@@ -657,8 +659,9 @@ public final class LineField: EditingTextView, UndoesBoardWhenEmpty {
     /// Several lines pasted are the session's, a row a line; one is text, unless it's about a row there is.
     public override func paste(_ sender: Any?) {
         if onRows?(.paste) == true { return }
-        if let text = NSPasteboard.general.string(forType: .string), isTaken(pasted: text) { return }
-        super.paste(sender)
+        guard let board = pasteboard?() else { return super.paste(sender) }
+        if let text = board.string(forType: .string), isTaken(pasted: text) { return }
+        _ = readSelection(from: board)
     }
 
     /// The text of a paste, as a test or a host hands it: several lines go to the session as rows; one is typed.

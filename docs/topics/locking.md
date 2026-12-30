@@ -47,7 +47,9 @@ In the guide, `docs/plugin-system.md`: [Locking](../plugin-system.md#locking).
   so another board shown costs it nothing, and `ChipFade` drops the open locks (and `RefusalShake` the shakes) of the board left.
   A chip (`LockChip`: an 18-point disc with a lock, on the kinds that hold `LockedProperty`, which Locking says once for everything it puts on shapes, the chip,
   the row's lock, the menu's items, `/lock` and `/unlock`:
-  `registrar.forShapes(holding: LockedProperty.self) { lock in lock.adornment(LockChip.self) { … }; lock.contentsMark { … }; lock.contextMenuForCanvas { MenuItem(command: .lock, in: StateMenuGroup.self); MenuItem(command: .unlock, …) }; lock.slashCommands { SlashCommand("lock", command: .lock, when: { !$0.isLocked }); SlashCommand("unlock", command: .unlock, when: { $0.isLocked }) } }`,
+  `registrar.forShapes(holding: LockedProperty.self) { lock in lock.adornment(LockChip.self) { … }; lock.contentsMark { … };
+  lock.contextMenuForCanvas { MenuItem(command: .lock, in: StateMenuGroup.self); MenuItem(command: .unlock, …) };
+  lock.slashCommands { SlashCommand("lock", command: .lock, when: { !$0.isLocked }); SlashCommand("unlock", command: .unlock, when: { $0.isLocked }) } }`,
   at the right end of the row above the top edge, `.last` (a state that comes and goes, farthest out), so a title's pill stops 4 points short of it;
   lighter hovered, darker pressed; below 35%, on a shape drawn as a skeleton (a locked shape always is: it can't be edited), none: no adornment is shown there,
   so it can't be clicked) marks it, and so does a lock at the end of its row in the table of contents (a `ContentsMark` with `symbol: "lock.fill"`, "Locked",

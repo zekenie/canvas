@@ -66,8 +66,10 @@ enum CardFind {
 
 /// Tells Find when GitHub's answers change what cards say, which no commit does.
 @MainActor
-final class CardFindWatch: EditorService {
+final class CardFindWatch {
     init(editor: CanvasEditor) {
         editor.gitHub?.follow { [weak editor] ids in editor?.find?.textsDidChange(of: ids) }
     }
 }
+
+extension CardFindWatch: EditorService {}

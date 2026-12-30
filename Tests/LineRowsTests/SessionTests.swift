@@ -230,6 +230,23 @@ import TextEditing
         b.field.paste(text: "one line")
         expectEqual(b.field.string, "one line", "one line is typed")
     },
+    test("Edit ▸ Paste reads the editor's pasteboard, never the person's: one line typed at the caret, several a row a line") {
+        @MainActor func paste(_ text: String) throws -> (bench: Bench, tally: ShapeID) {
+            let b = try Bench(), id = b.tally("apples", ["red"])
+            b.pasteboard.clearContents()
+            b.pasteboard.setString(text, forType: .string)
+            b.begin(id)
+            b.field.paste(nil)
+            return (b, id)
+        }
+        let line = try paste("one line")
+        expectEqual(line.bench.field.string, "one line")
+        expectEqual(line.bench.labels(line.tally), ["red"], "typed, not written yet")
+        expectEqual(line.bench.field.undoManager?.canUndo, true, "⌘Z takes a paste back as it does typing")
+        let block = try paste("one 1\ntwo 2")
+        expectEqual(block.bench.labels(block.tally), ["red", "one", "two"])
+        expectEqual(block.bench.undoName, "Paste Entries")
+    },
     test("a block pasted over an emptied row takes its place, and the step is still Paste Entries, one undo") {
         let b = try Bench()
         let id = b.tally("apples", ["red", "green", "blue"])

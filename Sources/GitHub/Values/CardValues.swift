@@ -156,7 +156,7 @@ extension PluginRegistrar {
 /// Tells queries and formulas which cards' values have moved, as GitHub's answers change them: those that say something else than they
 /// last did, and all of a card's that is of another thing now.
 @MainActor
-final class MovedValues: EditorService {
+final class MovedValues {
     private let names: [ShapeKind: Set<String>]
     private var last: [ShapeID: (of: GitHubLink, said: LiveReading)] = [:]
     private weak var editor: CanvasEditor?
@@ -184,3 +184,5 @@ final class MovedValues: EditorService {
         queries.liveValuesMoved(moved)
     }
 }
+
+extension MovedValues: EditorService {}

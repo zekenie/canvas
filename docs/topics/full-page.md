@@ -61,6 +61,7 @@ The design is the owner's doc "Full page view" (https://claude.ai/artifact/89pan
 - **The filter** looks at a part's words, what is in it (`searchText`), then its group's name, folded for case and accents.
   The list keeps the parts that match, with the line that matched under one whose own words don't say it; the contents stay whole, the hits marked.
   While it has words ⌥↑ and ⌥↓ do nothing in the list: a part would pass ones that aren't shown.
+  VoiceOver hears how many match once the typing has rested 600 ms, by the editor's clock (`editor.scheduler`), so a test runs it by hand.
   ⌘F on a page is this filter (Find asks `editor.pages?.focusFilter()`).
 - **The way in** is `CanvasCommand.openPage` (Go › Open Full Page), on ⌘↓ ahead of Open Selection for a shape that has a page, and the button beside its name
   while it is selected alone (`OpenPageButton`, an adornment).

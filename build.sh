@@ -3,7 +3,8 @@
 # this machine). Every module becomes a static library plus a .swiftmodule, compiled with only its
 # own dependency closure on the include path, as many at once as there are cores (BUILD_JOBS), and
 # only as far as a change reaches. Every mode but `agents` first audits Package.swift and the sources, and
-# stops if the real graph differs from the declared one.
+# stops if the real graph differs from the declared one; and before that, but where it only reads the
+# graph (graph, dot, api, list), it lints the checkout (scripts/lint.py), which takes about a second.
 #
 #   ./build.sh              build build/InfiniteCanvas.app (release), with the command line in it
 #                           (build/canvas links to it) and its Quick Look extensions
@@ -128,6 +129,17 @@ if [[ ${1:-} == agents ]]; then
     print "agents: ${(j:, :)AGENT_SKILLS} in $2 (build $(<$2/build-id))"
     exit 0
 fi
+
+# The rules a line of text can show broken, before anything slower: the audit reads a changed module again.
+# Only where this folder is a checkout (and not a folder inside another's), as the lint asks git for the files.
+case ${1:-app} in
+graph|dot|api|list) ;;
+*)
+    checkout=$(git rev-parse --show-toplevel 2> /dev/null) || checkout=""
+    if [[ -n $checkout && ${checkout:A} == "${PWD:A}" ]]; then
+        python3 scripts/lint.py --quiet || die "lint failed (python3 scripts/lint.py runs it alone)"
+    fi ;;
+esac
 
 # Which layers each layer may depend on (Package.swift's header says the same in prose). Three rungs,
 # each importing its own and those below it: core, platform (what every shape gets, whatever its

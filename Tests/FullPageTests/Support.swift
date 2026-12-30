@@ -32,10 +32,11 @@ final class ManuscriptWindow {
     let notes: ShapeID
     let box: ShapeID
 
-    init(_ text: String = Manuscript.handbook, size: CGSize = CGSize(width: 1000, height: 600), more: [any CanvasPlugin] = []) throws {
+    init(_ text: String = Manuscript.handbook, size: CGSize = CGSize(width: 1000, height: 600), more: [any CanvasPlugin] = [],
+         scheduler: any Scheduler = TaskScheduler()) throws {
         editor = CanvasEditor(registry: try Registry(plugins: [KeyboardPlugin(), SelectionPlugin(), AdornmentsPlugin(), FullPagePlugin(), FixturesPlugin(),
                                                                ManuscriptPlugin(), FreezingPlugin(log: refusals)] + more),
-                              file: CanvasFile(), scheduler: TaskScheduler())
+                              file: CanvasFile(), scheduler: scheduler)
         editor.nameRoot("Shop")
         handbook = editor.add(Manuscript(text))
         notes = editor.add(Manuscript("# Only\nOne part.", name: "Notes", frame: CGRect(x: 400, y: 100, width: 200, height: 160)))

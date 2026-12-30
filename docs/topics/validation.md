@@ -118,7 +118,8 @@ In the guide, `docs/plugin-system.md`: [A tab of status lines: Validation's Issu
   2 warnings" (`ValidationPlugin.accessibleIssues`, `forEveryShape`, since every shape is checked; `ValidationStyle.errors`, `.warnings`);
   the third level says nothing, as it shows nowhere ([accessibility](accessibility.md)).
 - Types' value rule also says a note's relationship rows: more than one where a row allows one is an error on the note (`field` the row's name),
-  a Needed row left empty one of the third level, at the row's name ([relationships](relationships.md#the-check-on-a-notes-rows));
+  a Needed row left empty one of the third level,
+  at the row's name ([relationships](relationships.md#the-check-on-a-notes-rows-checksrelationchecksswift-fieldchecks));
   the index names the notes whose verdict moved and the check's `recheck` reaches them, and the check makes again the notes whose kept Only one issue says a row
   name the row is not called now (`rowErrors`), and marks stale the words of those whose kept Needed issue says it (`rowNeeded`, `recheckWords` below),
   since Validation keeps the words of each issue it holds.

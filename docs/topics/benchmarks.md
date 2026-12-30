@@ -309,7 +309,8 @@ Related: [drawing](drawing.md), [queries](queries.md), [find](find.md), [full pa
   `endReach`'s arrow is held by a session of the benchmark's own (`BenchDrag`), with the camera fitted to the board.
   Run alone with `TEST_FILTER="Relationship benchmarks" ./build.sh bench`.
   Not bench lines but unit tests with a thread-CPU bound (TypesTests' `releaseCostTests`, which run in a debug build and hold the design's figure times 8,
-  or times 12.5 for a step over 10,000 shapes, printing the measured time): `releaseFit` (the fit of a port's release between two typed notes, 100 relationship types among 1,000 types, 1 ms;
+  or times 12.5 for a step over 10,000 shapes, printing the measured time):
+  `releaseFit` (the fit of a port's release between two typed notes, 100 relationship types among 1,000 types, 1 ms;
   the whole release, the type given and the commit heard, is held to the same) and `relationshipLanding` (the drag between two types on 10,005 shapes,
   5,000 notes of each, the board's frames kept, 16 ms for the step).
 - A relationship type's delete, idle (`RelationshipBenchmarks.swift`, `Budget.endDeleteIdle`, what it holds said on it; the thread's CPU, release,

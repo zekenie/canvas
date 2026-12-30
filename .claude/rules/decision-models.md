@@ -1,6 +1,7 @@
 ---
 paths:
   - "Sources/DecisionModels/**"
+  - "Sources/DecisionCommands/**"
   - "Tests/DecisionModelsTests/**"
   - "scripts/language-rules/**"
 ---

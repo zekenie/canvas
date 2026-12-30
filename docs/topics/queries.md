@@ -199,7 +199,8 @@ In the guide, `docs/plugin-system.md`: [Queries](../plugin-system.md#queries), [
   the batch and `reads` give a plugin that keeps answers is generic.
   `canvas query`, `query-vocabulary` and `--ask` are QueryCommands' ([the command line](command-line.md) and [language models](language-models.md)).
   The shipped list has
-  `QueriesPlugin(), TitleQueriesPlugin(), BoardQueriesPlugin(), MentionQueriesPlugin(), ValidationQueriesPlugin(), TypeQueriesPlugin(), SelectionQueriesPlugin()`
+  `QueriesPlugin(), TitleQueriesPlugin(), BoardQueriesPlugin(), MentionQueriesPlugin(), ValidationQueriesPlugin(), TypeQueriesPlugin(),
+  SelectionQueriesPlugin()`
   (`TypeQueriesPlugin` adds `:is-a(S)`, the word `namesTypes` points `.Name` at, reads a type in `is` as its title, and adds `:misfit` (below);
   `ValidationQueriesPlugin` adds `:invalid`, `:warned` and `:incomplete`, each a shape with an issue of one of Validation's three levels,
   read the same way (Validation's cache while it is current, else the rules over the shape's board as the app has it), an `.onMain` word reading the editor,

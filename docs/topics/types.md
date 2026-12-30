@@ -970,7 +970,8 @@ the value left-aligned in the column after it (`›` follows a summary), as the 
   The text inks are the dot's amber and the wrong red darkened until each reads at 4.5 to 1 on a note's yellow and on white (`neededTextInk`, `wrongInk`;
   the dot stays `neededInk`).
   The value of the row `FieldChecks.typing` names for this shape is not drawn (the row's own field draws it).
-  A relation row is marked by the note's check of that row (`check.mark(at: row.relation)`, [relationships](relationships.md#the-check-on-a-notes-rows)):
+  A relation row is marked by the note's check of that row (`check.mark(at: row.relation)`,
+  [relationships](relationships.md#the-check-on-a-notes-rows-checksrelationchecksswift-fieldchecks)):
   an empty Needed row reads `add layer` in amber, a row that breaks Only one has all its pills red with the wave,
   and on a type's note a row whose end is Needed has the dot after its name (`RelationRowTemplate.isNeeded`,
   which the name column makes room for as a required field's).
@@ -1842,7 +1843,7 @@ The whole answer is a `FieldCheck` ([A note that is one](#a-note-that-is-one)); 
 two rules in `TypeValidationPlugin` read it (and `:incomplete`, Validation's word, reads what the first says: [queries](queries.md)).
 A note's relationship rows are checked too, and a subboard's and a frame's, which draw none (`FieldChecks`' `endKinds`,
 the kinds that are typeable and do not relate, made in `TypesPlugin`): a Needed row left empty is needed and a row that breaks Only one is wrong,
-at the row ([relationships](relationships.md#the-check-on-a-notes-rows)).
+at the row ([relationships](relationships.md#the-check-on-a-notes-rows-checksrelationchecksswift-fieldchecks)).
 Needed is amber and is an issue of Validation's third level, `.incomplete` (valid, and shown nowhere on the board: no ring, no Issues line,
 no table-of-contents dot, not `:invalid`, but `:incomplete`, and a run says it of a shape it did not write); wrong is red and an error;
 a warning (a type whose JSON refers to a type that is gone, or whose `$title` titles nothing) is an orange ring and an Issues line, no red and not `:invalid`.
@@ -1929,7 +1930,7 @@ a warning (a type whose JSON refers to a type that is gone, or whose `$title` ti
   [relationships](relationships.md#the-service-fieldsrelationshipindexswift)): a misfit, an end that cannot be read, a free end,
   for what the run wrote (the committed part is left out of whichever answer it comes from).
 - An arrow of a relationship type carries one more part, apart from the validator's: what its ends say
-  ([relationships](relationships.md#the-check-on-an-arrow-checksrelationcheckswift-checksrelationwordsswift-fieldchecks)).
+  ([relationships](relationships.md#the-check-on-an-arrow-checksrelationchecksswift-checksrelationwordsswift-fieldchecks)).
   A `FieldProblem` has a `locus` (a field, an end of the arrow or a row), and `placeName` and `pointer` are the one mapping Validation,
   draw and the queries say it by.
 - The rules (`TypeValidationPlugin`): the one over values asks `FieldChecks.affected(by:)` for its `affected:` (above);

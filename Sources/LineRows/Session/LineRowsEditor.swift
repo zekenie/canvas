@@ -178,6 +178,7 @@ final class LineSession<Model: LineModel>: LineRowsView {
         field.insertionPointColor = model.style.ink
         field.onKey = { [weak self] key in self?.handle(key) ?? false }
         field.onChange = { [weak self] in self?.lineChanged() }
+        field.pasteboard = { [weak self] in self?.editor.pasteboard }
         field.onPasteLines = { [weak self] text in self?.paste(text) ?? false }
         field.onPasteLine = { [weak self] line in self?.changeRow(saidBy: line) ?? false }
         field.onRows = { [weak self] action in self?.rowsAction(action) ?? false }

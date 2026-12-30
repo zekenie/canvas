@@ -31,6 +31,8 @@ When a change lands on main as one squashed commit:
 3. Add the directory to the squashed commit.
 4. End the message with the trailer `Session: history/sessions/<record>/`, above
    `Co-Authored-By`.
+5. `python3 scripts/lint.py --landing` checks the commit before main moves to it: that the trailer
+   is there and the commit holds the record it names. If it fails, amend the commit.
 
 The transcript keeps the owner's messages whole, the questions and answers, refusals, the
 assistant's prose, plans, agent briefs and git commands; it leaves tool output out. A message of

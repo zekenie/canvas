@@ -3628,7 +3628,7 @@ withObservationTracking { editor.hoveredSpot } onChange: { … }   // ShapeSpot(
 - Whoever shows something for a part because the pointer is on it says so for as long as it does,
   `editor.heldSpot = ShapeSpot(cell, on: shape)` (an answer's light, once it is lit), and takes it
   back. The hover of that shape is the part's meanwhile: no faint outline stands round the whole of
-  it, and no [ports](#connections) but the one the pointer is on.
+  it, and no [ports](#ports) but the one the pointer is on.
 
 ### The row the pointer is on
 
@@ -8097,7 +8097,7 @@ go), so re-pointing a stand-in can leave an arrow attached whose channel the new
 take. The resolved edge follows the new targets in the same commit, and `canvas query` still
 reports it, typed as the channel. The reference says so, and no more: a warning triangle trails its
 pill, and its panel says `“Order” doesn’t take note links.` (`ChannelID.pluralName` is "note
-links" for `note-link`). It isn't a [validation](#validation) rule: Connections has no Validation,
+links" for `note-link`). It isn't a [validation](topics/validation.md) rule: Connections has no Validation,
 and a rule may not read what a dynamic reference is given. References works it out from the pill's
 literal edges and `registry.accepts`, once per revision of the reference's edges
 (`ReferenceState.channelMismatch(of:)`).
@@ -13710,7 +13710,7 @@ registrar.keyHint("⌥ Hover a Type", "Show Its Instances and Subtypes", while: 
   them lit; the engine's walk is some 50 ms at 10,000 reached and 100 at 20,000, off the main actor; a
   pulse step is some 0.002 ms; a frame with the reach settled adds the dim's own cost, which grows with
   the populated strength steps, not with what's lit. `./build.sh bench` holds them (`ReachBenchmarks`,
-  [benchmarks](benchmarks.md)). It keeps nothing a commit must follow but what it matched and where that is
+  [benchmarks](topics/benchmarks.md)). It keeps nothing a commit must follow but what it matched and where that is
   drawn. A frame costs handing the core what's kept; the core strokes only what's in view.
 - **The reach** (the hover: there is no switch to it and no user default, and the one-step hover it
   replaced is gone). A hover lights

@@ -81,8 +81,6 @@ calls       [{from: [card, row or null], to: [card, row or null], count}]       
 
 A card is a type in each file it is written in (`kind` `type` where it is declared, `extension` elsewhere, titled `<type>+<file>`), a type inside a type being its outermost type's, or a file's free functions (`functions`, `name` null). A row is a method another card calls, or one that nothing calls, as the system does, and that calls another card; its `line` is the method as a class shape writes it, its labels the symbol's and an unlabeled parameter its own name (`put(key, value) → Bool`), and rows of one name are told apart by a zero-width mark, counted over all the card's methods of that name. What a macro makes is no method. A call is what a row ends up asking of another card's row, through its own card's helpers, at `count` places. A call no row leads to (made in a property, an initializer or a `deinit`, or in a helper only those reach) is from the card itself (row null), once a thing it calls, so none is dropped. An initializer is nothing a card is asked, and a type with no rows and no such call has no card. Test modules have none. A scanner that says no `cards` has no `calls` either, and the default lens draws files as notes.
 
-```
-
 A declaration's `kind` is `type`, `function`, `extension`, `value` or `other`. Its `visibility` is `public` (another module may use it), `internal` (its module's other files may) or `private` (its file only), and a file's `api` says it declares something public. A `doc` is a first sentence. Test modules are read but not drawn.
 
 ## .canvas/lens.py

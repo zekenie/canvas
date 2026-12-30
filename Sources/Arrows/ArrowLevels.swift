@@ -78,7 +78,7 @@ private final class ArrowLine {
 }
 
 @MainActor
-final class ArrowLevels: EditorService {
+final class ArrowLevels {
     private unowned let editor: CanvasEditor
 
     /// Which containers are closed, and which of them are big enough on screen for their cards to be told apart.
@@ -144,23 +144,6 @@ final class ArrowLevels: EditorService {
     }
 
     // MARK: Following the board
-
-    func documentDidChange(_ changes: ChangeSet, in editor: CanvasEditor) {
-        self.changes += 1
-        if changes.replacedDocument { isIndexed = false } else { stale.formUnion(changes.shapeIDs) }
-    }
-
-    func boardDidChange(_ change: BoardChange, in editor: CanvasEditor) {
-        changes += 1
-        isIndexed = false
-    }
-
-    func shapesDidChangeLayout(_ ids: Set<ShapeID>, in editor: CanvasEditor) {
-        changes += 1
-        stale.formUnion(ids)
-    }
-
-    func shapeTintsDidChange(in editor: CanvasEditor) { for line in ordered { line.color = nil } }
 
     /// Brings everything up to date with the board, the camera and the view: nothing where none has changed.
     private func update() {
@@ -454,6 +437,25 @@ final class ArrowLevels: EditorService {
             }
         }
     }
+}
+
+extension ArrowLevels: EditorService {
+    func documentDidChange(_ changes: ChangeSet, in editor: CanvasEditor) {
+        self.changes += 1
+        if changes.replacedDocument { isIndexed = false } else { stale.formUnion(changes.shapeIDs) }
+    }
+
+    func boardDidChange(_ change: BoardChange, in editor: CanvasEditor) {
+        changes += 1
+        isIndexed = false
+    }
+
+    func shapesDidChangeLayout(_ ids: Set<ShapeID>, in editor: CanvasEditor) {
+        changes += 1
+        stale.formUnion(ids)
+    }
+
+    func shapeTintsDidChange(in editor: CanvasEditor) { for line in ordered { line.color = nil } }
 }
 
 extension ArrowLevels: ShapeMerging {

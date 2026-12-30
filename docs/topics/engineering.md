@@ -153,7 +153,8 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   a row's gap (`KitStyle.wholeGap`, 24, so a widened row's name never runs into its type: U11, UX walk 4 firstminute-4-4), its type, a nullable's `?`;
   at least a new table's 260, at most `TableStyle.mostWholeWidth`, 560), an API as its rows do (`APIDrawing.wholeWidth`, at most 760; a draw too,
   through `ReadsWhole`): `TableDefinition`, `APIDefinition` and `ClassDefinition` say it (`wholeWidth`), so a committed line widens the shape in its step
-  ([line rows](line-rows.md)), and so does a change of an endpoint's method (`EndpointMethods.change`, written as the card's line is, through `LineModel.write`),
+  ([line rows](line-rows.md)), and so does a change of an endpoint's method (`EndpointMethods.change`, written as the card's line is,
+  through `LineModel.write`),
   and a key column made for a table,
   and the SQL paste makes each new table at it (`DrawPut.Shape.size`, as the OpenAPI paste does an API;
   a table the file has keeps its width unless the paste changes it and its new widest line needs more: then it is widened, `DrawPut.Dimensions.widens`,

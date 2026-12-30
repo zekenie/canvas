@@ -187,7 +187,7 @@ In the guide, `docs/plugin-system.md`: [Colors](../plugin-system.md#colors).
   and each keeps its color zoomed out.
   A reference holds no color of its own: its pill wears its original's, the book's `swatch(of:)` (the wash for its fill, the `solid` for its edge,
   the `ink` for its symbol, a block of `solid` at 50% zoomed out; a pill for a shape drawn as its kind looks on its own, a frame with no color, is neutral),
-  and a query's pill the color of its first match or the one every match shares ([references](references.md#color)).
+  and a query's pill the color of its first match or the one every match shares ([references](references.md#architecture)).
 
 ## A color that is a formula
 

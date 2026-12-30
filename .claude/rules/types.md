@@ -21,7 +21,6 @@ paths:
   - "Tests/StickyNotesTests/NoteLayoutTests.swift"
   - "Tests/CompositionTests/NoteRelationRowsTests.swift"
   - "Tests/CompositionTests/NoteRelationFreshTests.swift"
-  - "Tests/CompositionTests/NoteCompactTests.swift"
   - "Tests/CompositionTests/NotePlugins.swift"
   - "Tests/BenchmarkTests/LayoutBenchmarks.swift"
   - "Tests/CanvasTesting/FieldFixtures.swift"

@@ -106,6 +106,17 @@ private let first = "list: Chapter 1"
         expectEqual(w.at, "list: Chapter 9")
         expectEqual(w.body?.spot, PageSpot(part: 8))
     },
+    test("VoiceOver hears how many match once the typing rests, by the editor's clock: typing on puts it off") {
+        let clock = ManualScheduler(), w = try ManuscriptWindow(scheduler: clock)
+        w.open()
+        w.type("light")
+        clock.advance(by: .milliseconds(500))
+        w.type("house")
+        clock.advance(by: .milliseconds(500))
+        expect(w.editor.announcements.last?.contains("match") != true, w.editor.announcements.last ?? "")
+        clock.advance(by: .milliseconds(100))
+        expectEqual(w.editor.announcements.last, "1 match")
+    },
     test("typing filters by the parts' words and by what's in them, the line that matches under its row; no match says so") {
         let w = try ManuscriptWindow()
         w.open()

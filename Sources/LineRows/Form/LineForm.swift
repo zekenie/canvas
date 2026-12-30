@@ -346,6 +346,7 @@ final class LineForm<Row: Equatable>: LineFormView {
             }
             field.refusesChanges = { [weak self] in self?.refuses() ?? false }
             field.onFollow = { [weak self] target in self?.host.follows(target) ?? false }
+            field.pasteboard = { [weak self] in self?.context.editor.pasteboard }
             field.onPasteLines = { [weak self] text in self?.host.pastes(text) ?? false }
             field.placeholder = line.text.placeholder
             if card.lines[index].isLead { field.onChipPress = { [weak self] in self?.pressLead() ?? false } }

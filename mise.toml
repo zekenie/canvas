@@ -97,7 +97,13 @@ usage = 'arg "[filter]" env="TEST_FILTER" help="Run only the benchmarks whose \"
 depends = ["guard"]
 run = 'TEST_FILTER="$usage_filter" ./build.sh bench'
 
-# --- The module graph ------------------------------------------------------------------------------
+# --- The rules and the module graph ----------------------------------------------------------------
+
+[tasks.lint]
+description = "Check the rules a line of text can show broken, in about a second; --landing [COMMIT] checks a commit's Session: trailer"
+raw_args = true
+depends = ["guard"]
+run = "python3 scripts/lint.py"
 
 [tasks.audit]
 description = "Check the module graph and every import against Package.swift, compiling nothing"

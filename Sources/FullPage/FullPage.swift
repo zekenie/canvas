@@ -251,7 +251,9 @@ public struct PageChip {
     }
 }
 
-public enum PageChips: ExtensionPoint {
+public enum PageChips {}
+
+extension PageChips: ExtensionPoint {
     public typealias Contribution = @MainActor (AnyShapeRecord, CanvasEditor) -> PageChip?
     public static var owner: PluginID { .fullPage }
     public static func summary(of _: Contribution, for target: ShapeTarget) -> String { "page chip → \(target)" }

@@ -3,6 +3,7 @@ paths:
   - "build.sh"
   - "test.sh"
   - "mise.toml"
+  - "scripts/lint.py"
   - "Package.swift"
   - "Shipped/**"
   - "Sources/Canvas/Plugins/ShippedList.swift"
@@ -25,6 +26,7 @@ Details: [docs/topics/build.md](../../docs/topics/build.md), 59k characters. Sea
 
 - `Package.swift` is read as text by `build.sh` (`PARTED`, `PARTS`, `PART_USES`); SwiftPM makes nothing of it.
 - Every `build.sh` mode audits first; `./build.sh audit` does only that.
+- Every build and test run lints before it (`scripts/lint.py`, a second): a rule a pattern can hold goes there, an exception in its `allowed` with why.
 - A platform line says its module's role (`// layer: platform trait`), and the audit refuses an edge the roles forbid (an engine's or a surface's to a trait, any but a product's to an action).
 - Each product declares a `ShapeKind`, and nothing imports one (a test and `+ shipped` aside), so no product knows another.
 - A checkout's build is the app `com.example.InfiniteCanvas`, which owns board files (`LSHandlerRank` `Owner`); a worktree's is a copy, an app of its own.
@@ -34,4 +36,4 @@ Details: [docs/topics/build.md](../../docs/topics/build.md), 59k characters. Sea
 
 ## Sections
 
-[Building](../../docs/topics/build.md#building) · [The module graph and the audit](../../docs/topics/build.md#the-module-graph-and-the-audit) · [What ships](../../docs/topics/build.md#what-ships) · [The parts of a module](../../docs/topics/build.md#the-parts-of-a-module) · [Layers](../../docs/topics/build.md#layers)
+[Building](../../docs/topics/build.md#building) · [The module graph and the audit](../../docs/topics/build.md#the-module-graph-and-the-audit) · [The lint](../../docs/topics/build.md#the-lint) · [What ships](../../docs/topics/build.md#what-ships) · [The parts of a module](../../docs/topics/build.md#the-parts-of-a-module) · [Layers](../../docs/topics/build.md#layers)

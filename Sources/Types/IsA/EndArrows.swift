@@ -38,7 +38,7 @@ extension EndArrow {
 /// Keeps the arrows that are ends laid out as the index says they are: the provider's answer for each, and the announcement
 /// when it changes with no change to the arrow's own record.
 @MainActor
-final class EndArrows: EditorService {
+final class EndArrows {
     private weak var editor: CanvasEditor?
     /// What each arrow told to be an end was told, to say when it changes: a name or a rule on an end changes nothing here.
     private var told: [ShapeID: EndArrow] = [:]
@@ -91,6 +91,8 @@ final class EndArrows: EditorService {
         return role(of: record.id, in: relationships)
     }
 }
+
+extension EndArrows: EditorService {}
 
 extension TypesStyle {
     /// The step that puts a relationship type's pill on the line between its two types.

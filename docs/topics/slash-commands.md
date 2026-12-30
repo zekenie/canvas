@@ -43,7 +43,8 @@ In the guide, `docs/plugin-system.md`: [Slash commands](../plugin-system.md#slas
   `OfferedSlashCommand.otherWords`, `isCalled(_:)`): typed from their beginning, three letters or more (`SlashCommandStyle.otherWordsFrom`:
   `/ser` finds `class` by service, `/se` and `/co` don't, nor `/ice`), one of two words with a space for its hyphen too
   (`/add value` finds `value` by add-value), or, where no command is found,
-  whole with one typo, the first letter right (`/controler`, `/jobs`; `/move` is no slip of model: `isSlip`), they find it, listed once by its own name (no explanation) after every name that matches
+  whole with one typo, the first letter right (`/controler`, `/jobs`; `/move` is no slip of model:
+  `isSlip`), they find it, listed once by its own name (no explanation) after every name that matches
   as well, typed whole and followed by a space they are the command (`SlashCommandState.command(named:for:)`, the typing's Return, the choices' list),
   in the bar and on a line of a shape's text alike; a word that isn't typable as a name, is any command's name or is another command's other word refuses the
   plugin list (`invalid`).

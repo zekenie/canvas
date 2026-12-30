@@ -105,7 +105,8 @@ In the guide, `docs/plugin-system.md`: [Four nouns](../plugin-system.md#four-nou
   `adornments`, TableOfContents' `contentsMark`, Find's `findableTexts`, DetailPanel's `details` and `detailStatus`, Validation's `validate`,
   Topology's `edges`, Titles' `titlePillLook`, SlashCommands' `slashCommands`, ContextMenus' `contextMenu` and `contextMenuForCanvas`,
   the last a scope's items for the canvas, only in a menu whose every shape it reaches), so a feature says once which shapes it's on:
-  `registrar.forShapes(holding: LockedProperty.self) { lock in lock.adornment(LockChip.self) { … }; lock.contentsMark { … }; lock.contextMenuForCanvas { MenuItem(command: .lock, …); MenuItem(command: .unlock, …) }; lock.slashCommands { SlashCommand("lock", command: .lock) } }`.
+  `registrar.forShapes(holding: LockedProperty.self) { lock in lock.adornment(LockChip.self) { … }; lock.contentsMark { … };
+  lock.contextMenuForCanvas { MenuItem(command: .lock, …); MenuItem(command: .unlock, …) }; lock.slashCommands { SlashCommand("lock", command: .lock) } }`.
   `registry.reaches(target, kind)` says whether a contribution's target is for a kind (its own, every kind's, or a scope's that reaches it),
   for a reader that keeps contributions for many kinds together and picks among them for a set of shapes (ContextMenus' items for the canvas).
   A capability (`ShapeCapability`) is a protocol a definition adopts (`ShapeCapability((any BoardOwning).self)`, "adopting BoardOwning",

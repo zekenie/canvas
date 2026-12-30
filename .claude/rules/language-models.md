@@ -1,6 +1,7 @@
 ---
 paths:
   - "Sources/LanguageModels/**"
+  - "Sources/Programs/**"
   - "Tests/LanguageModelsTests/**"
   - "Sources/CanvasUI/SettingsWindow.swift"
   - "Tests/CompositionTests/SettingsWindowTests.swift"
