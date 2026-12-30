@@ -10,8 +10,8 @@ Related: [keyboard](keyboard.md), [slash commands](slash-commands.md), [detail p
 
 - **Modules**: `Scheduling` (platform, a trait) holds `Slot`, `SlotProperty` (`time-slot`, written `10:30-11:30`), `HourScale`, `Hours`, `BoardHours` and
   the plugins: `SchedulingPlugin` (the property, the service and the drag's outline, on the core alone), `SchedulingKeysPlugin` (the arrows),
-  `SchedulingCommandsPlugin` (`/schedule`, `/unschedule`) and `SchedulingDetailsPlugin` (the panel's line), apart so a list without Selection, the
-  command bar or the panel can still hold hours.
+  `SchedulingBlocksPlugin` (a block made on empty hours), `SchedulingCommandsPlugin` (`/schedule`, `/unschedule`) and
+  `SchedulingDetailsPlugin` (the panel's line), apart so a list without Selection, the command bar or the panel can still hold hours.
 - **Hours**: `registrar.hours { board, editor in … }` says where a board's lane is (`Hours`: where midnight is, the hours drawn, what else is at a time
   there); the first contribution that answers is the board's (`editor.hours(on:)`). Every board has one scale (`HourScale`: an hour 78, the lane 340 wide),
   so a shape in a slot is as big on any board.
@@ -35,7 +35,7 @@ Related: [keyboard](keyboard.md), [slash commands](slash-commands.md), [detail p
     unscheduled) can be nudged.
   - A move that isn't the pointer's, of one with a time, and a pasted or drawn copy with one, goes by the box: its top says the quarter hour
     (`Hours.slot(at:lasting:beside:)`), from a quarter hour above the first line to the lane's foot, its middle over the lane or what stands there.
-    It keeps its length, or is an hour long.
+    It keeps its length.
     Off the hours it has none.
   - While a card would take what's dragged (`editor.dropTargetID`), or it would go back (over a locked frame, `editor.refusesDrop`), nothing is outlined.
   - A slot written by anything (a command, a resize, the panel, Create Subboard) moves the shape to it; carried to another board with hours it keeps its
@@ -67,10 +67,31 @@ Related: [keyboard](keyboard.md), [slash commands](slash-commands.md), [detail p
   - What one step moves is judged left to right (`verdicts`, the release's and the drag's outline's): a shape counts beside the others
     once found on the hours, never for a slot it holds where it was dragged or pasted to, and reaches over where one moved with it stands beside it.
   - What comes from outside the file (`editor.fromOutside`) gives no time, and leaves what a step under way put somewhere waiting for its own.
+- **How long one new to the hours is** (`Hours.upToNext`): an hour (`Slot.usual`), or till the next thing there, where something starts in that hour.
+  One that starts where something is on already lies beside it for its hour, as it may lie beside the next too, and none is under a quarter hour.
+  It is the one rule for a tool's click, a drop of what had no time, a block, and a time typed with no end for what had none; what is moved with it
+  doesn't count as next, as its time is only being found.
+- **Blocks** (`Blocks.swift`): a time set aside, with a board of its own for what goes in it, made where nothing is.
+  A kind says it is what a block is, `x.madeOnHours(placement)` (`BlockPlacements`, one claim; the kind owns boards and is `SlotSized`: a subboard).
+  - *Drawn* (`DrawingBlock`, begun by Selection's `CanvasPlaces`): a drag from an empty place in the lane, down or up, each end on the quarter hour
+    nearest it or on the edge of what is there if that is nearer (`Hours.slot(from:to:beside:)`), a quarter hour at least.
+    It is outlined as a drag's slot is, beside whatever it reaches over.
+    Let go off to a side (`HourScale.labels` past the lane or what it lies beside), or with Escape, it makes nothing.
+    With ⌘ or ⇧ held the drag selects, as one that begins off the lane does, beside a meeting too: the lane alone is where a drag draws.
+  - *A double-click* on an empty place in the lane puts one down as the tool's click does (`fit`).
+  - *Let go there* (`BlockDrop`, the core's translation maker, [editor](editor.md)): something dragged that can't have a time itself, a note, goes
+    in a block at the time a shape with none would take there (`newSlot`), with all that is dragged with it, what could have had a time too (`isForBlock`).
+    What can all have a time is planned, as ever.
+    Never with a container among them (a frame lies on the hours), over a shape or in a container, with ⌘ or ⌃ held, which lays it down there,
+    nor for what lay on the lane as the drag began, till the pointer has been off it.
+  - All three write the time as the shape goes in (`makeBlock`, `isTimed`), so nothing judges it again, and are one step with the name typed.
+    A block made of what was let go is on the board itself, whatever that was in.
+    Escape with no name typed takes back a block that holds nothing (Titles' `NamedAsPlaced.isTakenBack`, `EditContext.endTakingBack`), however it was put
+    on the hours, as a stray drag makes one.
 - **Put down by a tool** (`SchedulingService.fit`, a `registrar.placementFit`): the time is written as it lands, before its name is typed, so the field
   opens over the card in the lane, and it is set right of all that's at that time; the step's close lays the others out with it.
   It goes by the shape's middle: from the half hour that point is in, or from the end of what ends between that half hour's start and the point
-  (a click just under a meeting that ends at 3:45 starts at 3:45), for `Slot.usual`.
+  (a click just under a meeting that ends at 3:45 starts at 3:45), as long as one new to the hours is.
   A click, a press dragged before it's let go (outlined meanwhile), and Return at the pointer count what's just beside as above;
   Insert in the middle of the view gives a time only where the shape lies on the hours, top and middle.
   None off the hours, on a board without them, or in a container.
@@ -100,6 +121,7 @@ Related: [keyboard](keyboard.md), [slash commands](slash-commands.md), [detail p
   One whose frame is moved with it goes as the frame does, by the frame's points.
 - **The command bar**: `/schedule 14:30` or `14:30-15:30` (`2pm`, `9`) and `/unschedule`, offered on shapes picked out on a board with hours, of a kind
   that opted in (`/unschedule` where one has a time).
+  With one picked out that can't have a time itself, and no container, `/schedule` puts them all in a block at that time.
   A read-only shape is refused (it shakes), and only a time that was written is announced.
   `Slot.typed` reads what was typed; where a day is told in halves, an unpadded hour from one to six is the afternoon's.
 - **Panel**: a line with the times, and `Unschedule`, on the kinds that hold the property.
@@ -112,4 +134,6 @@ Related: [keyboard](keyboard.md), [slash commands](slash-commands.md), [detail p
 - Drive a drag by the pointer and the commands by `SlashCommandState.run(_:for:with:)`; no test reads the person's calendar.
 - Blocks with frames about them (carried, drawn over, let go across an edge, moved by keys) are CompositionTests' `framedBlocksShippedTests`;
   there an arrow key's step closes only once the key is up (`editor.keyUp`).
+- A block's tests have a crate for what one is and a drawer for what can't have a time (`Desk(blocks: true)`: `blockTests`, `blockDropTests`), and
+  the shipped board, its name typed, is CompositionTests' `dayBlockShippedTests`.
 - A pull request's short card is held in `GitHubTests` (`CardSlotTests`), a subboard's in `SubboardsTests` (`slotCardTests`).

@@ -20,7 +20,9 @@ In the guide, `docs/plugin-system.md`: [The detail panel](../plugin-system.md#th
   or with `in: SomeTab.self` in a tab that shows only while the shape has lines there (Validation's Issues tab, `ValidationDetailsPlugin`),
   and whose title in the strip follows its worst line's symbol while that warns or errs (`layout.alert(in:)`); a line may carry buttons (`DetailStatus.actions`,
   `DetailStatusAction`s, drawn under it by `StatusList` as a `DetailStatusLine`'s: Validation's issues' Ignore and Show Rule),
-  and two lines are the same when their text, tone and buttons' titles are (`==` and `hash` by hand),
+  one of which may open a menu, titled with what is picked in it (`DetailStatusAction(_:of:menu:)` of `DetailMenuItem`s: the Calendar kit's, which calendar a
+  block is on),
+  and two lines are the same when their text, tone and buttons' titles are, and what their menus list, have picked and are of (`==` and `hash` by hand),
   so the panel draws a shape again for a button that comes or goes and not for a closure made anew.
   A tab is a type (`DetailTab`) any plugin may declare, and its `order` (an `Order`, [plugins and kinds](plugins-and-kinds.md)) says where it goes among a
   shape's tabs: by default where it first appears (a kind's own contributions first, then the rest in plugin order: Types' Types tab,

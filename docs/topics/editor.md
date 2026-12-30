@@ -324,6 +324,11 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   `dropTargetID` stays set through the commits of the release, so a service hearing them knows nothing is laid down, and is nil once the session is over,
   however it ends;
   the report's `translation taker`, one claim; CanvasTests' TranslationTakerTests);
+  the translation maker (`registrar.translationMaker { editor, start in … }`, which Scheduling claims: what is made of what's dragged, let go where nothing
+  takes it, a block on a day's empty hours; a `TranslationMaker`, asked `makes(for:in:)` after the taker has said nothing is there,
+  and while it would, `editor.makesOnDrop`, it draws, the hint is down and the adjuster is neither asked nor drawn;
+  the release puts what moved back and then has it `make(in:)`, as a taker's, one that makes nothing leaving it back, gliding;
+  the report's `translation maker`, one claim; CanvasTests' `translationMakerTests`);
   the pointer of the press under way, till the step it makes has closed, `editor.pressPointer`, nil otherwise: how a service that hears a commit tells what
   a pointer drags, and where it is, from what a key, a command or an agent moved;
   the resize adjuster (`registrar.resizeAdjuster { editor, start in … }`, which Snapping claims too, `ResizeAdjusting.swift`:

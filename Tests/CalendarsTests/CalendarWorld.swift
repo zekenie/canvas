@@ -70,7 +70,7 @@ final class CalendarWorld {
         let opened = Pages()
         self.opened = opened
         hub = CalendarHub(source: wrapping(source), clock: { clock.now }, zone: { clock.zone }, choices: choices) { opened.pages.append($0) }
-        registry = try Registry(plugins: kitPlugins(hub) + [LinksPlugin(), PocketsPlugin(), PlanPlugin(), FreezingPlugin(log: refusals)])
+        registry = try Registry(plugins: kitPlugins(hub) + [LinksPlugin(), PocketsPlugin(), PlanPlugin(), ParcelPlugin(), FreezingPlugin(log: refusals)])
     }
 
     /// A file of some days, as File ▸ New makes one: its days, and nothing on them.

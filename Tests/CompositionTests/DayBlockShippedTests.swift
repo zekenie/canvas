@@ -44,6 +44,12 @@ import Titles
         return try require(editor.document.shapes.last { $0.kind == Subboard.kind }).id
     }
 
+    func field() throws -> EditingTextView {
+        let field = try require(editor.makeEditingView()?.view as? TitleField).field
+        return field
+    }
+    func escape() throws { try field().doCommand(by: #selector(NSResponder.cancelOperation(_:))) }
+
     func name(_ text: String) throws {
         let field = try require(editor.makeEditingView()?.view as? TitleField).field
         field.insertText(text, replacementRange: NSRange(location: 0, length: 0))
@@ -92,7 +98,108 @@ private let dayStart: Date = {
 }()
 
 @MainActor let dayBlockShippedTests = Suite("Time set aside on a day, as shipped", [
-    test("a board put down at a time has it before its name is typed, and is named and undone as one step; Escape leaves it with no name") {
+    test("a block drawn on empty hours, double-clicked there or made of a note let go there is named as it lands; Escape takes an empty one back") {
+        let desk = try BlockDesk(), editor = desk.editor
+        @MainActor func boards() -> [ShapeID] { editor.document.shapes.filter { $0.kind == Subboard.kind }.map(\.id) }
+        @MainActor func draw(_ from: Double, _ to: Double) {
+            desk.desk.h.press(at: desk.desk.h.view(desk.at(from)))
+            desk.desk.h.drag(to: desk.desk.h.view(desk.at((from + to) / 2)))
+            desk.desk.h.drag(to: desk.desk.h.view(desk.at(to)))
+            desk.desk.h.release()
+        }
+        let last = editor.undoHistory.undoName
+        draw(16, 17.5)
+        let drawn = try require(boards().first)
+        expectEqual(editor.editingShapeID, drawn)
+        try desk.name("Writing")
+        expectEqual(desk.slot(drawn), Slot("16:00-17:30"))
+        expectEqual(editor.document[drawn]?[TitleProperty.self], "Writing")
+        editor.undo()
+        expectEqual(boards(), [], "one step, its name with it")
+        expectEqual(editor.undoHistory.undoName, last)
+
+        draw(16, 17.5)
+        try desk.escape()
+        expectEqual(boards(), [])
+        expect(editor.undoHistory.undoName == last && editor.editingShapeID == nil)
+        draw(16, 17.5)
+        try desk.field().insertText("Read", replacementRange: NSRange(location: 0, length: 0))
+        try desk.escape()
+        expectEqual(editor.document[try require(boards().first)]?[TitleProperty.self], "Read", "a name typed stays")
+        editor.undo()
+
+        desk.desk.h.click(at: desk.desk.h.view(desk.at(12.2)))
+        desk.desk.h.click(at: desk.desk.h.view(desk.at(12.2)), clickCount: 2)
+        let clicked = try require(boards().first)
+        expectEqual(desk.slot(clicked), Slot("12:00-13:00"))
+        try desk.name("Lunch")
+        editor.undo()
+
+        let note = desk.note("Ask sam", CGPoint(x: desk.meeting.maxX + 300, y: desk.meeting.minY))
+        try desk.drag(note, to: desk.at(13.25))
+        let round = try require(boards().first)
+        expectEqual(desk.slot(round), Slot("13:15-14:00"), "till the meeting")
+        expectEqual(desk.inside(round), [note])
+        try desk.escape()
+        expectEqual(boards(), [round], "it holds the note")
+        editor.undo()
+        expectEqual(boards(), [])
+        expect(editor.document[note] != nil)
+    },
+    test("a board and a pull request put on a calendar have an event each and that calendar's color; no script puts one on") {
+        let desk = try BlockDesk(), editor = desk.editor
+        let block = try desk.press()
+        try desk.name("Write the memo")
+        let pull = desk.pull(431, CGPoint(x: desk.meeting.maxX + 300, y: desk.meeting.minY))
+        try desk.drag(pull, to: desk.at(12))
+        let edges = try [block, pull].map { id in
+            let frame = try require(editor.shapeContext.frame(of: id))
+            return desk.desk.h.view(CGPoint(x: frame.minX + 2, y: frame.midY))
+        }
+        @MainActor func colors() -> [NSColor?] {
+            let picture = renderBitmap(editor, size: CGSize(width: 1400, height: 900))
+            return edges.map { picture.colorAt(x: Int($0.x), y: Int($0.y))?.usingColorSpace(.deviceRGB) }
+        }
+        editor.selection = nil
+        let plain = colors()
+        for id in [block, pull] {
+            _ = try? drawnInProcess("\(id == block ? "subboard" : "pull-request") #\(id) on-calendar: {\"block\": \"\(id)\", \"calendar\": \"w\"}", on: editor)
+            expect(editor.document[id]?[OnCalendarProperty.self] == nil, "a script can't")
+        }
+        let work = try require(desk.desk.source.calendars.first)
+        editor.calendar!.putOn(work, [block, pull])
+        expectEqual(editor.undoHistory.undoName, "Put on Calendar")
+        desk.desk.settle { desk.desk.source.events.count == 3 && !desk.desk.hub.isAtWork }
+        let made = desk.desk.source.events.filter { $0.key != EventKey("webhooks") }.sorted { $0.start < $1.start }
+        expectEqual(made.map { $0.start.timeIntervalSince(dayStart) / 3600 }, [12, 16])
+        expectEqual(made.last?.title, "Write the memo")
+        expect(made.first?.title.contains("431") == true, made.first?.title ?? "")
+        expectEqual(editor.document.shapes.filter { $0.kind == MeetingCard.kind }.count, 1, "neither is a meeting too")
+        editor.selection = nil
+        for (before, now) in zip(plain, colors()) {
+            let now = try require(now)
+            expect(before != now && now.blueComponent > now.redComponent + 0.3, "\(now)")
+        }
+        editor.transact { $0.update(pull) { $0[SlotProperty.self] = Slot("11:00-12:00") } }
+        desk.desk.settle { desk.desk.source.writes.count == 3 && !desk.desk.hub.isAtWork }
+        editor.undoHistory.seal()
+        editor.transact("Delete") { $0.delete([block, pull]) }
+        desk.desk.settle { desk.desk.source.events.count == 1 && !desk.desk.hub.isAtWork }
+        expectEqual(desk.desk.source.events.map(\.title), ["Webhooks design"])
+    },
+    test("a note let go on a meeting or a block goes in that, and a frame lies on the hours as it did") {
+        let desk = try BlockDesk()
+        let block = try desk.press()
+        try desk.name("Reviews")
+        let right = desk.meeting.maxX + 300, note = desk.note("Ask sam", CGPoint(x: right, y: desk.meeting.minY))
+        expectEqual(try desk.drag(note, to: desk.at(16.25)), block)
+        expectEqual(desk.inside(block), [note])
+        let frame = desk.add(AnyShapeRecord(ShapeRecord(Frame(frame: CGRect(x: right, y: desk.meeting.minY, width: 300, height: 60)))))
+        try desk.drag(frame, to: desk.at(12))
+        expectEqual(desk.editor.document.shapes.filter { $0.kind == Subboard.kind }.count, 1)
+        expect(desk.editor.document[frame]?.container == nil)
+    },
+    test("a board put down at a time has it before its name is typed, and is named and undone as one step") {
         let desk = try BlockDesk()
         let before = desk.editor.file
         let block = try desk.press()

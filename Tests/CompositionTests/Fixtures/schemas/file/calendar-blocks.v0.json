@@ -1,0 +1,77 @@
+{
+  "examples": [
+    [
+      {
+        "block": "A0BE2920-59E8-4626-8580-F0017CD020D2",
+        "calendar": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3019",
+        "calendarName": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1200",
+        "end": "2026-01-02T03:04:05Z",
+        "event": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8619",
+        "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2714",
+        "start": "2026-01-02T03:04:05Z",
+        "title": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9357",
+        "when": "2026-12-28 14:00-15:00",
+        "zone": "America/New_York"
+      },
+      {
+        "block": "F6852BB9-881D-4400-88D8-A4C3F2DA4B4C",
+        "calendar": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 7289",
+        "calendarName": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2262",
+        "end": "2026-01-02T03:04:05Z",
+        "event": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3289",
+        "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9060",
+        "start": "2026-01-02T03:04:05Z",
+        "title": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2671",
+        "when": "2026-12-28",
+        "zone": "America/New_York"
+      }
+    ]
+  ],
+  "schema": {
+    "items": {
+      "properties": {
+        "block": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "calendar": {
+          "type": "string"
+        },
+        "calendarName": {
+          "default": "",
+          "type": "string"
+        },
+        "end": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "event": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "start": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "type": "string"
+        },
+        "when": {
+          "examples": ["2026-12-28 14:00-15:00", "2026-12-28"],
+          "type": "string"
+        },
+        "zone": {
+          "examples": ["America/New_York"],
+          "type": "string"
+        }
+      },
+      "required": ["block", "calendar", "when", "zone", "start", "end"],
+      "type": "object"
+    },
+    "type": "array"
+  },
+  "steps": []
+}

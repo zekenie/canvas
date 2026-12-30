@@ -222,3 +222,93 @@ struct TakerDesk {
         expect(report.contains("taker         translation taker"), report)
     },
 ])
+
+// The translation maker (`registrar.translationMaker`): what Scheduling claims, here a fixture that puts what is let go past
+// x 90 away, as made into something, and draws while it would.
+
+@MainActor
+final class MakerLog {
+    var asked = 0, made: [[ShapeID]] = [], origins: [CGPoint?] = [], draws = 0, makes = true
+}
+
+@MainActor
+private final class FarMaker: TranslationMaker {
+    let log: MakerLog, ids: [ShapeID]
+    init(log: MakerLog, ids: [ShapeID]) { (self.log, self.ids) = (log, ids) }
+
+    func makes(for pointer: Pointer, in editor: CanvasEditor) -> Bool {
+        log.asked += 1
+        return pointer.world.x > 90 && !pointer.modifiers.contains(.command)
+    }
+
+    func make(in editor: CanvasEditor) -> Bool {
+        log.made.append(ids)
+        log.origins = ids.map { editor.document[$0]?.box?.origin }
+        guard log.makes else { return false }
+        editor.transact("Make") { $0.delete(Set(ids)) }
+        return true
+    }
+
+    func draw(in context: OverlayContext) { log.draws += 1 }
+}
+
+@MainActor let translationMakerTests = Suite("Translation maker", [
+    test("Where nothing takes what's dragged it's asked, and while it would make something nothing says where they'd be laid down") {
+        let log = MakerLog(), taker = TakerLog(), adjuster = AdjusterLog(), picks = Picks()
+        let h = try EditorHarness(plugins: [FixturesPlugin(), CorralsPlugin(), gridPlugin(adjuster), takerPlugin(taker), dragPlugin(picks),
+                                            Contributor(id: "maker") { $0.translationMaker { _, start in FarMaker(log: log, ids: start.ids) } }])
+        let disc = h.add(Disc(CGRect(x: 100, y: 0, width: 60, height: 60)))
+        _ = h.add(Corral(CGRect(x: 200, y: 0, width: 200, height: 200)))
+        let box = h.add(Box(CGRect(x: 0, y: 0, width: 20, height: 20)))
+        h.editor.undoHistory.seal()
+        let before = h.editor.document
+        h.press(at: CGPoint(x: 5, y: 5))
+        h.drag(to: CGPoint(x: 7, y: 5))
+        expectEqual(log.asked, 0, "short of the threshold")
+        h.drag(to: CGPoint(x: 133, y: 33))
+        expectEqual(h.editor.dropTargetID, disc)
+        expect(!h.editor.makesOnDrop)
+        expectEqual(log.asked, 0, "the disc takes it")
+        h.drag(to: CGPoint(x: 253, y: 33))
+        expect(h.editor.makesOnDrop)
+        expectEqual(h.editor.hintedShapeID, nil, "though a corral is there")
+        expectEqual(h.editor.document[box]?.box?.origin, CGPoint(x: 248, y: 28), "the pointer's")
+        let draws = adjuster.draws
+        _ = renderBitmap(h.editor, size: CGSize(width: 400, height: 300))
+        expectEqual(adjuster.draws, draws)
+        expectEqual(log.draws, 1)
+        h.hold(.command)
+        expect(!h.editor.makesOnDrop)
+        h.hold([])
+        h.wait(400)
+        expect(h.editor.makesOnDrop)
+        h.release()
+        expect(!h.editor.makesOnDrop)
+        expectEqual(log.made, [[box]])
+        expectEqual(log.origins, [CGPoint(x: 0, y: 0)])
+        expectEqual(taker.put, [])
+        h.editor.undo()
+        expectEqual(h.editor.document, before, "one step")
+
+        log.makes = false
+        h.press(at: CGPoint(x: 5, y: 5))
+        h.drag(to: CGPoint(x: 253, y: 33))
+        h.release()
+        expectEqual(h.editor.document, before)
+        expectEqual(h.editor.drawingOffset(of: box), CGPoint(x: 248, y: 28), "back, gliding")
+        h.press(at: CGPoint(x: 5, y: 5))
+        h.drag(to: CGPoint(x: 253, y: 33))
+        h.escape()
+        expect(!h.editor.makesOnDrop)
+        h.release()
+        expectEqual(log.made.count, 2)
+    },
+    test("two plugins can't both claim it, and the report says who does") {
+        expectThrows(RegistryError.conflict(point: "TranslationMakers", key: "the translation maker", plugins: ["x", "y"])) {
+            _ = try Registry(plugins: [Contributor(id: "x") { $0.translationMaker { _, _ in nil } },
+                                       Contributor(id: "y") { $0.translationMaker { _, _ in nil } }])
+        }
+        let report = try Registry(plugins: [FixturesPlugin(), Contributor(id: "maker") { $0.translationMaker { _, _ in nil } }]).report
+        expect(report.contains("translation maker"), report)
+    },
+])

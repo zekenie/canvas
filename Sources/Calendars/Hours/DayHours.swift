@@ -22,7 +22,7 @@ extension PluginRegistrar {
         overlay(NowLineOverlay())
         boardArea { board, editor in DayHoursArea.of(board, in: editor) }
         hostOverlay(alignment: .bottom) { editor, exit in CalendarNotice(editor: editor, onExit: exit) }
-        command(.calendarAccess, title: HoursStyle.accessCommand, in: ViewMenu.Panels.self,
+        command(.calendarAccess, title: CalendarWords.access, in: ViewMenu.Panels.self,
                 isEnabled: { $0.editor.showsAccessNotice }) { $0.editor.calendar?.hub.askForAccess() }
     }
 

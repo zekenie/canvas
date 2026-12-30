@@ -215,6 +215,9 @@ final class SchedulingService {
         return lying
     }
 
+    /// A shape about to be put down with its time written on it.
+    func isTimed(_ id: ShapeID) { fitted.insert(id) }
+
     private func place(_ ids: [ShapeID]) {
         for id in ids { pending[id]?.placed = true }
     }
@@ -434,6 +437,8 @@ final class SchedulingService {
                 still += Hours.taken(by: [before[SlotProperty.self] == now[SlotProperty.self] ? now : record])
             }
         }
+        // What one new to the hours stops at: never what is dragged there with it, whose time is only being found.
+        let there = still
         func corner(_ record: AnyShapeRecord) -> (CGFloat, CGFloat, String) {
             (record.box?.minX ?? 0, record.box?.minY ?? 0, record.id.description)
         }
@@ -442,8 +447,8 @@ final class SchedulingService {
             var stood: CGFloat?
             if board == item.board, item.before?[SlotProperty.self] != nil, let x = item.before?.box?.minX { stood = x + HourScale.lane }
             let slot = item.dragged && !item.carried && grab != nil
-                ? pointed(now, grab: grab!, in: hours, beside: still, stood: stood, parked: parked[now.id] == true)
-                : left(now, in: hours, beside: stood.map { still + [Hours.Taken(slot: Slot(start: 0, end: Slot.day), maxX: $0)] } ?? still)
+                ? pointed(now, grab: grab!, in: hours, beside: still, next: there, stood: stood, parked: parked[now.id] == true)
+                : left(now, in: hours, next: there, beside: stood.map { still + [Hours.Taken(slot: Slot(start: 0, end: Slot.day), maxX: $0)] } ?? still)
             // It reaches over where one moved along with it stands beside it, as two side by side do.
             if let slot, let x = now.box?.minX { still.append(Hours.Taken(slot: slot, maxX: x + HourScale.lane + HourScale.gap + HourScale.lane / 2)) }
             return (now, slot)
@@ -451,25 +456,33 @@ final class SchedulingService {
     }
 
     /// The slot a shape takes where it lies, by its top and its middle.
-    private func left(_ now: AnyShapeRecord, in hours: Hours, beside: [Hours.Taken]) -> Slot? {
-        frame(of: now).flatMap { hours.slot(at: $0, lasting: now[SlotProperty.self]?.minutes ?? Slot.usual, beside: beside) }
+    private func left(_ now: AnyShapeRecord, in hours: Hours, next there: [Hours.Taken], beside: [Hours.Taken]) -> Slot? {
+        guard let frame = frame(of: now) else { return nil }
+        let was = now[SlotProperty.self], slot = hours.slot(at: frame, lasting: was?.minutes ?? Slot.usual, beside: beside)
+        return was == nil ? slot.flatMap { hours.newSlot($0, at: frame.midX, beside: beside, next: there, isBeside: false) } : slot
     }
 
     /// The same under a pointer's drag: each shape goes by the point of it that the pointer is at in the one pressed (`grab`), which
     /// has to be over the lane or what stands there, or just beside that. One with no time starts on the quarter hour nearest the
-    /// point; one with a time, on the one its top is nearest.
-    private func pointed(_ now: AnyShapeRecord, grab: CGPoint, in hours: Hours, beside others: [Hours.Taken], stood: CGFloat?,
-                         parked: Bool) -> Slot? {
+    /// point (`newSlot`); one with a time, on the one its top is nearest.
+    private func pointed(_ now: AnyShapeRecord, grab: CGPoint, in hours: Hours, beside others: [Hours.Taken], next there: [Hours.Taken],
+                         stood: CGFloat?, parked: Bool) -> Slot? {
         guard let origin = now.box?.origin else { return nil }
-        let was = now[SlotProperty.self]
-        let slot = was.map { hours.slot(atHeight: origin.y, less: HourScale.inset, lasting: $0.minutes) }
-            ?? hours.slot(atHeight: origin.y + grab.y, lasting: Slot.usual)
-        guard let slot else { return nil }
+        guard let was = now[SlotProperty.self] else {
+            return newSlot(at: origin + grab, in: hours, beside: others, next: there, parked: parked)
+        }
+        guard let slot = hours.slot(atHeight: origin.y, less: HourScale.inset, lasting: was.minutes) else { return nil }
         let x = origin.x + grab.x
         if hours.holds(x, during: slot, beside: others) || stood.map({ x >= hours.lane.minX && x <= $0 }) == true { return slot }
-        // One with a time is as wide as the lane: it is still there while its own middle is, however far to the side it is held.
-        if was != nil, hours.holds(origin.x + HourScale.lane / 2, during: slot, beside: others) { return slot }
+        // It is as wide as the lane: it is still there while its own middle is, however far to the side it is held.
+        if hours.holds(origin.x + HourScale.lane / 2, during: slot, beside: others) { return slot }
         return !parked && hours.isBeside(x, during: slot, beside: others) ? slot : nil
+    }
+
+    /// The slot what has no time takes with the pointer at `point`: from the quarter hour nearest it, an hour or till what is next there
+    /// (`next`; `others` with none said). Nil off the hours and what stands at that time, but for just beside that, unless it's `parked`.
+    func newSlot(at point: CGPoint, in hours: Hours, beside others: [Hours.Taken], next there: [Hours.Taken]? = nil, parked: Bool = false) -> Slot? {
+        hours.slot(atHeight: point.y, lasting: Slot.usual).flatMap { hours.newSlot($0, at: point.x, beside: others, next: there, isBeside: !parked) }
     }
 
     /// From the corner of the shape pressed to the pointer, among what the drag moved: the frontmost under it, else the nearest.
@@ -496,7 +509,7 @@ final class SchedulingService {
             guard let origin = item.put else { continue }
             func isBeside(_ corner: CGPoint) -> Bool {
                 let point = corner + grab
-                guard let slot = over.hours.slot(atHeight: point.y, lasting: Slot.usual) else { return false }
+                guard let slot = newSlot(at: point, in: over.hours, beside: over.others) else { return false }
                 return over.hours.isBeside(point.x, during: slot, beside: over.others)
             }
             // A copy was nowhere before the drag.
@@ -518,10 +531,10 @@ final class SchedulingService {
         item.dragged && (!item.carried || (item.before ?? editor.document[id])?[SlotProperty.self] != nil)
     }
 
-    /// The slots the shapes under the pointer would take, each outlined with its times; nothing while a card would take them, or
-    /// they'd go back (over a locked frame).
+    /// The slots the shapes under the pointer would take, each outlined with its times; nothing while a card would take them, a block
+    /// be made of them, or they'd go back (over a locked frame).
     func drawPreview(in context: OverlayContext) {
-        guard editor.session != nil, editor.dropTargetID == nil, !editor.refusesDrop, pending.contains(where: { isOutlined($0.key, $0.value) }),
+        guard editor.session != nil, editor.dropTargetID == nil, !editor.makesOnDrop, !editor.refusesDrop, pending.contains(where: { isOutlined($0.key, $0.value) }),
               let over = surroundings() else { return }
         var outlined = over.others
         var slots = verdicts(pending, on: over.board, in: over.hours, beside: over.others, grab: grab(), parked: parked)
@@ -563,8 +576,7 @@ final class SchedulingService {
     private func put(_ frame: CGRect, in hours: Hours, beside others: [Hours.Taken], byPointer: Bool) -> Slot? {
         guard byPointer || hours.slot(at: frame, lasting: Slot.usual, beside: others) != nil,
               let slot = hours.slot(putAt: frame.midY, beside: others) else { return nil }
-        let isOn = hours.holds(frame.midX, during: slot, beside: others) || byPointer && hours.isBeside(frame.midX, during: slot, beside: others)
-        return isOn ? slot : nil
+        return hours.newSlot(slot, at: frame.midX, beside: others, isBeside: byPointer)
     }
 
     /// A shape a tool put down on a day's hours, written with the time it was put at and set where that lies, right of whatever is
@@ -585,15 +597,26 @@ final class SchedulingService {
 
     // MARK: By a command
 
-    /// Gives every one of `ids` that can have one the time typed, keeping its length where only a start was, and puts them on the hours.
+    /// Gives every one of `ids` that can have one the time typed, keeping its length where only a start was, and puts them on the hours. With
+    /// one among them that can't (a note), all of them go in a block at that time (`isForBlock`).
     func schedule(_ ids: [ShapeID], at text: String) {
         let board = editor.board
         guard let hours = editor.hours(on: board) else { return }
+        /// Where nobody has said how long, and it had no time, it stops at what is next.
+        func new(_ slot: Slot, but moving: Set<ShapeID>) -> Slot {
+            Slot.saysEnd(text) ? slot : hours.upToNext(slot, beside: others(but: moving))
+        }
+        if makesBlocks, isForBlock(ids) {
+            guard let slot = Slot.typed(text).map({ new($0, but: Set(ids)) }), makeBlock(at: slot, taking: ids) else { return }
+            editor.revealIfOffscreen(editor.selectedShapeIDs)
+            return editor.announce(slot.times())
+        }
         var given: [ShapeID: Slot] = [:], refused: Set<ShapeID> = []
         for id in ids {
-            guard let record = editor.document[id], isSchedulable(record.kind),
-                  let slot = Slot.typed(text, lasting: record[SlotProperty.self]?.minutes ?? Slot.usual) else { continue }
-            if editor.isReadOnly(id) { refused.insert(id) } else { given[id] = slot }
+            guard let record = editor.document[id], isSchedulable(record.kind) else { continue }
+            let was = record[SlotProperty.self]
+            guard let slot = Slot.typed(text, lasting: was?.minutes ?? Slot.usual) else { continue }
+            if editor.isReadOnly(id) { refused.insert(id) } else { given[id] = was == nil ? new(slot, but: Set(ids)) : slot }
         }
         if !refused.isEmpty { editor.refuseChanges(to: refused) }
         guard !given.isEmpty else { return }

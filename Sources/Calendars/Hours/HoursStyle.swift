@@ -4,7 +4,6 @@ import AppKit
 @MainActor
 enum HoursStyle {
     static let todayCommand = "Today"
-    static let accessCommand = "Calendar Access…"
     static let refused = "Calendar access is off"
     static let openSettings = "System Settings…"
 

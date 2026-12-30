@@ -325,6 +325,12 @@ public final class CanvasEditor {
     /// The drag's, till it's let go: which shape would take what it moves where the pointer rests, asked as the lit one changes.
     @ObservationIgnored var lookForDropTarget: (@MainActor () -> ShapeID?)?
 
+    /// Whether something would be made of what the drag under way moves, were it let go now (`registrar.translationMaker`: a block on
+    /// a day's hours): what shows where the drag would leave the shapes shows nothing meanwhile, and what makes it shows that.
+    public internal(set) var makesOnDrop = false {
+        didSet { if makesOnDrop != oldValue { setNeedsDisplay() } }
+    }
+
     /// Whether what the drag under way moves would go back, were it let go now: a read-only container is under it, or one that
     /// refuses it. What shows where the drag would leave the shapes shows nothing meanwhile.
     public internal(set) var refusesDrop = false {
@@ -395,7 +401,7 @@ public final class CanvasEditor {
         set {
             runningSession = newValue
             // The drag it was lit for is over, however it ended.
-            if newValue == nil { (dropTargetID, lookForDropTarget, refusesDrop) = (nil, nil, false) }
+            if newValue == nil { (dropTargetID, lookForDropTarget, makesOnDrop, refusesDrop) = (nil, nil, false, false) }
             // A press's drag goes by where shapes are: a glide under way ends there.
             if newValue != nil { endGlides() }
             if (newValue != nil) != isPressing { isPressing = newValue != nil }
@@ -2067,7 +2073,10 @@ public final class CanvasEditor {
     /// (a command, a draw, a group) or something else is ending the session (undo, redo, a board
     /// shown, the file replaced): that owns the step.
     /// `discarding: false` (a draw) never asks.
-    public func endEditing(discarding: Bool = true) {
+    public func endEditing(discarding: Bool = true) { endEditing(discarding: discarding, takingBack: false) }
+
+    /// The same; `takingBack`, a shape that holds nothing is deleted there whatever its kind answers (`EditContext.endTakingBack`).
+    func endEditing(discarding: Bool = true, takingBack: Bool) {
         guard let id = editingShapeID else { return }
         // While the editing view still stands, so the keyboard goes back to it, and the host then
         // takes it from there.
@@ -2087,11 +2096,15 @@ public final class CanvasEditor {
         delegate?.editorEditingDidChange(self)
         setNeedsDisplay()
         if mayDiscard, let record = document[id], !record.isOpaque,
-           (registry.definition(for: record.kind) as? any Editable)?.erasedDiscardsWhenEditingEnds(record) == true {
+           takingBack && holdsNothing(id) || (registry.definition(for: record.kind) as? any Editable)?.erasedDiscardsWhenEditingEnds(record) == true {
             transact(nil, coalescing: nil, origin: .editing) { $0.delete([id]) }
         }
         undoHistory.editingEnded()
         for service in serviceOrder { service.editingDidEnd(id, in: self) }
+    }
+
+    private func holdsNothing(_ id: ShapeID) -> Bool {
+        file[BoardID(owner: id)].shapes.isEmpty && document.contents(of: id, containingKinds: registry.containingKinds).isEmpty
     }
 
     /// Every service of a rehearsal hears whose it is (`rehearsalDidBegin`), in order.

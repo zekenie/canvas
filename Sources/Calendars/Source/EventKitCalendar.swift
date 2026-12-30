@@ -1,9 +1,9 @@
 import EventKit
 import Foundation
 
-/// The Mac's own calendars (EventKit): the person's accounts, as Calendar has them. It asks to read them and nothing more, though macOS
-/// has no such permission, only full access. Made as the app starts and by Quick Look, so making it touches nothing: the store is made
-/// as the calendar is first asked for or read.
+/// The Mac's own calendars (EventKit): the person's accounts, as Calendar has them. It reads them, and writes an event only for a block
+/// the person put on one (`write`), found again by its key and looked at before anything of it is changed. Made as the app starts and by
+/// Quick Look, so making it touches nothing: the store is made as the calendar is first asked for or read.
 ///
 /// All of it is on one queue of its own, since a reading holds its thread until the calendar has answered. No object of EventKit's is
 /// kept past a call: each is only good until the calendar next changes. What is decided about an event is in `EventFacts`.
@@ -43,6 +43,22 @@ public actor EventKitCalendar {
         facts.organizer = event.organizer.map(person)
         if event.hasAttendees { facts.attendees = (event.attendees ?? []).map(person) }
         return facts
+    }
+
+    private static func name(of calendar: EKCalendar) -> CalendarName {
+        let isSubscribed = calendar.isSubscribed || calendar.type == .subscription || calendar.type == .birthday
+        return CalendarName(id: calendar.calendarIdentifier, title: calendar.title, color: ColorText.of(calendar.cgColor), isSubscribed: isSubscribed,
+                            isWritable: !isSubscribed && calendar.allowsContentModifications, account: calendar.source?.title ?? "")
+    }
+
+    /// The event a change is of, if it still says what it's to: looked for at the time it's to be at, so one of a series is that one.
+    private func event(_ key: EventKey, saying words: EventWords, in store: EKEventStore) -> EKEvent? {
+        guard let calendar = store.calendar(withIdentifier: words.calendar) else { return nil }
+        let name = Self.name(of: calendar)
+        return store.events(matching: store.predicateForEvents(withStart: words.start, end: words.end, calendars: [calendar])).first { event in
+            guard let facts = Self.facts(of: event, in: name).event(in: .current) else { return false }
+            return facts.key == key && facts.isAs(words)
+        }
     }
 
     private static func person(_ person: EKParticipant) -> EventFacts.Person {
@@ -85,8 +101,7 @@ extension EventKitCalendar: CalendarSource {
         let all = store.calendars(for: .event)
             .map { calendar in
                 (calendar, account: calendar.source?.title ?? "",
-                 name: CalendarName(id: calendar.calendarIdentifier, title: calendar.title, color: ColorText.of(calendar.cgColor),
-                                    isSubscribed: calendar.isSubscribed || calendar.type == .subscription || calendar.type == .birthday))
+                 name: Self.name(of: calendar))
             }
             .sorted { ($0.name.isSubscribed ? 1 : 0, $0.account, $0.name.title, $0.name.id) < ($1.name.isSubscribed ? 1 : 0, $1.account, $1.name.title, $1.name.id) }
         let shown = all.filter { !hiding.contains($0.name.id) }, names = Dictionary(shown.map { ($0.name.id, $0.name) }, uniquingKeysWith: { first, _ in first })
@@ -120,6 +135,60 @@ extension EventKitCalendar: CalendarSource {
             }
         }
         return CalendarReading(calendars: all.map(\.name), hidden: hiding, events: events, moment: from)
+    }
+
+    public func write(_ change: CalendarChange) -> CalendarAnswer {
+        guard Self.allowed == .allowed else { return .refused }
+        let store = opened()
+        func home(_ words: EventWords) -> EKCalendar? {
+            store.calendar(withIdentifier: words.calendar).flatMap { $0.allowsContentModifications ? $0 : nil }
+        }
+        func say(_ words: EventWords, in calendar: EKCalendar, on event: EKEvent) {
+            if event.calendar?.calendarIdentifier != calendar.calendarIdentifier { event.calendar = calendar }
+            if event.title != words.title { event.title = words.title }
+            (event.startDate, event.endDate) = (words.start, words.end)
+        }
+        func key(of event: EKEvent) -> EventKey? {
+            event.calendar.map { Self.facts(of: event, in: Self.name(of: $0)).key(in: .current) }
+        }
+        do {
+            switch change {
+            case .make(let words):
+                guard let calendar = home(words) else { return .refused }
+                let event = EKEvent(eventStore: store)
+                event.timeZone = .current
+                say(words, in: calendar, on: event)
+                try store.save(event, span: .thisEvent, commit: true)
+                return .done(key(of: event))
+            case .change(let name, let from, let to):
+                guard let event = event(name, saying: from, in: store) else { return .stale }
+                guard home(from) != nil, let calendar = home(to) else { return .refused }
+                guard event.calendar.source?.sourceIdentifier != calendar.source?.sourceIdentifier else {
+                    say(to, in: calendar, on: event)
+                    try store.save(event, span: .thisEvent, commit: true)
+                    return .done(key(of: event))
+                }
+                // No event goes from one account to another: one like it is made there, with what somebody wrote on it since, and this one goes,
+                // both or neither.
+                let copy = EKEvent(eventStore: store)
+                (copy.timeZone, copy.location, copy.notes, copy.url) = (event.timeZone, event.location, event.notes, event.url)
+                copy.alarms = event.alarms?.compactMap { $0.copy() as? EKAlarm }
+                say(to, in: calendar, on: copy)
+                try store.save(copy, span: .thisEvent, commit: false)
+                try store.remove(event, span: .thisEvent, commit: false)
+                try store.commit()
+                return .done(key(of: copy))
+            case .remove(let name, let from):
+                guard let event = event(name, saying: from, in: store) else { return .stale }
+                guard home(from) != nil else { return .refused }
+                try store.remove(event, span: .thisEvent, commit: true)
+                return .done(nil)
+            }
+        } catch {
+            // What it was half way through is forgotten, or the next save would write it.
+            store.reset()
+            return .refused
+        }
     }
 
     public nonisolated var changes: AsyncStream<Void> {

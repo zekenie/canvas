@@ -63,6 +63,39 @@ public enum DoubleClickPlacement: KeyedExtensionPoint, KitSwitched {
     public static func uniqueKeys(of _: Placement, for _: ShapeTarget) -> [AnyHashable] { ["double-click on empty canvas"] }
 }
 
+/// What a press on empty canvas makes at a place with a meaning of its own (a day's hours), instead of what it does anywhere: a
+/// double-click placing `DoubleClickPlacement`'s kind, and a drag selecting. Asked first of the last plugin's, and each answers nil
+/// for any other place. A drag with ⇧ or ⌘ held selects there too.
+public struct CanvasPlace {
+    /// What a double-click at a world point places.
+    public var doubleClick: @MainActor (CanvasEditor, CGPoint) -> Placement?
+    /// What a drag from a world point begins: a session, handed each of the drag's events from the first past the threshold.
+    public var drag: @MainActor (CanvasEditor, CGPoint) -> (any Session)?
+
+    public init(doubleClick: @escaping @MainActor (CanvasEditor, CGPoint) -> Placement?,
+                drag: @escaping @MainActor (CanvasEditor, CGPoint) -> (any Session)?) {
+        self.doubleClick = doubleClick
+        self.drag = drag
+    }
+}
+
+/// The extension point (`registrar.pressesOnCanvas(doubleClick:drag:)`).
+public enum CanvasPlaces {}
+
+extension CanvasPlaces: ExtensionPoint {
+    public typealias Contribution = CanvasPlace
+    public static var owner: PluginID { .selection }
+    public static func summary(of _: CanvasPlace, for _: ShapeTarget) -> String { "presses on empty canvas" }
+}
+
+extension PluginRegistrar {
+    /// What a double-click and a drag on empty canvas make at places this plugin gives a meaning (see `CanvasPlace`).
+    public mutating func pressesOnCanvas(doubleClick: @escaping @MainActor (CanvasEditor, CGPoint) -> Placement?,
+                                         drag: @escaping @MainActor (CanvasEditor, CGPoint) -> (any Session)?) {
+        contribute(CanvasPlace(doubleClick: doubleClick, drag: drag), to: CanvasPlaces.self)
+    }
+}
+
 /// Something a plugin draws for a shape outside it (Adornments' pills and chips) that counts as the
 /// shape: `selectableShape(at:)`, and so the select tool's press, hover and release and the context
 /// menu, take a point on it as a point on its shape. Asked before shapes, since such drawing is

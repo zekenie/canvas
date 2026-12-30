@@ -1,0 +1,39 @@
+{
+  "examples": [
+    {
+      "block": "14E5FAAB-9CE0-4362-808C-E8F676A568BE",
+      "calendar": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9551",
+      "color": "#1BADF8",
+      "hasGuests": true,
+      "name": "Work"
+    }
+  ],
+  "schema": {
+    "properties": {
+      "block": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "calendar": {
+        "type": "string"
+      },
+      "color": {
+        "default": "",
+        "examples": ["#1BADF8"],
+        "type": "string"
+      },
+      "hasGuests": {
+        "default": false,
+        "type": "boolean"
+      },
+      "name": {
+        "default": "",
+        "examples": ["Work"],
+        "type": "string"
+      }
+    },
+    "required": ["block", "calendar"],
+    "type": "object"
+  },
+  "steps": []
+}

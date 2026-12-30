@@ -12,6 +12,10 @@ public final class PretendCalendar: CalendarSource {
         var events: [CalendarEvent] = []
         var listeners: [AsyncStream<Void>.Continuation] = []
         var readings = 0
+        var writes: [CalendarChange] = []
+        var made = 0
+        var refuses = false
+        var renames = false
     }
     private let state = OSAllocatedUnfairLock(initialState: State())
 
@@ -42,6 +46,18 @@ public final class PretendCalendar: CalendarSource {
     }
     /// How often it has been read.
     public var readings: Int { state.withLock { $0.readings } }
+    /// What it was asked to write, in order, whatever came of it.
+    public var writes: [CalendarChange] { state.withLock { $0.writes } }
+    /// Whether it does nothing it's asked, as a calendar whose account won't.
+    public var refuses: Bool {
+        get { state.withLock { $0.refuses } }
+        set { state.withLock { $0.refuses = newValue } }
+    }
+    /// Whether each event it makes is under another key by the next reading, as one's name on its server may come later than it does.
+    public var renames: Bool {
+        get { state.withLock { $0.renames } }
+        set { state.withLock { $0.renames = newValue } }
+    }
 
     private func change(_ body: @Sendable (inout State) -> Void) {
         let listeners = state.withLock { state in
@@ -64,8 +80,28 @@ public final class PretendCalendar: CalendarSource {
         state.withLock { state in
             guard state.access == .allowed else { return nil }
             state.readings += 1
+            if state.renames {
+                for index in state.events.indices where state.events[index].key.text.hasPrefix("made ") {
+                    state.events[index].key = EventKey("synced " + state.events[index].key.text.dropFirst(5))
+                }
+            }
             return CalendarReading(of: state.events, calendars: state.calendars, from: from, to: to, also: also, hiding: hiding)
         }
+    }
+
+    /// It's told of its own changes, as the Mac's calendar is.
+    public func write(_ change: CalendarChange) async -> CalendarAnswer {
+        let (answer, listeners) = state.withLock { state in
+            state.writes.append(change)
+            guard state.access == .allowed, !state.refuses else { return (CalendarAnswer.refused, [AsyncStream<Void>.Continuation]()) }
+            let answer = CalendarWriting.write(change, to: &state.events, of: state.calendars) {
+                state.made += 1
+                return EventKey("made \(state.made)")
+            }
+            return (answer, state.listeners)
+        }
+        for listener in listeners { listener.yield() }
+        return answer
     }
 
     public var changes: AsyncStream<Void> {

@@ -70,6 +70,8 @@ extension SubboardDefinition: SlotSized {
 /// Its name is typed in its pill as it's put down; Return and a double-click on it show its board (Boards').
 extension SubboardDefinition: NamedAsPlaced {
     var kindName: String { "Subboard" }
+    /// On a day's hours a drag makes one, which Escape takes back.
+    func isTakenBack(_ shape: ShapeRecord<Subboard>) -> Bool { shape[SlotProperty.self] != nil }
 
     /// In a slot, where its card says it: a pill's place would be the slot above.
     func editingFrame(of shape: ShapeRecord<Subboard>, in context: ShapeContext) -> CGRect? {

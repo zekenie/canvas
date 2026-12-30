@@ -110,6 +110,10 @@ extension CanvasEditor {
         set { selectionState?.pressedButton = newValue }
     }
 
+    /// Whether what is under way is a press of a canvas button, on it or dragged off: a button that shows with nothing under way
+    /// shows through it too, or it would be gone as it's let go, and never clicked.
+    public var isPressingButton: Bool { session is PressingButtonSession }
+
     /// Where the pointer is over the canvas in the select tool, in view points, as it last moved with
     /// nothing under way; nil once it's left the canvas (or gone over the minimap), another tool is
     /// current, or Escape let go of a dragged button's press, until it moves again. What a plugin whose buttons show only while the pointer is near them goes by (a

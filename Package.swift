@@ -307,6 +307,7 @@ let ships = [
     "Engineering.EngineeringTypesPlugin",
     // A shape planned for a time of a day: before the kinds that can be, and what draws a day.
     "Scheduling.SchedulingPlugin",
+    "Scheduling.SchedulingBlocksPlugin",
     "Scheduling.SchedulingKeysPlugin",
     "Scheduling.SchedulingCommandsPlugin",
     "Scheduling.SchedulingDetailsPlugin",

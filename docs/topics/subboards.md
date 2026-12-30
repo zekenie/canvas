@@ -23,6 +23,8 @@ In the guide, `docs/plugin-system.md`: [Subboards](../plugin-system.md#subboards
   It's all opt-ins: `sub.title(symbolInPill: true)` (Titles keeps its name, shown in its pill above the card after the kind's symbol),
   `sub.opensBoard(placeholder: "Untitled Subboard", systemImage: "rectangle.stack")`,
   `sub.takesDrops()` (a drag let go over the card puts what it moves on its board: [moving](moving.md)),
+  `sub.madeOnHours(place)` (a block on a day's hours is a subboard, drawn there, double-clicked, or made of a note let go there:
+  [scheduling](scheduling.md); Escape takes back one with no name and nothing on its board, `isTakenBack`),
   `sub.colorable(default: .indigo)` ([palette](palette.md) and Colors:
   the card's color, indigo until it has one of its own), `sub.tint(SubboardStyle.border)` (the kind's color, the core's: system indigo,
   which the colored card's border does not follow), `sub.mentionable(following: .opens)` (by its title, else "Untitled Subboard"; its symbol in that indigo;

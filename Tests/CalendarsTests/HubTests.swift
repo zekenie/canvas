@@ -7,8 +7,8 @@ import os
 
 @MainActor private let standup = Week.event("Standup", Week.monday, "09:30-09:45")
 
-/// While shut, a reading that was begun doesn't land.
-private final class Gate: Sendable {
+/// While shut, a reading that was begun doesn't land, nor the answer to what was written.
+final class Gate: Sendable {
     private let state = OSAllocatedUnfairLock(initialState: false)
     var isShut: Bool {
         get { state.withLock { $0 } }
@@ -16,7 +16,7 @@ private final class Gate: Sendable {
     }
 }
 
-private struct SlowCalendar: CalendarSource {
+struct SlowCalendar: CalendarSource {
     let calendar: PretendCalendar
     let gate: Gate
     init(_ calendar: PretendCalendar, _ gate: Gate) { (self.calendar, self.gate) = (calendar, gate) }
@@ -27,6 +27,11 @@ private struct SlowCalendar: CalendarSource {
         let reading = await calendar.reading(from: from, to: to, also: also, hiding: hiding)
         while gate.isShut { try? await Task.sleep(for: .milliseconds(1)) }
         return reading
+    }
+    func write(_ change: CalendarChange) async -> CalendarAnswer {
+        let answer = await calendar.write(change)
+        while gate.isShut { try? await Task.sleep(for: .milliseconds(1)) }
+        return answer
     }
     var changes: AsyncStream<Void> { calendar.changes }
 }

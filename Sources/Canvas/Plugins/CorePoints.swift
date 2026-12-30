@@ -212,6 +212,14 @@ enum CorePoints {
         static func uniqueKeys(of _: Contribution, for _: ShapeTarget) -> [AnyHashable] { ["the translation taker"] }
     }
 
+    /// What is made of what a drag moves, let go where nothing takes it (`TranslationMaker`). One plugin may claim it;
+    /// otherwise nothing is.
+    enum TranslationMakers: KeyedExtensionPoint {
+        typealias Contribution = @MainActor (CanvasEditor, TranslationStart) -> (any TranslationMaker)?
+        static var owner: PluginID { .core }
+        static func uniqueKeys(of _: Contribution, for _: ShapeTarget) -> [AnyHashable] { ["the translation maker"] }
+    }
+
     /// What box a drag that resizes a shape gives it (`ResizeAdjuster`). One plugin may claim it;
     /// otherwise the box follows the pointer.
     enum ResizeAdjusters: KeyedExtensionPoint {

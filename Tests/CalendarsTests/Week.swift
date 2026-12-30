@@ -29,6 +29,13 @@ enum Week {
         return CalendarEvent(key: key, calendar: calendar, title: name, start: start, end: start.addingTimeInterval(Double(slot.minutes) * 60))
     }
 
+    /// An event as a calendar lists one: its title, its calendar, the day from the Monday and its hours.
+    static func listing(_ event: CalendarEvent) -> String {
+        let day = CivilDay(of: event.start, in: zone), start = zone.dateComponents([.hour, .minute], from: event.start)
+        let minute = start.hour! * 60 + start.minute!, slot = Slot(start: minute, end: minute + Int(event.end.timeIntervalSince(event.start)) / 60)
+        return "\(event.title) \(event.calendar.title) \(day - monday) \(event.isAllDay ? "all day" : slot.text)"
+    }
+
     static func reading(_ events: [CalendarEvent], calendars: [CalendarName] = [work, home], hidden: Set<String> = []) -> CalendarReading {
         CalendarReading(calendars: calendars, hidden: hidden, events: events, moment: at(monday, "08:00"))
     }

@@ -98,7 +98,7 @@ public struct DetailHeader: Equatable, Sendable {
 
 /// A line of the shape's state, not a setting: pinned at the panel's foot, on every tab, or in a tab
 /// of its own (`DetailStatuses`), with what can be done about it under it (`actions`: "Ignore").
-/// Two lines are the same when their text, tone and actions' titles are: what an action does is the
+/// Two lines are the same when their text, tone and actions' titles are, and their menus': what an action does is the
 /// line's own, so a line drawn again for the same shape keeps the buttons it had.
 public struct DetailStatus: Hashable, Sendable {
     public enum Tone: Int, Comparable, Sendable {
@@ -117,13 +117,13 @@ public struct DetailStatus: Hashable, Sendable {
     }
 
     public static func == (a: DetailStatus, b: DetailStatus) -> Bool {
-        a.text == b.text && a.tone == b.tone && a.actions.map(\.title) == b.actions.map(\.title)
+        a.text == b.text && a.tone == b.tone && a.actions.map(\.face) == b.actions.map(\.face)
     }
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(text)
         hasher.combine(tone)
-        hasher.combine(actions.map(\.title))
+        hasher.combine(actions.map(\.face))
     }
 }
 

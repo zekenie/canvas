@@ -1338,7 +1338,7 @@ app)
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>NSCalendarsFullAccessUsageDescription</key>
-    <string>Shows your meetings on the boards you make from your calendar. Never changes your calendar.</string>
+    <string>Shows your meetings on the boards you make from your calendar. Adds only the blocks you choose to put there.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSPrincipalClass</key>

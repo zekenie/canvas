@@ -24,6 +24,7 @@ Details: [docs/topics/scheduling.md](../../docs/topics/scheduling.md). Search it
 - A time goes by where a person put the shape, never by where a frame's edge or a grown shape moved it on to (`ChangeSet.displaced`).
 - What a drag outlines and what its release writes come from one function (`verdicts`), and a tool's from `put`.
 - A tool's shape has its time as it lands (`placementFit`), so nothing judges it again from where it lies.
+- A block (`Blocks.swift`) is made on the lane's empty places alone; how long anything new there is is one rule, `Hours.upToNext`.
 - A shape's size follows from its record alone: nothing about the board it is on.
 - `SchedulingPlugin` needs only the core; its keys, commands and panel row are plugins of their own.
 

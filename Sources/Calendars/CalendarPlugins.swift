@@ -2,19 +2,6 @@ import Canvas
 import Foundation
 import Scheduling
 
-/// The Calendar kit: File ▸ Kits ▸ Calendar, on in every file File ▸ New from Calendar makes.
-public enum CalendarKit {}
-
-extension CalendarKit: Kit {
-    public static let id: KitID = "calendar"
-    public static var title: String { "Calendar" }
-}
-
-extension PluginID {
-    public static let calendar: PluginID = "calendar"
-    public static let calendarCards: PluginID = "calendar-cards"
-}
-
 /// The kit's cards, a day's, a meeting's and what a meeting's board says of it, a day's hours, and Today. A card on a board stays drawn, and
 /// where the calendar has it, with the kit off.
 public struct CalendarCardsPlugin: ListedPlugin {
@@ -31,8 +18,9 @@ public struct CalendarCardsPlugin: ListedPlugin {
         registrar.meetings()
         registrar.dayHours()
         registrar.today()
+        registrar.putOnCalendar()
         // Where the calendar has them, as it has them, and everybody's to write on.
-        registrar.readOnlyShapes(leavingBoardsOpen: true) { CalendarID.keeps($0) }
+        registrar.readOnlyShapes(leavingBoardsOpen: true) { CalendarID.keeps($0) || $0.onCalendar?.hasGuests == true }
     }
 }
 
@@ -51,6 +39,10 @@ public struct CalendarPlugin: OutwardPlugin {
     public func register(into registrar: inout PluginRegistrar) {
         let hub = hub
         registrar.declare(file: CalendarSpanProperty.self)
+        registrar.declare(file: BlockLinksProperty.self)
+        registrar.declare(OnCalendarProperty.self)
+        // Whatever can be planned can be put on a calendar, as it's planned.
+        registrar.forShapes(holding: SlotProperty.self) { $0.optIn(to: OnCalendarProperty.self) }
         registrar.service { CalendarBoard(hub: hub, editor: $0) }
         registrar.hours { board, editor in editor.calendar?.hours(on: board) }
         registrar.newCalendars(hub, kit: CalendarKit.id)

@@ -718,6 +718,9 @@ public struct Registry {
     var translationTaker: (@MainActor (CanvasEditor, TranslationStart) -> (any TranslationTaker)?)? {
         contributions(to: CorePoints.TranslationTakers.self).first?.value
     }
+    var translationMaker: (@MainActor (CanvasEditor, TranslationStart) -> (any TranslationMaker)?)? {
+        contributions(to: CorePoints.TranslationMakers.self).first?.value
+    }
     var resizeAdjuster: (@MainActor (CanvasEditor, ResizeStart) -> (any ResizeAdjuster)?)? {
         contributions(to: CorePoints.ResizeAdjusters.self).first?.value
     }
@@ -837,6 +840,7 @@ struct RawContribution {
             case is CorePoints.KeyReleases.Type: "key releases"
             case is CorePoints.TranslationAdjusters.Type: "translation adjuster"
             case is CorePoints.TranslationTakers.Type: "translation taker"
+            case is CorePoints.TranslationMakers.Type: "translation maker"
             case is CorePoints.ResizeAdjusters.Type: "resize adjuster"
             case is CorePoints.Merging.Type: "merges shapes"
             case is CorePoints.Marks.Type: "marks shapes"

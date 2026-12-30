@@ -50,6 +50,10 @@ In the guide, `docs/plugin-system.md`: [Selection](../plugin-system.md#selection
   and on a shape it would neither open nor edit (`canOpen`), pressed on the shape itself, as tldraw's double-click on a shape that can't be edited:
   an empty frame, hit anywhere inside, takes the note in; never on what `DecorationHits` draws for one, a frame's tab;
   SelectionTests' `editorTests` hold it over a `Corral`).
+  A plugin may give empty canvas a meaning at some places (`registrar.pressesOnCanvas(doubleClick:drag:)`, the `CanvasPlaces` point: a day's hours, where
+  Scheduling makes blocks, [scheduling](scheduling.md)): a double-click there places what it says before the claimed kind, and a drag begins the session
+  it gives instead of a marquee, unless ⇧ or ⌘ is held or the press was on what is drawn for several shapes or in the selection's bounds.
+  Nil for a place leaves both as they are anywhere; SelectionTests' `canvasPlaceTests` hold it.
   Where a new shape can go is `editor.isEmptySpace(at:)` (public): where the select tool finds no shape, inside a hollow container or the box of what's selected
   too, or only a container that holds nothing, hit on itself (not its tab, not its edge once it holds something) and not read-only;
   what a right-click offers to make shapes by ([context menus](context-menus.md), New); SelectionTests' `emptySpaceTests` hold it.

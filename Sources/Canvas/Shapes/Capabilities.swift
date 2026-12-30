@@ -215,6 +215,14 @@ public struct EditContext<Props: ShapeProps> {
         editor.endEditing()
     }
 
+    /// Ends this editing session, taking away the shape it was put down with: Escape with nothing typed in a shape that is only
+    /// there to be named. In the session's step, so one just placed nets to nothing and leaves none. A shape that holds anything,
+    /// on its board or in it, stays, as `end()` leaves it.
+    public func endTakingBack() {
+        guard let editor, editor.editingShapeID == shapeID else { return }
+        editor.endEditing(takingBack: true)
+    }
+
     /// The shape as it is now: what something other than typing wrote shows here (a language
     /// model's answer landing). It reads the document, which an observation hears change with
     /// every commit, so a view that waits for one write observes what says it's coming instead.

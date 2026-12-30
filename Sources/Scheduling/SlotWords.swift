@@ -28,6 +28,9 @@ extension Slot {
         return Slot(start: min(from, day - step), end: max(to, from + step))
     }
 
+    /// Whether a time as typed says when it ends too.
+    static func saysEnd(_ text: String) -> Bool { text.contains("-") || text.contains("–") }
+
     private static func nearest(_ minute: Int) -> Int { (minute + step / 2) / step * step }
 
     /// The minute of the day of `9`, `09:30`, `2:15pm`.

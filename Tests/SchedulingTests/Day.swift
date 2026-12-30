@@ -74,6 +74,8 @@ extension CrateDefinition: SlotSized {
 @MainActor let testHours = Hours(origin: CGPoint(x: 100, y: 0), shown: 8...18, taken: [.init(slot: Slot("10:00-11:00")!, maxX: 440)])
 
 private struct DayPlugin: CanvasPlugin {
+    /// Whether a crate is what a block is.
+    let blocks: Bool
     var id: PluginID { "day-test" }
     func register(into registrar: inout PluginRegistrar) {
         registrar.shape(ChipDefinition()) { chip in
@@ -81,7 +83,11 @@ private struct DayPlugin: CanvasPlugin {
             chip.tool(label: "Chip", systemImage: "square", shortcut: "j", placing: chip.placement(size: Chip.size) { Chip() })
         }
         registrar.shape(DrawerDefinition())
-        registrar.shape(CrateDefinition()) { crate in crate.schedulable() }
+        registrar.shape(CrateDefinition()) { crate in
+            crate.label("Crate", systemImage: "shippingbox")
+            crate.schedulable()
+            if blocks { crate.madeOnHours(crate.placement(size: Desk.crateSize) { Crate() }) }
+        }
         registrar.hours { board, _ in board == .root ? testHours : nil }
         registrar.readOnlyShapes { $0.typed(as: Chip.self)?.props.frame.width == 123 }
     }
@@ -92,9 +98,12 @@ private struct DayPlugin: CanvasPlugin {
 struct Desk {
     let h: EditorHarness
 
-    init(_ more: [any CanvasPlugin] = []) throws {
+    static let crateSize = CGSize(width: 200, height: 160)
+
+    init(_ more: [any CanvasPlugin] = [], blocks: Bool = false) throws {
         h = try EditorHarness(plugins: [KeyboardPlugin(), SelectionPlugin(), SlashCommandsPlugin(), DetailPanelPlugin(), SchedulingPlugin(),
-                                        SchedulingKeysPlugin(), SchedulingCommandsPlugin(), SchedulingDetailsPlugin(), DayPlugin()] + more)
+                                        SchedulingKeysPlugin(), SchedulingCommandsPlugin(), SchedulingDetailsPlugin(), DayPlugin(blocks: blocks)]
+            + (blocks ? [SchedulingBlocksPlugin()] : []) + more)
     }
 
     var editor: CanvasEditor { h.editor }

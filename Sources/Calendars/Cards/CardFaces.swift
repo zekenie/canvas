@@ -99,6 +99,7 @@ final class CalendarCards {
     private var days: [ShapeID: Kept<DayFace>] = [:]
     private var glimpses: [BoardID: (revision: Int, tints: Int, glimpse: BoardGlimpse)] = [:]
     private var tints = 0
+    private var onCalendar: (board: BoardID, revision: Int, blocks: Set<ShapeID>)?
     private var seen: (revision: Int, today: CivilDay)?
     private var turn: ScheduledTask?
 
@@ -137,6 +138,16 @@ final class CalendarCards {
     }
 
     private func tone(of meeting: MeetingCard) -> MeetingTone { meeting.off != nil ? .off : isOver(meeting.when) ? .over : .ahead }
+
+    /// The blocks of the board shown that are on a calendar. Asked each frame, and looked for again only after a change to the board.
+    var blocksOnCalendar: Set<ShapeID> {
+        guard let editor, board?.day(of: editor.board) != nil else { return [] }
+        let revision = editor.file.revision(of: editor.board)
+        if let kept = onCalendar, kept.board == editor.board, kept.revision == revision { return kept.blocks }
+        let blocks = Set(editor.document.shapes.lazy.filter { $0.onCalendar != nil }.map(\.id))
+        onCalendar = (editor.board, revision, blocks)
+        return blocks
+    }
 
     // MARK: What the calendar says
 
@@ -216,7 +227,8 @@ final class CalendarCards {
             } else if let slot = record[SlotProperty.self] {
                 let name = editor.tableOfContents?.name(of: record) ?? editor.registry.label(of: record.kind).name
                 let isOver = face.state == .today && moment.map { slot.end <= $0.minute } ?? false
-                planned.append(DayFace.Block(title: name, color: editor.tint(of: record).flatMap { RGB($0.cgColor) }, isMeeting: false, tone: isOver ? .over : .ahead, slot: slot))
+                planned.append(DayFace.Block(title: name, color: record.onCalendar.flatMap { RGB(hexString: $0.color) } ?? editor.tint(of: record).flatMap { RGB($0.cgColor) },
+                                                isMeeting: false, tone: isOver ? .over : .ahead, slot: slot))
             } else {
                 others.append(record)
             }

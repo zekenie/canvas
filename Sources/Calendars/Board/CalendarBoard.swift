@@ -3,6 +3,7 @@ import CoreGraphics
 import Foundation
 import Observation
 import Scheduling
+import Titles
 
 /// An editor's own reading of the calendar: which days its file is of, what the calendar says of each meeting's card, and the cards brought
 /// to it (`MeetingPlan`), from outside the file (`editor.fromOutside`). Lends it to the kit's drawing, panels and commands
@@ -16,7 +17,7 @@ import Scheduling
 @Observable
 public final class CalendarBoard {
     @ObservationIgnored public let hub: CalendarHub
-    @ObservationIgnored private weak var editor: CanvasEditor?
+    @ObservationIgnored weak var editor: CanvasEditor?
     /// +1 each time what a card here says may have changed: what a view of one observes.
     public private(set) var revision = 0
 
@@ -28,6 +29,17 @@ public final class CalendarBoard {
     @ObservationIgnored private var isWriting = false
     /// The meetings' cards nothing could write at the last look (`isHeld`): one that no longer is, is brought up to date.
     @ObservationIgnored private var held: Set<ShapeID> = []
+    /// What the calendar has said of the file's blocks since it was last written.
+    var book: BlockBook {
+        get { kept }
+        set {
+            let changed = newValue.trouble != kept.trouble
+            kept = newValue
+            if changed { said() }
+        }
+    }
+    @ObservationIgnored private var kept = BlockBook()
+    @ObservationIgnored private var typing: ScheduledTask?
     /// A view has said whether it's on screen, which may be before it has a size.
     @ObservationIgnored private var hasView = false
 
@@ -40,6 +52,7 @@ public final class CalendarBoard {
     isolated deinit {
         tick?.cancel()
         bringing?.cancel()
+        typing?.cancel()
         if let lease { hub.release(lease) }
     }
 
@@ -134,6 +147,7 @@ public final class CalendarBoard {
         let calendar = hub.calendar, isFollowing = span.isFollowing(in: calendar), end = (last + 1).start(in: calendar)
         var want = CalendarWant(from: first.start(in: calendar), to: end, mayAsk: isFollowing)
         for (_, _, card) in cards() { want.also.formUnion(EventPiece.events(ofKey: card.event)) }
+        want.also.formUnion(links.compactMap { $0.event.map(EventKey.init) })
         if isFollowing, hub.now >= end { want.since = end }
         let asked = lease.want
         hub.want(want, on: lease)
@@ -227,12 +241,20 @@ public final class CalendarBoard {
         // Somebody is in the middle of a drag, a key or a command: what they do comes first.
         guard editor.canTakeFromOutside else { return bring(after: .milliseconds(250)) }
         let calendar = hub.calendar, span = span, cards = cards(), file = editor.file
-        let slots = span.days.reduce(into: [CivilDay: [Slot]]()) { slots, day in
-            if let board = board(of: day) { slots[day] = file[board].shapes.compactMap { $0[SlotProperty.self] } }
+        // The blocks first: an event that is one is no meeting here.
+        let (blocks, boards) = blocks()
+        let closed = Set(span.days.filter { day in self.board(of: day).map { editor.isReadOnly(board: $0) } ?? false })
+        let blockPlan = BlockPlan.changes(blocks: blocks, links: links, reading: reading, span: span, closed: closed, refused: book.refused,
+                                          meetings: Set(cards.flatMap { EventPiece.events(ofKey: $0.props.event) }), in: calendar)
+        var meetings = reading
+        meetings.events.removeAll { blockPlan.events.contains($0.key) }
+        var slots = span.days.reduce(into: [CivilDay: [Slot]]()) { slots, day in
+            if let board = board(of: day) { slots[day] = file[board].shapes.compactMap { blockPlan.changed[$0.id] == nil ? $0[SlotProperty.self] : nil } }
         }
+        for block in blockPlan.changed.values { if let slot = block.when.slot { slots[block.when.day, default: []].append(slot) } }
         held = Set(cards.lazy.map(\.id).filter(isHeld))
         func changes(used: Set<ShapeID>) -> MeetingPlan {
-            MeetingPlan.changes(cards: cards.map { .init(id: $0.id, props: $0.props, isUsed: used.contains($0.id), isHeld: held.contains($0.id)) }, span: span, reading: reading,
+            MeetingPlan.changes(cards: cards.map { .init(id: $0.id, props: $0.props, isUsed: used.contains($0.id), isHeld: held.contains($0.id)) }, span: span, reading: meetings,
                                 slots: slots, in: calendar)
         }
         // Whether a card is used matters only where its meeting is gone, and takes a look around the file to say.
@@ -242,14 +264,21 @@ public final class CalendarBoard {
         let writable = cards.filter { !plan.removed.contains($0.id) && !held.contains($0.id) }
         let bare = editor.registry.definition(for: MeetingDetails.kind) == nil ? [] : writable.filter { file.record(CalendarID.details(made: $0.props.made)) == nil }.map(\.props.made)
         let isOver = span.end(in: calendar).map { reading.moment >= $0 } ?? false
-        guard !plan.isEmpty || !missing.isEmpty || !bare.isEmpty || isOver else { return }
+        let isLinked = file[BlockLinksProperty.self] == blockPlan.links
+        guard !plan.isEmpty || !missing.isEmpty || !bare.isEmpty || isOver || !isLinked || !blockPlan.changed.isEmpty || !blockPlan.off.isEmpty else {
+            book.settled = [:]
+            // One whose name was typed and typed back, or that asks for what it asked before the file closed.
+            return write(blockPlan.asks)
+        }
 
         isWriting = true
         let before = editor.revision
         editor.fromOutside(worthSaving: true) {
             editor.transact { transaction in
                 for day in missing.reversed() { transaction.put(AnyShapeRecord(ShapeRecord(id: CalendarID.day(day), DayCard(frame: WeekLayout.frame(of: day, in: span), day: day))), on: .root) }
-                write(plan, cards: cards, bare: bare, in: &transaction)
+                let days = write(blockPlan, boards: boards, in: &transaction)
+                write(plan, cards: cards, bare: bare, days: days, in: &transaction)
+                if !isLinked { transaction.setFileValue(BlockLinksProperty.self, to: blockPlan.links) }
                 var span = span
                 span.heard = Date(timeIntervalSince1970: reading.moment.timeIntervalSince1970.rounded(.down))
                 span.zone = calendar.timeZone.identifier
@@ -258,14 +287,31 @@ public final class CalendarBoard {
         }
         isWriting = false
         revision += 1
+        // What isn't remembered isn't asked: an event the file knows nothing of would come back as a meeting.
+        if editor.file[BlockLinksProperty.self] == blockPlan.links {
+            book.settled = [:]
+            write(blockPlan.asks)
+        }
         // Its cards may be of other events now, or it's over.
         ask(again: editor.revision != before)
         setTick()
     }
 
-    /// Makes a plan's changes. `bare`: the meetings (`made`) whose boards don't have what the calendar says of them.
-    private func write(_ plan: MeetingPlan, cards: [(id: ShapeID, board: BoardID, props: MeetingCard)], bare: [String], in transaction: inout Transaction) {
-        var days: Set<CivilDay> = [], retimed = Set(plan.added.keys)
+    /// What the file remembers of its blocks' events, with what the calendar has said since.
+    private var links: [BlockLink] { book.links(editor?.file[BlockLinksProperty.self] ?? []) }
+
+    /// Has the calendar written to for the file's blocks. What comes of it is in the file with the reading after.
+    private func write(_ asks: [BlockPlan.Ask]) {
+        hub.write(asks) { [weak self] ask, answer in
+            guard let self else { return }
+            self.book.take(answer, to: ask, called: self.calendar(of: ask.block)?.name ?? "")
+        }
+    }
+
+    /// Makes a plan's changes. `bare`: the meetings (`made`) whose boards don't have what the calendar says of them. `days`: those the blocks'
+    /// own changes touched.
+    private func write(_ plan: MeetingPlan, cards: [(id: ShapeID, board: BoardID, props: MeetingCard)], bare: [String], days: Set<CivilDay>, in transaction: inout Transaction) {
+        var days = days, retimed = Set(plan.added.keys)
         func touch(_ card: MeetingCard) { if let day = card.when?.day { days.insert(day) } }
         transaction.delete(inFile: plan.removed)
         for (id, board, old) in cards {
@@ -352,6 +398,7 @@ extension Transaction {
 extension CalendarBoard: EditorService {
     public func onScreenDidChange(in _: CanvasEditor) {
         hasView = true
+        if !isSeen, typing != nil { finishTyping() }
         // What the time does while nobody is looking is caught up with.
         if isSeen { timePassed() } else { setTick() }
         if lease == nil { ask() }
@@ -359,6 +406,8 @@ extension CalendarBoard: EditorService {
 
     public func documentDidChange(_ changes: ChangeSet, in _: CanvasEditor) {
         guard !isWriting else { return }
+        clear(after: changes)
+        if lease != nil { follow(names: changes) }
         if changes.replacedDocument || changes.fileValues.contains(CalendarSpanProperty.key) {
             follow()
         } else if lease != nil, changes.restoredStep || concerns(changes) || held.contains(where: { !isHeld($0) }) {
@@ -371,6 +420,26 @@ extension CalendarBoard: EditorService {
         // A meeting that went while its board was shown stayed for that.
         bring()
         setTick()
+    }
+
+    /// A block's name goes to the calendar once it has been left alone a moment, not a letter at a time.
+    private func follow(names changes: ChangeSet) {
+        guard !changes.fromOutside, !changes.restoredStep, let file = editor?.file else { return }
+        let named = changes.edited.union(changes.elsewhere).filter { id in
+            guard let now = file.record(id), now.onCalendar != nil, let before = changes.before(id) else { return false }
+            return before[TitleProperty.self] != now[TitleProperty.self]
+        }
+        guard !named.isEmpty else { return }
+        book.typed.formUnion(named)
+        typing?.cancel()
+        typing = editor?.scheduler.schedule(after: .milliseconds(800)) { [weak self] in self?.finishTyping() }
+    }
+
+    private func finishTyping() {
+        typing?.cancel()
+        typing = nil
+        book.typed = []
+        bring()
     }
 
     /// Another file, or a file of other days.

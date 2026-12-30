@@ -1,4 +1,5 @@
 import AppKit
+import Canvas
 import SwiftUI
 import TextEditing
 
@@ -205,7 +206,12 @@ public struct DetailStatusLine: View {
                     text.fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: DetailStyle.pairSpacing) {
                         ForEach(actions.indices, id: \.self) { i in
-                            Button(actions[i].title) { actions[i].perform() }
+                            if let items = actions[i].menu {
+                                Menu(actions[i].title) { DetailMenuItems(items: items) }.menuStyle(.button).fixedSize()
+                                    .accessibilityLabel("\(status.text), \(actions[i].title)")
+                            } else {
+                                Button(actions[i].title) { actions[i].perform() }
+                            }
                         }
                     }
                     .buttonStyle(.link)
@@ -238,15 +244,32 @@ extension DetailStatus.Tone {
     }
 }
 
-/// A button under a `DetailStatusLine`.
+/// A button under a `DetailStatusLine`, or a menu, titled with what is picked in it.
 public struct DetailStatusAction: Sendable {
     public let title: String
     public let perform: @MainActor () -> Void
+    /// What its menu lists; nil for a button.
+    public let menu: [DetailMenuItem]?
+    /// The shape its menu is about, as two may list the same.
+    let shape: ShapeID?
 
     public init(_ title: String, perform: @escaping @MainActor () -> Void) {
         self.title = title
         self.perform = perform
+        menu = nil
+        shape = nil
     }
+
+    /// `shape`: the one its items do something to.
+    public init(_ title: String, of shape: ShapeID, menu: [DetailMenuItem]) {
+        self.title = title
+        self.menu = menu
+        self.shape = shape
+        perform = {}
+    }
+
+    /// What tells one from another: its title, and its menu's, with what is picked, and whose that is.
+    var face: [String] { [title] + (shape.map { [$0.description] } ?? []) + (menu ?? []).map { "\($0.isOn) \($0.title)" } }
 }
 
 /// An `EditingTextView` whose text is a value its box binds (`DetailTextBox`): a string, or text a
@@ -937,5 +960,38 @@ final class HeaderField: NSTextField {
 final class HeaderFieldCell: NSTextFieldCell {
     override func fieldEditor(for controlView: NSView) -> NSTextView? {
         (controlView as? HeaderField)?.editor ?? super.fieldEditor(for: controlView)
+    }
+}
+
+/// An item of a `DetailStatusAction`'s menu.
+public struct DetailMenuItem: Sendable {
+    public let title: String
+    /// Before its title: a color's dot.
+    let image: NSImage?
+    public let isOn: Bool
+    let startsGroup: Bool
+    public let perform: @MainActor () -> Void
+
+    /// `startsGroup`: with a line over it.
+    public init(_ title: String, image: NSImage? = nil, isOn: Bool = false, startsGroup: Bool = false, perform: @escaping @MainActor () -> Void) {
+        self.title = title
+        self.image = image
+        self.isOn = isOn
+        self.startsGroup = startsGroup
+        self.perform = perform
+    }
+}
+
+private struct DetailMenuItems: View {
+    let items: [DetailMenuItem]
+
+    var body: some View {
+        ForEach(items.indices, id: \.self) { i in
+            let item = items[i]
+            if item.startsGroup, i > 0 { Divider() }
+            Toggle(isOn: Binding(get: { item.isOn }, set: { _ in item.perform() })) {
+                if let image = item.image { Label { Text(item.title) } icon: { Image(nsImage: image) } } else { Text(item.title) }
+            }
+        }
     }
 }

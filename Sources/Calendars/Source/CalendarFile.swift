@@ -1,9 +1,10 @@
 import Foundation
+import Scheduling
 import os
 
 /// A pretend calendar read from a file, for demonstrations and to see the app without the person's own (`CANVAS_CALENDAR`, its path). Its
 /// days are counted from one, so it can be of whatever day it's shown on, and it is read again as it's saved: move a meeting in it, and
-/// the board moves it.
+/// the board moves it. A block put on it is an event more in the file, by an `id` of its own.
 ///
 ///     { "from": "monday",
 ///       "calendars": [{ "title": "Work", "color": "#1BADF8" }],
@@ -34,6 +35,8 @@ public final class CalendarFile: Sendable {
             var title: String
             var color: String?
             var subscribed: Bool?
+            /// Somebody else's, to look at.
+            var shared: Bool?
         }
         struct Event: Decodable {
             var id: String?
@@ -90,13 +93,10 @@ public final class CalendarFile: Sendable {
 
     /// The calendars and events a file says, on a day, in a time zone.
     public static func events(of contents: Contents, now: Date, in calendar: Calendar) throws -> (calendars: [CalendarName], events: [CalendarEvent]) {
-        let calendars = contents.calendars.map { CalendarName(id: $0.title, title: $0.title, color: $0.color ?? "#1BADF8", isSubscribed: $0.subscribed ?? false) }
-        let today = CivilDay(of: now, in: calendar)
-        let from: CivilDay = switch contents.from ?? "today" {
-        case "today": today
-        case "monday": today.monday
-        case let text: try CivilDay(text) ?? { throw Trouble.day(text) }()
+        let calendars = contents.calendars.map { its in
+            CalendarName(id: its.title, title: its.title, color: its.color ?? "#1BADF8", isSubscribed: its.subscribed ?? false, isWritable: its.shared == true ? false : nil)
         }
+        let from = try from(contents, now: now, in: calendar)
         func moment(_ day: CivilDay, _ minute: Int) -> Date {
             minute >= 24 * 60 ? moment(day + 1, minute - 24 * 60)
                 : calendar.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: day.start(in: calendar)) ?? day.start(in: calendar)
@@ -125,6 +125,16 @@ public final class CalendarFile: Sendable {
             }
         }
         return (calendars, events)
+    }
+
+    /// The day its days are counted from.
+    private static func from(_ contents: Contents, now: Date, in calendar: Calendar) throws -> CivilDay {
+        let today = CivilDay(of: now, in: calendar)
+        return switch contents.from ?? "today" {
+        case "today": today
+        case "monday": today.monday
+        case let text: try CivilDay(text) ?? { throw Trouble.day(text) }()
+        }
     }
 
     /// `Sam Okafor: maybe`; just a name is going.
@@ -176,6 +186,38 @@ extension CalendarFile: CalendarSource {
         } catch {
             FileHandle.standardError.write(Data("\(CalendarFile.key) \(file.path): \(error)\n".utf8))
             return nil
+        }
+    }
+
+    /// Only events with an `id`, which those it makes have. The rest of the file stays as it says, set out anew.
+    public func write(_ change: CalendarChange) async -> CalendarAnswer {
+        guard await access() == .allowed else { return .refused }
+        do {
+            let contents = try contents(), zone = zone(), now = clock(), from = try Self.from(contents, now: now, in: zone)
+            var (calendars, events) = try Self.events(of: contents, now: now, in: zone)
+            let answer = CalendarWriting.write(change, to: &events, of: calendars) { EventKey("block-\(UUID().uuidString.prefix(8).lowercased())") }
+            guard case .done(let key) = answer, var root = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any],
+                  var written = root["events"] as? [[String: Any]] else { return answer }
+            func says(_ words: EventWords) -> [String: Any] {
+                let time = EventPiece.time(from: words.start, to: words.end, in: zone)
+                return ["title": words.title, "day": time.day - from, "time": time.slot?.text ?? "", "calendar": words.calendar]
+            }
+            func index(_ key: EventKey) -> Int? { written.firstIndex { $0["id"] as? String == key.text } }
+            switch change {
+            case .make(let words): written.append(says(words).merging(["id": key?.text ?? ""]) { $1 })
+            case .change(let name, _, let to):
+                guard let index = index(name) else { return .refused }
+                written[index].merge(says(to)) { $1 }
+            case .remove(let name, _):
+                guard let index = index(name) else { return .refused }
+                written.remove(at: index)
+            }
+            root["events"] = written
+            try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]).write(to: file, options: .atomic)
+            return answer
+        } catch {
+            FileHandle.standardError.write(Data("\(CalendarFile.key) \(file.path): \(error)\n".utf8))
+            return .refused
         }
     }
 

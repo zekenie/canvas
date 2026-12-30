@@ -13,12 +13,18 @@ public struct CalendarName: Hashable, Sendable {
     public let color: String
     /// Whether it is birthdays, holidays or another the person only subscribes to, which is left out until they ask for it.
     public let isSubscribed: Bool
+    /// Whether it takes events of theirs: not one they only subscribe to, or that somebody shares with them to look at.
+    public let isWritable: Bool
+    /// Whose it is (iCloud, Google), which tells two of one title apart; empty for a pretend one.
+    public let account: String
 
-    public init(id: String, title: String, color: String, isSubscribed: Bool = false) {
+    public init(id: String, title: String, color: String, isSubscribed: Bool = false, isWritable: Bool? = nil, account: String = "") {
         self.id = id
         self.title = title
         self.color = color
         self.isSubscribed = isSubscribed
+        self.isWritable = isWritable ?? !isSubscribed
+        self.account = account
     }
 }
 

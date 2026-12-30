@@ -30,6 +30,40 @@ extension Hours {
         return Slot(start: min(ends.max() ?? half, Slot.day - Slot.usual), minutes: Slot.usual)
     }
 
+    /// The slot of one new to the hours put at `x`: no longer than till what is next (`upToNext`, of `there`; `others` with none said), or, off
+    /// to the right of that, the whole of it, beside that. `isBeside`: just right of what stands there counts too. Nil off the hours.
+    func newSlot(_ slot: Slot, at x: CGFloat, beside others: [Taken], next there: [Taken]? = nil, isBeside: Bool) -> Slot? {
+        [upToNext(slot, beside: there ?? others), slot].first { holds(x, during: $0, beside: others) || isBeside && self.isBeside(x, during: $0, beside: others) }
+    }
+
+    /// The slot of one new to the hours, whose length nobody has said: an hour's, or till what is next, where something starts in that
+    /// hour. Not where something is on already as it starts, which it lies beside, so it may lie beside the next too; nor for less than a
+    /// quarter hour.
+    func upToNext(_ slot: Slot, beside others: [Taken]) -> Slot {
+        let there = taken + others
+        guard !there.contains(where: { $0.slot.start <= slot.start && $0.slot.end > slot.start }),
+              let next = there.map(\.slot.start).filter({ $0 > slot.start && $0 < slot.end }).min(), next - slot.start >= Slot.step else { return slot }
+        return Slot(start: slot.start, end: next)
+    }
+
+    /// The slot a drag from height `press` to height `end` draws, down or up: each end on the quarter hour nearest it or the edge of what is
+    /// there, whichever is nearer, within the hours drawn, a quarter hour at least.
+    func slot(from press: CGFloat, to end: CGFloat, beside others: [Taken]) -> Slot {
+        let first = shown.lowerBound * 60, last = shown.upperBound * 60
+        let edges = (taken + others).flatMap { [$0.slot.start, $0.slot.end] }
+        func nearest(_ y: CGFloat) -> Int {
+            let minute = minute(at: y), quarter = Int((minute / CGFloat(Slot.step)).rounded()) * Slot.step
+            let near = edges.min { abs(CGFloat($0) - minute) < abs(CGFloat($1) - minute) }
+            let found = near.map { abs(CGFloat($0) - minute) < abs(CGFloat(quarter) - minute) ? $0 : quarter } ?? quarter
+            return min(max(found, first), last)
+        }
+        let from = nearest(press), to = nearest(end)
+        if abs(to - from) >= Slot.step { return Slot(start: min(from, to), end: max(from, to)) }
+        // It grows from the press, toward the pointer, where there is room.
+        return end >= press && from + Slot.step <= last || from - Slot.step < first
+            ? Slot(start: from, minutes: Slot.step) : Slot(start: from - Slot.step, minutes: Slot.step)
+    }
+
     private func isDrawn(at y: CGFloat) -> Bool { y >= lane.minY - HourScale.hour / 4 && y < lane.maxY }
 
     /// Whether `x` is on the hours for a shape at `slot`: over the lane, or over what stands there at that time.

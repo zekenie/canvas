@@ -2,7 +2,7 @@
 
 The Calendar kit (`Sources/Calendars`, product): a board file for a day, a week or a sprint, with the meetings of the person's own calendar on it.
 What such a file is and how one is started, what it keeps of a meeting, how the Mac's calendar is read and by whom, how a file follows it and when it stops,
-where everything is on a day, the cards and the hours, and how all of it is tried without anybody's calendar.
+where everything is on a day, the cards and the hours, how a block is put on a calendar, and how all of it is tried without anybody's calendar.
 
 Related: [kits](kits.md), [host slots](host-slots.md) (files a plugin starts), [scheduling](scheduling.md) (time slots),
 [locking](locking.md) (shapes held only themselves), [undo](undo.md) (what comes from outside the file), [boards](boards.md), [titles](titles.md),
@@ -12,12 +12,14 @@ Related: [kits](kits.md), [host slots](host-slots.md) (files a plugin starts), [
 
 - **What it's for**: a day's meetings are where a day's work is planned, and each is a place to write.
   So a file is made for some days and only those, its meetings are where the calendar has them, and everything else on it is the person's.
-  The app reads the calendar and never writes to it: a pull request given an hour here blocks no time there.
+  A block of time, or a pull request given an hour, is the file's alone and blocks no time on the calendar,
+  until the person puts it there by hand ([Put on Calendar](#a-block-on-a-calendar)); nothing else is ever written to a calendar.
 - **One file, some days** (the owner's choice, over one endless calendar): a day, a week or a sprint is a file,
   and nothing goes from one to the next by itself.
   Two files of one day have two boards of each of its meetings.
 - **The module** is one product, in parts (`Package.swift`'s table): `Model` (days, the kinds' props, what an event is, where a day has things,
-  what a reading changes: all of it values), `Source` (reading a calendar), `Board` (the app's hub and an editor's reading of it), `Cards` (the three kinds),
+  what a reading changes: all of it values), `Source` (reading a calendar and writing one event to it), `Board` (the app's hub and an editor's reading of it),
+  `Cards` (the three kinds, and Put on Calendar),
   `Hours` (a day's lines, the time now, Today, the notice) and `Files` (File ▸ New from Calendar, the sprint's form, the Settings pane).
 - **Two plugins** (`CalendarPlugins.swift`).
   `CalendarCardsPlugin` holds the kinds, the hours, Today and the rule that keeps the cards, and joins the kit (`CalendarKit`, `calendar`),
@@ -56,7 +58,8 @@ Related: [kits](kits.md), [host slots](host-slots.md) (files a plugin starts), [
 
 ### Reading the calendar
 
-- **`CalendarSource`** is what reads one: whether it may, asking the person, a reading of some time, and a stream that says it changed.
+- **`CalendarSource`** is what reads one: whether it may, asking the person, a reading of some time, and a stream that says it changed;
+  and what writes an event for a block (`write(_:)`, [below](#a-block-on-a-calendar)).
   `EventKitCalendar` is the Mac's, an actor on a queue of its own; no EventKit object leaves a call.
   What is decided about an event is in `EventFacts`, plain values with tests: which is which of a series, who said no, cancelled ones, people, colors,
   the link.
@@ -70,6 +73,7 @@ Related: [kits](kits.md), [host slots](host-slots.md) (files a plugin starts), [
   It is the event's own page, else the first link in its place or notes to where a call is joined, by host and path.
 - **`CANVAS_CALENDAR=/path/to/calendar.json`** has the app read a pretend calendar (`CalendarFile`), again when the file changes,
   its days counted from a date, `today` or `monday`.
+  A block put on it is one event more in that file.
   The Mac's is then never touched, nor the person's choice of calendars.
 - **`CalendarHub`** is the app's one: it asks for access once, when a file that follows the calendar is first in front of somebody;
   it reads the days of every open file together, and again when the calendar changes, the Mac wakes, a day begins, or the clock or the time zone changes.
@@ -173,6 +177,42 @@ Related: [kits](kits.md), [host slots](host-slots.md) (files a plugin starts), [
 - **"Calendar access is off"** is at the foot of the file's days while the person has refused it, with a way to System Settings;
   View ▸ Calendar Access… is the same by keys.
 
+### A block on a calendar
+
+- **A block is on no calendar until the person says so**: anything on a day's hours that isn't a meeting is the file's alone.
+  Put on Calendar is a pill beside the one selected (`CalendarPills`), a line of the panel (`DetailStatusAction`'s menu), the context menu's submenu,
+  and `/put-on-calendar`; Take Off Calendar is with each, and `/take-off-calendar`.
+  All of them ask `CalendarBoard.offer(for:)`: a day that's over, a file that is a record, a locked block and a meeting have none.
+  Nothing else gives a shape a calendar: `on-calendar` is read-only in the schema, so no script can.
+  An agent that moves, renames or deletes a block that is on one does the same to its event, as the person would.
+- **Two things are kept, told apart so that undo is never taken for the calendar's doing.**
+  `OnCalendar` (the property `on-calendar`) says on the block which calendar the person put it on: a step like any other, undone as one.
+  It names its block, so a copy is on none, and it is cleared with the slot, in the step that did either (`CalendarBoard.clear(after:)`).
+  `BlockLink` (the file's value `calendar-blocks`) is the block's event and what the two last agreed on: written from outside the file alone.
+- **`BlockPlan.changes`** brings a block and its event together at each reading, from values alone:
+  what one says now that it didn't as they last agreed is what changed there, and it is brought to the other.
+  Where both changed one thing (its time, its name, its calendar), the calendar has it.
+  It runs before `MeetingPlan`, which never sees the events that are blocks.
+  A block that is gone, off the hours or taken off has its event removed; put back by undo, it has a new one.
+  An event that is gone, all day, or on a day the file hasn't, leaves the block where it is, off the calendar.
+- **Never two events**: a link is in the file before the calendar is asked for the event (`event` nil),
+  and nothing is asked again until a reading begun after the answer.
+  A file closed in between finds its event by its calendar, title and times, and so does one whose event has another name on its server by then,
+  as Exchange's may once it has synced.
+  Never one that is a meeting in the file already: the person's own event may say the same as a block, and is theirs.
+- **A board file copied with its blocks shares their events with the first**: a file has no name of its own to be told from its copy by,
+  so what is done to a block in either is done to the one event, and deleting it in the copy takes it off in both.
+- **An event is written only if it is as it was last read** (`CalendarChange`'s `from`, which the source checks): one that changed meanwhile is `stale`,
+  and the next reading brings what it says.
+  A calendar that won't is asked once: the block says so in the panel (`trouble(of:)`) until it is changed or put on another.
+  Only a title, a calendar and a time are ever written.
+- **Somebody asked to the event makes it a meeting in all but name**: moving it would write to them,
+  so the block is held where the calendar has it (`readOnlyShapes(leavingBoardsOpen: true)`), its board still anybody's,
+  and deleting it leaves the event alone.
+- **A name goes once it has been left a moment** (800 ms), not a letter at a time; a pull request's event is named as it is made, and never again.
+- **One on a calendar has that calendar's color** down its left side and round its edge (`CalendarBar`, a `ShapePaint`, so any kind's card has it),
+  as a meeting is tinted all over; in a day's miniature it is that color too.
+
 ### Starting one
 
 - **File ▸ New from Calendar**: Today, This Week (Monday to Sunday) and Sprint…, whose form takes a start and one to four weeks.
@@ -187,8 +227,11 @@ Related: [kits](kits.md), [host slots](host-slots.md) (files a plugin starts), [
   and `Week` (CalendarsTests) is a made-up week from Monday 28 December 2026.
 - `CalendarWorld` runs a hub, a clock and any number of open files together: `change(_:)` changes the calendar and lets it be read,
   `pass(_:)` moves the clock and every file's timers, `wake(at:)` is a Mac that slept.
+- **What a block and its event do is held by `BlockPlanTests`** on values alone, and by `BlockTests` with a hub and a board.
+  Each has a run of changes at random from both sides, with undo: whatever is done, each block on a calendar has one event that says what it does.
+  `PretendCalendar` says what it was asked (`writes`), and can refuse (`refuses`) or give its events other names by the next reading (`renames`).
 - `CalendarDesk` draws cards from facts given by hand, with no reading at all.
 - What the plan does is held by `PlanTests` on values alone; try a new rule there first.
-- `EventKitCalendar` itself has no test: the permission, what EventKit sends and how it names a moved one of a series are seen only in the app,
-  with a calendar of one's own.
+- `EventKitCalendar` itself has no test: the permission, what EventKit sends, how it names a moved one of a series, and what it does with an event written
+  to it are seen only in the app, with a calendar of one's own made for trying it.
 - To see it in the app without a calendar: `open -n --env CANVAS_CALENDAR=/path/to/calendar.json build/InfiniteCanvas.app`.

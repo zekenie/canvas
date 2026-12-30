@@ -10,7 +10,8 @@ import CoreGraphics
 /// (`editingPlacement(size:minimumSize:props:)`), and a command that puts one down around others says so too
 /// (`editor.place(_:around:…editing: true)`); then the caret is in a field over the pill or the tab its title shows in, as that
 /// is drawn, in its colors, and what's typed is the title, in the step that put the shape down. Return, Escape, Tab and a click
-/// anywhere else leave it, selected, whether anything was typed or not. Conform in an extension:
+/// anywhere else leave it, selected, whether anything was typed or not; but a kind may have Escape with no name typed take it back
+/// (`isTakenBack(_:)`). Conform in an extension:
 ///
 ///     extension FrameDefinition: NamedAsPlaced {
 ///         var kindName: String { "Frame" }
@@ -19,10 +20,14 @@ public protocol NamedAsPlaced: Editable where Props: BoxShapeProps {
     /// What one is called: its field is "Frame name" to VoiceOver, it says "Untitled Frame", dimmed, where its pill or its tab has
     /// no placeholder of its own, and the step that names one again is "Rename Frame".
     var kindName: String { get }
+    /// Whether Escape with no name typed takes away a shape just put down that holds nothing (`EditContext.endTakingBack`): one that
+    /// a stray drag may make (a block on a day's hours). Default false: it stays, with no name.
+    func isTakenBack(_ shape: ShapeRecord<Props>) -> Bool
 }
 
 extension NamedAsPlaced {
     public var opensByEditing: Bool { false }
+    public func isTakenBack(_ shape: ShapeRecord<Props>) -> Bool { false }
     /// Its field goes where its pill or its tab is, which only the board shown draws.
     public var editsThroughStandIn: Bool { false }
     public var editingStepName: String? { "Rename \(kindName)" }
@@ -51,7 +56,10 @@ extension NamedAsPlaced {
             if context.shape?[TitleProperty.self] != title { context.transact { $0.update(id) { $0[TitleProperty.self] = title } } }
             if let field { context.keepInView(field.chipRect) }
         }
-        field.finished = { _ in context.end() }
+        field.finished = { ending in
+            guard ending == .escape, let shape = context.shape, shape[TitleProperty.self] == nil, isTakenBack(shape) else { return context.end() }
+            context.endTakingBack()
+        }
         return EditingView(view: field, firstResponder: field.field)
     }
 }

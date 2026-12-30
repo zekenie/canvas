@@ -81,7 +81,7 @@ extension SelectTool: Tool {
         }
         guard let hit = found, let record = editor.document[hit.id],
               let definition = editor.registry.definition(for: record.kind) else {
-            if isDoubleClick, let placement = editor.doubleClickPlacement {
+            if isDoubleClick, let placement = editor.placePlacement(at: pointer.world) ?? editor.doubleClickPlacement {
                 editor.selection = nil
                 editor.place(placement, at: pointer.world)
             } else if editor.isInSelectionBounds(pointer.world) {
@@ -91,7 +91,7 @@ extension SelectTool: Tool {
                     editor.selection = nil                              // deselected on the press
                     editor.selectionState?.leaveFocus(unlessInside: pointer.world)
                 }
-                editor.session = PointingCanvasSession(press: pointer.view)
+                editor.session = PointingCanvasSession(press: pointer.view, isEmpty: true)
             }
             return
         }
@@ -222,6 +222,18 @@ extension CanvasEditor {
     /// What a double-click on the canvas places (`DoubleClickPlacement`), if a kind claims it and its kit, if
     /// any, is on in the file.
     fileprivate var doubleClickPlacement: Placement? { contributions(to: DoubleClickPlacement.self).first?.value }
+
+    /// What one places where a plugin gives the canvas a meaning (`CanvasPlaces`).
+    fileprivate func placePlacement(at point: CGPoint) -> Placement? {
+        for place in registry.contributions(to: CanvasPlaces.self).reversed() { if let placement = place.value.doubleClick(self, point) { return placement } }
+        return nil
+    }
+
+    /// What a drag from there begins (`CanvasPlaces`).
+    fileprivate func placeSession(from point: CGPoint) -> (any Session)? {
+        for place in registry.contributions(to: CanvasPlaces.self).reversed() { if let session = place.value.drag(self, point) { return session } }
+        return nil
+    }
 }
 
 /// A shape was pressed (tldraw's PointingShape). Past the drag threshold the selection moves, or,
@@ -322,20 +334,28 @@ func selectOnCanvasRelease(_ pointer: Pointer, in editor: CanvasEditor) {
     editor.selectionState?.canvasRelease(on: hit, additive: additive)
 }
 
-/// Empty canvas was pressed (tldraw's PointingCanvas). Past the drag threshold, a brush. Escape
+/// Empty canvas was pressed (tldraw's PointingCanvas). Past the drag threshold, a brush, or what a
+/// plugin makes there (`CanvasPlaces`: a block on a day's hours) unless ⇧ or ⌘ is held. Escape
 /// does nothing until the release, as in tldraw.
 @MainActor
 final class PointingCanvasSession {
     let press: CGPoint                 // view points
-    init(press: CGPoint) { self.press = press }
+    /// Nothing at all is there, not even what is drawn for several shapes.
+    let isEmpty: Bool
+    init(press: CGPoint, isEmpty: Bool = false) {
+        self.press = press
+        self.isEmpty = isEmpty
+    }
 }
 
 extension PointingCanvasSession: Session {
     func drag(_ pointer: Pointer, in editor: CanvasEditor) {
         guard pointer.view.distance(to: press) > Style.dragThreshold else { return }
-        let brushing = BrushingSession(origin: editor.camera.toWorld(press), in: editor)
-        editor.session = brushing
-        brushing.drag(pointer, in: editor)
+        let origin = editor.camera.toWorld(press)
+        let making = isEmpty && pointer.modifiers.isDisjoint(with: [.shift, .command]) ? editor.placeSession(from: origin) : nil
+        let next = making ?? BrushingSession(origin: origin, in: editor)
+        editor.session = next
+        next.drag(pointer, in: editor)
     }
 
     func end(_ pointer: Pointer, in editor: CanvasEditor) { selectOnCanvasRelease(pointer, in: editor) }

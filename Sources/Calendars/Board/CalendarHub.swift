@@ -38,7 +38,9 @@ enum CalendarNews {
 }
 
 /// What's known of the calendar, for the whole app: one, held by the plugin's value, and read by a service of each editor (`CalendarBoard`).
-/// It reads the days open files follow, again whenever the calendar changes, and tells the files. It writes no board and no calendar, ever.
+/// It reads the days open files follow, again whenever the calendar changes, and tells the files. It writes no board; and to the calendar
+/// only what a file asks for a block of its own (`write`), in the one round that reads it too, so no file hears of an event before the file
+/// that had it made has.
 ///
 /// It asks nothing until a file wants something, and never by the clock: a reading comes of a file opened, a change on the calendar, a
 /// calendar shown or left out, the Mac waking, a day gone by or a time zone crossed, those that come together as one.
@@ -87,6 +89,8 @@ public final class CalendarHub {
     @ObservationIgnored public private(set) var isAtWork = false
     @ObservationIgnored private var listening: Task<Void, Never>?
     @ObservationIgnored private var observers: [(NotificationCenter, any NSObjectProtocol)] = []
+    /// What files asked to be written, in order, and who hears what came of each.
+    @ObservationIgnored private var asks: [(ask: BlockPlan.Ask, heard: @MainActor (BlockPlan.Ask, CalendarAnswer) -> Void)] = []
 
     public init(source: any CalendarSource, clock: @escaping @Sendable () -> Date = { Date() }, zone: @escaping @Sendable () -> Calendar = { .autoupdatingCurrent },
                 choices: CalendarChoices? = nil, open: @escaping @MainActor (URL) -> Void) {
@@ -187,6 +191,18 @@ public final class CalendarHub {
         return want.also.allSatisfy { events[$0] != nil || asked.contains($0) } && want.since.map { reading.moment >= $0 } ?? true
     }
 
+    /// Writes to the calendar, and reads it again after: what was read before says nothing of it. It's done whether or not the file is still
+    /// open by then.
+    func write(_ asks: [BlockPlan.Ask], heard: @escaping @MainActor (BlockPlan.Ask, CalendarAnswer) -> Void) {
+        guard !asks.isEmpty else { return }
+        self.asks += asks.map { ($0, heard) }
+        revision += 1
+        go(after: .zero)
+    }
+
+    /// The calendars a block can be put on: those shown that take events, in the order Settings lists them.
+    public var writable: [CalendarName] { calendars.filter { $0.isWritable && !hidden.contains($0.id) } }
+
     /// What the calendar says now of a card's event; nil where it isn't known.
     func event(ofKey key: String) -> CalendarEvent? {
         guard !events.isEmpty else { return nil }
@@ -256,10 +272,18 @@ public final class CalendarHub {
             hasAsked = true
             take(await source.askForAccess())
         }
+        while access == .allowed, !asks.isEmpty {
+            let (ask, heard) = asks.removeFirst()
+            heard(ask, await source.write(ask.change))
+            revision += 1
+        }
+        // What can't be written now is asked again by the next reading there is.
+        if access != .allowed { asks = [] }
         if access == .allowed, isStale || wantsCalendars || reading == nil { await read() }
         isAtWork = false
         // What came meanwhile.
         let isWanted = wantsCalendars || leases.contains { $0.want != nil }
+        if !asks.isEmpty { return go(after: .zero) }
         if self.isAskedFor || isAccessStale || mayAsk || isStale && isWanted && access == .allowed { go(after: .milliseconds(200)) }
     }
 

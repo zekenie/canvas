@@ -136,6 +136,14 @@ public struct PluginRegistrar {
         contribute(begin, to: CorePoints.TranslationTakers.self)
     }
 
+    /// What is made of what a drag moves, let go where nothing takes it: `begin` gets the drag as it begins, and returns what each
+    /// of its events asks whether something would be, what draws it, and what makes it at the release (`TranslationMaker`), or nil
+    /// where none could. While something would, nothing shows or changes where they'd be laid down, as while a shape would take
+    /// them. Never asked for shapes just placed. At most one plugin may claim it (Scheduling, in the shipped app).
+    public mutating func translationMaker(_ begin: @escaping @MainActor (CanvasEditor, TranslationStart) -> (any TranslationMaker)?) {
+        contribute(begin, to: CorePoints.TranslationMakers.self)
+    }
+
     /// What box a drag that resizes a shape (Selection's resize handles) gives it: `begin` gets the
     /// drag as it begins, and returns what each of its events asks for the box, and what draws while
     /// it runs (`ResizeAdjuster`), or nil to leave the box following the pointer. At most one plugin

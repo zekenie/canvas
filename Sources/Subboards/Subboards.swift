@@ -100,6 +100,7 @@ public struct SubboardsPlugin: ListedPlugin {
             sub.checkedByRules()                           // and it is checked against its types' rules
             sub.constrainable()                            // and its board can say what it accepts: its funnel chip, its Rules tab
             sub.schedulable()                              // and be put on a day's hours: as long as its time, saying what's on its board
+            sub.madeOnHours(place)                         // where a drag, a double-click or a note let go makes one
             sub.titlePillLook { sub, _ in                  // there its card says its name, and a pill would lie over the slot above
                 sub[SlotProperty.self] == nil ? nil : TitlePillLook(hidesPill: true)
             }
