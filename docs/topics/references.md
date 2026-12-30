@@ -23,9 +23,11 @@ In the guide, `docs/plugin-system.md`: [References](../plugin-system.md#referenc
   an arrow into the shape ([topology](topology.md): the kind says `standsIn`; the resolved view does the rest).
   Only a public shape can be stood for ([publishing](publishing.md): `admitting: { registry in registry.publicShapes }`, read on any thread).
   It writes the ids `reference` (kind), `reference` (tool, key R, after Schema in the shipped list, `editingPlacement`:
-  a click places an empty 120 by 40 pill and edits it, step "Add Reference"), `references` (plugin), the command `goToOriginal` and `ReferencesMenuGroup`;
+  a click places an empty 120 by 40 pill and edits it, step "Add Reference"), `references` (plugin), the commands `goToOriginal` and `editReference`
+  and `ReferencesMenuGroup`;
   it is not mentionable, not titled, never public (`ReferenceDefinition: NeverPublic`, so it has no `private` property and no chip),
-  and has no `resizable` (its width is its text's), no opener (Return and a double-click edit); an arrow from a row into one meets the middle of a side,
+  and as a pill has no handles (its width is its text's) and no opener (Return edits; a double-click goes to the original, below);
+  an arrow from a row into one meets the middle of a side,
   left or right first (`ShapeEntry.around`, [arrows](arrows.md)), and it has ports on every channel on its left and right (`portsOnEveryChannel`,
   so it takes what it stands for takes: [connections](connections.md), "Ports at a stand-in").
 - The props (`Reference: BoxShapeProps`; fixture `Fixtures/kinds/reference.v3.json` pins all seven, its target a row's, and breaks the mode rule on purpose,
@@ -370,7 +372,16 @@ In the guide, `docs/plugin-system.md`: [References](../plugin-system.md#referenc
   pressed a step darker) and the pointing hand shows.
   A click goes as following a mention does (`editor.mentions?.follow`: to the shape, or into it for a kind that opens, on the next scheduler turn,
   one step back, the pill not selected first).
-  "Go to Original" is also the context menu's first item (`ReferencesMenuGroup`, `.before(ShapeMenuGroup.self)`,
+- A double-click on a pill goes there too (the owner's call, 2026-12-29, reversing the first design's, where it edited), and so does one on its row:
+  `reference.goesByDoubleClick(where:)` (Selection's `GoingByDoubleClick`, [selection](selection.md)), whose rule is `ReferenceState.goesByDoubleClick(_:at:)`:
+  while there's an original (`hasOriginal`: live, not public, found), locked or not, in full or zoomed out, on a mirror's pill as on a pill,
+  and on a mirror's body only where that opens nothing (below).
+  A click on the only selected pill only selects it, since it may be the first half of a double-click and the second would land in the text.
+  On the leading symbol the first click has gone already, and the second is that click's (`editor.clickGoesElsewhere()`), not a press of what it went to.
+  With nowhere to go (empty, deleted, not available, words no one asked about, no matches, refused) a double-click types into the pill.
+  Typing into any is Return (a mirror's Return is its original's) and Edit Reference, the command `editReference`, in the menu under Expand and Collapse
+  and so in the Shape menu, for one reference, dimmed on a locked one: the only way to retype a mirror's pill but Collapse.
+- "Go to Original" is also the context menu's first item (`ReferencesMenuGroup`, `.before(ShapeMenuGroup.self)`,
   `MenuItem(command: .goToOriginal, … when: offered, dims: true)`: dimmed where there's nothing to go to,
   not offered for a reference of words) and the panel's button, both the command `goToOriginal`, declared once,
   and the key ⌘↓, joined to Open Selection's (`registrar.shortcut(chord, "Go to Original", joining: [.goToOriginal])`, [keyboard](keyboard.md)):
@@ -520,16 +531,18 @@ In the guide, `docs/plugin-system.md`: [References](../plugin-system.md#referenc
   everything else kept) are the menu's items right under Go to Original (Expand offered while the shapes are references and one is a pill,
   dimmed where none can show its original; Collapse while one is a mirror), so the Shape menu's too,
   and `/expand` and `/collapse` (on a pill that says something, and on a mirror; References imports SlashCommands for them).
-  Opening: Selection's faces (`registrar.shapeFaces`, `MirrorFace`: the pill, or the body at a point) make a click on a mirror select it only (so a click on the
-  only selected mirror's body edits nothing), a double-click on the pill edit the pill as a pill's does (re-pointing it),
-  and a double-click on the body open what's there (`open(mirror:at:clickCount:)`: what the core finds under the point, `editor.shownShape(at:in:)`,
+  Opening: Selection's faces (`registrar.shapeFaces`, `MirrorFace`: the body at a point; its pill is double-clicked as any pill is)
+  make a click on a mirror's body select it only,
+  and a double-click there open what's there (`open(mirror:at:clickCount:)`: what the core finds under the point, `editor.shownShape(at:in:)`,
   else the original; a shape that owns a board shows its board, one Back step, `navigate`; an `Editable` one is edited through the mirror,
   `editor.beginEditing(_:through:at:clickCount:)`, [editing](editing.md), its own editor over the body at the mirror's scale,
   writing it where it is (a relationship type's name too: its pill's editor writes `update(inFile:)`),
   a read-only mirror or original refused with the mirror shaking; a kind whose editor reaches only the board shown (`Editable.editsThroughStandIn` false:
   the rows written as lines, a table's, a class's and an API's) is not edited through a mirror at all: `beginEditing(_:through:)` returns false,
-  `opens(mirror:)` is false, so Return and ⌘↓ edit the pill as they do a pill's and a double-click on its body does nothing (the mirror shows the shape,
-  which is typed in on its board); a note's ⇧↩ there puts nothing down and shakes the mirror,
+  `opens(mirror:)` is false, so Return edits the pill as it does a pill's, and a double-click on its body goes to the original, on its board, where it's
+  typed in, as one on the room in a mirrored frame does (`open(mirror:at:)` returns false where what's there opens nothing);
+  zoomed out, where the body is no face, a double-click on it opens the original as a whole, or goes to it where that opens nothing;
+  a note's ⇧↩ there puts nothing down and shakes the mirror,
   and its Tab and ⇧Tab past the note's stops go to no other note (`NoteHops`), since the note's neighbors are on another board;
   the panel of a read-only mirror is read-only through and through, the original's tabs too); the kind's opener (`opens("Open", where: opens(mirror:))`)
   is Return's and ⌘↓'s, the same with no point.
@@ -599,7 +612,9 @@ In the guide, `docs/plugin-system.md`: [References](../plugin-system.md#referenc
   a first match's and none for every match or finding, the popover's whole place and name with a board semibold, and the zoomed-out one, VoiceOver's label),
   ForwardingTests (a link into the pill read as into the shape in each view, what the pill stands for through private, deleted, re-pointed, not available,
   words, a pending query and a pill, and the refused Make Private of a shape a pill stands for), GoingTests (the button's reach, the hover and pressed looks,
-  a click, across boards, a locked pill, the menu, the command), PanelTests (headers, one tab, the window's button), RowTests (each state's row,
+  a click, across boards, a locked pill, the menu, the command; a double-click on the symbol, and on a pill, selected before or not, in full and zoomed out,
+  locked, not public, a query's first match and every one, with nowhere to go, on a mirror's pill and body, and on its row; Edit Reference),
+  PanelTests (headers, one tab, the window's button), RowTests (each state's row,
   every state's in the "References" section and the shape it stands for in none, which rows a rename remakes, a move remaking none, another board's rename),
   PathTests (the board that leads a place: the file's name for the root, renamed with no commit and with none, a pocket's own name for a pocket's inner board,
   none when a step opens a board; a kept line folded at its pill's width less 46 and a pill in its shape's frame saying nothing; a pill made by name and seated,
@@ -673,7 +688,8 @@ In the guide, `docs/plugin-system.md`: [References](../plugin-system.md#referenc
   a row moved to another shape followed in the step and undone, and an arrow into one read as an edge into its shape's row,
   and Expand dimmed for one (its row there or gone) while a pill for the shape as a whole expands,
   and a pill that follows an endpoint taken out back into its API a pill again (its look `pill`, the undo bringing the mirror back).
-  CompositionTests' `mirrorEngineeringTests` hold a table's mirror: never typed into, its columns lent to a key through the pill, room made below as it expands;
+  CompositionTests' `mirrorEngineeringTests` hold a table's mirror: never typed into, a double-click on its body going to the table,
+  its columns lent to a key through the pill, room made below as it expands;
   and an arrow let go on a method and on an endpoint that one draws, its edge the row's through Collapse and Expand.
   CompositionTests' `acrossBoardsShippedTests` hold a table's pill as shipped (keys through it: [engineering](engineering.md)).
 - Mirrors: ReferencesTests' `mirrorTests` (`MirrorTests.swift`, boxes on a pocket's board: the plan's arithmetic and anchor,
@@ -681,7 +697,9 @@ In the guide, `docs/plugin-system.md`: [References](../plugin-system.md#referenc
   a deletion and its undo and going private, a first match's mirror following the answer, the body drawn quieted and gone with the original,
   hit testing and the handles' proportional scale, the menus' Expand and Collapse and the dimmed Expand, VoiceOver's Mirror, a save and a read);
   CompositionTests' `mirrorShippedTests` (`MirrorShippedTests.swift`, on the gallery's boards, `mirrorCheckout` and `mirrorKinds`:
-  a double-click typing into a note on another board, its step undone without leaving; Return; a typed note's row typed into through its mirror;
+  a double-click typing into a note on another board, its step undone without leaving; Return; a double-click on its pill going to the note, and Edit Reference;
+  one anywhere along a pill and a mirror's, at five zooms, whatever handles and ports the first click brought up;
+  a typed note's row typed into through its mirror;
   a locked original refused with the mirror shaking; ⇧↩ through a mirror refused; a relationship type's name typed through its mirror;
   a frame's note typed into through the frame's mirror; a subboard's board opened, one step back;
   every kind shown and zoomed out) and `ReferenceLookShippedTests` (draw's `look:` and `scale:` and the queries);

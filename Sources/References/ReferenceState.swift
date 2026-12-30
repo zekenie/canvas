@@ -549,6 +549,12 @@ public final class ReferenceState {
         return originals(of: id) != nil
     }
 
+    /// Whether Edit Reference can type into the pill of these: one reference on the board shown, not read-only.
+    func canEdit(_ ids: [ShapeID]) -> Bool {
+        guard ids.count == 1, let record = editor.document[ids[0]] else { return false }
+        return record.kind == Reference.kind && !editor.isReadOnly(ids[0])
+    }
+
     /// Whether the menu offers Go to Original on these shapes: one reference that names a shape.
     func canOffer(goingTo ids: [ShapeID]) -> Bool {
         guard ids.count == 1, let record = editor.document[ids[0]]?.typed(as: Reference.self) else { return false }

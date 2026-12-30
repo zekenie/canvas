@@ -11,7 +11,8 @@ import TextEditing
 /// whatever is selected (`TableOfContentsPlugin`'s `hostSidebar`); it follows the editor by itself,
 /// showing a selection made elsewhere on its rows, opened to and scrolled to. A click on a row selects
 /// its shape and gives the canvas the keyboard (`onExit`), so the canvas's keys act on it at once; a
-/// double-click opens it. With the keyboard (View ▸ Focus Sidebar), ↑ and ↓ move through the rows
+/// double-click opens it, or goes to what it stands for (a reference's original), as one on the canvas
+/// does. With the keyboard (View ▸ Focus Sidebar), ↑ and ↓ move through the rows
 /// (⇧ extends), and so do Tab and ⇧Tab, which stay in the list; → and ← open and close a row's
 /// disclosure triangle; Delete runs the `.delete` command (what Delete on the canvas and Edit › Delete
 /// run: deleting the selection); Return on a row opens its shape (as Return on the canvas does:

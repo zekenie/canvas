@@ -13,7 +13,8 @@ import Geometry
 /// the shape that was already the only one selected, of a kind edited in place (a note), edits it
 /// from where it's released (tldraw's), so that press waits for the threshold too; a double-click
 /// edits a shape from where it's pressed, and one on a shape it would neither open nor edit (an empty
-/// frame) places what it would on the canvas. What is drawn for several shapes (`MergedShapes`) is the
+/// frame) places what it would on the canvas. A kind whose double-click goes elsewhere
+/// (`GoingByDoubleClick`: a reference, to its original) goes there by one, and a click only selects it. What is drawn for several shapes (`MergedShapes`) is the
 /// canvas's to press: its release selects them all, and a drag from it brushes. A shape in a group (`SelectionGroups`) is pressed as its
 /// group, whole: the press selects the group, and a click on a shape of a group that's selected, or a
 /// double-click, selects the part under the pointer, one level in (tldraw's).
@@ -33,9 +34,10 @@ extension SelectTool: Tool {
     func help(in editor: CanvasEditor) -> String? { editor.hoveredButtonHelp }
 
     /// The rest of a double-click (a press whose click count is 2 or more) whose first click, on a
-    /// face, went somewhere: to another selection or another view (a link's `goTo`). It's that
-    /// click's, not a press of whatever the moving camera has brought under the pointer, so the
-    /// camera goes on to where the click sent it, and nothing is placed, edited, pressed or brushed.
+    /// face, went somewhere: to another selection or another view (a link's `goTo`); and a third press
+    /// after a double-click that went somewhere (`GoingByDoubleClick`). It's that click's, not a press
+    /// of whatever the moving camera has brought under the pointer, so the camera goes on to where the
+    /// click sent it, and nothing is placed, edited, pressed or brushed.
     /// A press that isn't (a click count of 1) ends that.
     func ignoresPress(_ pointer: Pointer, in editor: CanvasEditor) -> Bool {
         guard let state = editor.selectionState, state.clickWentElsewhere else { return false }
@@ -61,15 +63,17 @@ extension SelectTool: Tool {
             editor.session = PressingButtonSession(source: hit.source, button: hit.button, press: pointer.view)
             return
         }
-        if let handle = editor.handle(atViewPoint: pointer.view) {
-            editor.pressHandle(handle, with: pointer)
-            return
-        }
-        defer { editor.hovered = nil }
         let shift = pointer.modifiers.contains(.shift)
         let command = pointer.modifiers.contains(.command)
         // tldraw ignores double clicks while adding to or toggling the selection.
         let isDoubleClick = pointer.clickCount == 2 && !shift && !command
+        // The handles come with the selection, so the first click of a double-click may have brought them under its second:
+        // on a shape whose double-click goes elsewhere (a small mirror's pill, zoomed out), that press is the shape's.
+        if let handle = editor.handle(atViewPoint: pointer.view), !(isDoubleClick && editor.selectionGoesByDoubleClick(at: pointer.world)) {
+            editor.pressHandle(handle, with: pointer)
+            return
+        }
+        defer { editor.hovered = nil }
         let insideSelection = editor.isInSelectionBox(pointer.world)
         let found = editor.selectableHit(at: pointer.world)
         if let merged = found?.merged {
@@ -136,14 +140,15 @@ extension SelectTool: Tool {
         }
         // On an item of a kind that opens its items so (`opensByDoubleClick`), the double-click is the item's.
         if isDoubleClick, hit.isOnShape, editor.doubleClickItem(at: pointer.world, of: id) { return }
-        // A double-click opens the shape, selected alone: its kind's opener (a board-owning kind's
+        // A double-click goes where the shape's kind says (`GoingByDoubleClick`: a reference's original),
+        // else opens the shape, selected alone either way: its kind's opener (a board-owning kind's
         // shows its board), else editing, for an `Editable` kind, from where it's pressed, which the
         // view reads as it reads any press (a point on what's drawn for the shape outside it, a
         // title's pill, isn't in its text: a view that takes that for the name, takes it, and any other
         // puts the caret where it would with no press).
-        if isDoubleClick, editor.canOpen(id) {
+        if isDoubleClick, editor.canDoubleClick(id, at: pointer.world) {
             editor.selection = id
-            editor.open(id, at: pointer.world, clickCount: pointer.clickCount)
+            editor.doubleClick(id, at: pointer.world)
             return
         }
         // A double-click on a shape it would neither open nor edit (a frame that holds nothing, hit
@@ -177,8 +182,10 @@ extension SelectTool: Tool {
         // be (a locked one is only selected: a click isn't a try), on its label if it has one
         // (tldraw's: a click on an arrow's body only selects it); a drag past the threshold moves it.
         // Not a click on what's drawn for it outside it (a title's pill), which isn't in its text,
-        // nor the click that brings the window forward (as Finder's click-to-rename ignores it).
+        // nor the click that brings the window forward (as Finder's click-to-rename ignores it), nor one on a
+        // kind whose double-click goes elsewhere: it may be the first half of one, and the second would land in the text.
         if isPlain, pointer.clickCount == 1, hit.isOnShape, !pointer.activatesWindow, wasOnlySelection, (definition as? any Editable)?.opensByEditing == true,
+           editor.selectionState?.goings[record.kind] == nil,
            onLabel || !(definition is any LabeledShape), !editor.isReadOnly(id) {
             editor.session = PointingShapeSession(shapeID: id, press: pointer.view, didSelectOnPress: false,
                                                   brushesOnDrag: false, editsOnClick: true, onLabel: onLabel)

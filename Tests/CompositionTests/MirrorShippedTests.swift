@@ -19,13 +19,16 @@ import Types
 // mirror; a locked original refused, the mirror shaking. On the gallery's boards (`mirrorCheckout`, `mirrorKinds`).
 
 extension GalleryStage {
-    /// A double-click at a world point, as the select tool hears one: a press and release, then the second.
+    /// A double-click at a world point, as the select tool hears one: a press and release, what that schedules, then the second,
+    /// and what it schedules.
     func doubleClick(atWorld world: CGPoint) {
         let point = viewPoint(world)
         press(at: point)
         release(at: point)
+        scheduler.advance(by: .zero)
         editor.pointerDown(PointerEvent(location: point, timestamp: 4, clickCount: 2))
         editor.pointerUp(PointerEvent(location: point, timestamp: 5, clickCount: 2))
+        scheduler.advance(by: .zero)
         window.settle()
     }
 
@@ -59,7 +62,7 @@ extension GalleryStage {
             expect(!undone.contains("Gift cards"), "the typing undone: \(undone)")
         }
     },
-    test("Return on a selected mirror types into its original; a double-click on its pill re-points the pill") {
+    test("Return on a selected mirror types into its original; a double-click on its pill goes to it, and Edit Reference types into the pill") {
         try GalleryStage.with(dark: false, size: CGSize(width: 1000, height: 700)) { stage in
             try mirrorCheckout(stage)
             try stage.expand(["Pricing rules"])
@@ -71,9 +74,43 @@ extension GalleryStage {
             expectEqual(stage.editor.editingShapeID, try stage.shape("Pricing rules"), "Return opens what it shows")
             stage.editor.endEditing()
             let pill = try require(stage.editor.document[mirror]?.box)
-            stage.doubleClick(atWorld: CGPoint(x: pill.midX, y: pill.midY))
+            expect(stage.editor.perform(.editReference))
             expectEqual(stage.editor.editingShapeID, mirror, "the pill itself is edited, to stand for something else")
             expectEqual(stage.editor.editingStandIn, nil)
+            stage.editor.endEditing()
+            let note = try stage.shape("Pricing rules")
+            stage.doubleClick(atWorld: CGPoint(x: pill.midX, y: pill.midY))
+            expectEqual(stage.editor.editingShapeID, nil)
+            expectEqual(stage.editor.board, try require(stage.editor.file.board(containing: note)), "its board")
+            expectEqual(stage.editor.selectedShapeIDs, [note])
+        }
+    },
+    test("a double-click anywhere along a pill goes to its original, whatever the first click brought up over it (handles, ports) or did (the symbol): a pill's and a mirror's, selected before or not, at every zoom") {
+        try GalleryStage.with(dark: false, size: CGSize(width: 1000, height: 700)) { stage in
+            try mirrorCheckout(stage)
+            let editor = stage.editor, checkout = editor.board
+            let pill = try stage.pill(for: "Pricing rules"), note = try stage.shape("Pricing rules")
+            let policies = try require(editor.file.board(containing: note))
+            for look in ["pill", "mirror"] {
+                if look == "mirror" { try stage.expand(["Pricing rules"]) }
+                let box = try require(editor.document[pill]?.box)
+                for zoom in [2, 1, 0.5, 0.3, 0.15] {
+                    for along in [0.06, 0.25, 0.5, 0.75, 0.94] {
+                        for selected in [false, true] {
+                            stage.look(at: CGPoint(x: box.midX - 500 / zoom, y: box.midY - 350 / zoom), zoom: zoom)
+                            editor.selection = selected ? pill : nil
+                            stage.doubleClick(atWorld: CGPoint(x: box.minX + box.width * along, y: box.midY))
+                            let what = "a \(look) at \(zoom), \(along) along it, selected before: \(selected)"
+                            expectEqual(editor.board, policies, what)
+                            expectEqual(editor.selectedShapeIDs, [note], what)
+                            expectEqual(editor.editingShapeID, nil, what)
+                            editor.endEditing()
+                            expect(editor.showBoard(checkout) || editor.board == checkout)
+                            stage.scheduler.advance(by: .seconds(1))
+                        }
+                    }
+                }
+            }
         }
     },
     test("Return on a typed note's mirror edits it there: Tab goes to its first row, and a value typed in it is written on its board") {

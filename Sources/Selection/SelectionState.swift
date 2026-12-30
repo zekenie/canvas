@@ -17,6 +17,8 @@ final class SelectionState {
     @ObservationIgnored private let rules: [ShapeKind: @MainActor (AnyShapeRecord) -> Bool]
     /// Each kind's opener (`ShapeOpening`), found once.
     @ObservationIgnored let openers: [ShapeKind: ShapeOpener]
+    /// Where each kind's double-click goes, for those whose does (`GoingByDoubleClick`), found once.
+    @ObservationIgnored let goings: [ShapeKind: DoubleClickGoing]
     /// The zoom each kind that says so reads at (`ReadableZoom`), found once.
     @ObservationIgnored let readableZooms: [ShapeKind: CGFloat]
     /// The smallest each resizable kind's shapes go (`ShapeResizing`), found once. A kind laid out
@@ -131,9 +133,10 @@ final class SelectionState {
     @ObservationIgnored var pressedButton: AnyHashable? {
         didSet { if pressedButton != oldValue { editor.setNeedsDisplay() } }
     }
-    /// The select tool's last click was on a face, and went somewhere: it changed the selection or
-    /// moved the camera (a link's `goTo`). The rest of its double-click is that click's
-    /// (`SelectTool.ignoresPress`), until a press that isn't.
+    /// The select tool's last click went somewhere: on a face, it changed the selection or moved the
+    /// camera (a link's `goTo`), or it was a double-click on a shape whose double-click goes elsewhere
+    /// (`GoingByDoubleClick`). The rest of its clicks are that one's (`SelectTool.ignoresPress`), on
+    /// whichever board it went to, until a press that isn't.
     @ObservationIgnored var clickWentElsewhere = false
     /// A smart zoom's (`smartMagnify`): the camera before it, and the one it went to, so the next
     /// goes back while the camera is still there.
@@ -187,6 +190,7 @@ final class SelectionState {
         self.editor = editor
         rules = editor.registry.contributionByKind(to: ShapeSelectability.self)
         openers = editor.registry.contributionByKind(to: ShapeOpening.self)
+        goings = editor.registry.contributionByKind(to: GoingByDoubleClick.self)
         readableZooms = editor.registry.contributionByKind(to: ReadableZoom.self)
         minimumSizes = editor.registry.contributionByKind(to: ShapeResizing.self).filter {
             !editor.registry.isLaidOutBox($0.key) || editor.registry.takesFramesItsOwnWay($0.key)
@@ -626,6 +630,7 @@ final class SelectionState {
 extension SelectionState: EditorService {
     func toolDidChange(from old: ToolID, to new: ToolID, in editor: CanvasEditor) {
         clearPointerState()
+        clickWentElsewhere = false
         clearPartFocus()
         clearItems()
     }
@@ -671,7 +676,6 @@ extension SelectionState: EditorService {
     /// and canvas button, the pressed button, and where it was last seen.
     private func clearPointerState() {
         press = nil
-        clickWentElsewhere = false
         hover(nil)
         hoverElsewhere(nil)
         hoverSpot(nil)

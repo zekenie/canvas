@@ -16,7 +16,7 @@ import Topology
 
 // Mirrors of the engineering kit's kinds: what a mirror of a table does with what the person does to it. A table's rows are
 // typed in the line editor, which reaches the board shown only, so a table's mirror is never typed into (Return finds nothing
-// to open, a double-click on its body edits nothing); it lends its columns where it draws them, so a key through the pill meets
+// to open, a double-click on its body goes to the table); it lends its columns where it draws them, so a key through the pill meets
 // the row drawn in the body; it makes room below as it is expanded; a pill for a taken-out endpoint that is put back into its API
 // is a pill for the row, not a mirror; and a typed note's mirror raises the mirror, never the note, while it grows.
 
@@ -35,7 +35,7 @@ import Topology
 }
 
 @MainActor let mirrorEngineeringTests = Suite("Mirrors of tables, shipped", [
-    test("a table's mirror is never typed into: Return types in no table, a double-click on its body edits nothing, and nothing is left set") {
+    test("a table's mirror is never typed into: Return types in no table, a double-click on its body goes to the table and edits nothing, and nothing is left set") {
         try GalleryStage.with(dark: false, size: CGSize(width: 1000, height: 700)) { stage in
             try mirrorTables(stage)
             try stage.expand(["customers"])
@@ -51,7 +51,9 @@ import Topology
             stage.doubleClick(atWorld: CGPoint(x: frame.midX, y: frame.maxY - 30))
             expectEqual(stage.editor.editingShapeID, nil, "a double-click on the body edits nothing")
             expectEqual(stage.editor.editingStandIn, nil)
-            expect(!stage.editor.beginEditing(table, through: mirror), "and neither does the core")
+            expectEqual(stage.editor.selectedShapeIDs, [table], "it goes to the table, on its board")
+            stage.editor.goBack()
+            expect(!stage.editor.beginEditing(table, through: mirror), "and the core doesn't either")
             expect(!isBlank(stage.picture()), "the mirror draws")
         }
     },

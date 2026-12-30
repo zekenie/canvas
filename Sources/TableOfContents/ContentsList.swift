@@ -823,13 +823,13 @@ final class ContentsListController: NSObject {
 
     // MARK: Opening
 
-    /// A double-click on a row: its shape opened (`ContentsState.open`); on a section's row, the
-    /// section opened or closed.
+    /// A double-click on a row: what one on its shape does (`ContentsState.doubleClick`: opened, or gone from to what it stands
+    /// for); on a section's row, the section opened or closed.
     @objc private func openClicked(_ sender: Any?) {
         let row = outline.clickedRow
         guard row >= 0 else { return }
         switch outline.item(atRow: row) {
-        case let item as ContentsItem: state.open([item.id])
+        case let item as ContentsItem: state.doubleClick(item.id)
         case let section as ContentsSectionItem: toggle(section)
         default: break
         }

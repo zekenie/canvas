@@ -89,16 +89,11 @@ public struct MirrorPlan {
     }
 }
 
-/// Where a double-click on a mirror landed: its pill, which re-points it as a pill's does, or its body, which opens what's
-/// there (types into it, or opens its board), at the point pressed (the board shown's world units).
+/// The body of a mirror, where a double-click opens what's there (types into it, or opens its board), at the point pressed (the
+/// board shown's world units). Its pill is no face: it's double-clicked as any pill is.
 struct MirrorFace: Hashable, Sendable {
-    enum Part: Hashable, Sendable {
-        case pill
-        case body(CGPoint)
-    }
-
     let mirror: ShapeID
-    let part: Part
+    let point: CGPoint
 }
 
 // MARK: The kind
@@ -326,30 +321,47 @@ extension ReferenceState {
 
     // MARK: Opening a mirror
 
-    /// What's under a point of a mirror, for a double-click: its pill, or its body (what it shows there). Nil off the
-    /// mirror, for a pill, and for a mirror that shows nothing (a double-click edits it as a pill's does).
+    /// The body of a mirror under a point, for a double-click. Nil on its pill and off the mirror, for a pill, and for a mirror
+    /// that shows nothing (it's double-clicked as a pill is).
     func mirrorFace(of record: AnyShapeRecord, at point: CGPoint) -> MirrorFace? {
-        guard let shape = record.typed(as: Reference.self), shape.props.look == .mirror,
-              mirrorOriginal(of: shape.props, id: shape.id) != nil else { return nil }
-        if ReferenceStyle.capsule(shape.frame).contains(point) { return MirrorFace(mirror: shape.id, part: .pill) }
-        guard let frame = editor.shapeContext.frame(of: record), frame.contains(point) else { return nil }
-        return MirrorFace(mirror: shape.id, part: .body(point))
+        guard let shape = record.typed(as: Reference.self), isOnBody(of: shape, at: point) else { return nil }
+        return MirrorFace(mirror: shape.id, point: point)
+    }
+
+    /// Whether a point of the board shown is on the body of a mirror that shows something, not on its pill.
+    private func isOnBody(of shape: ShapeRecord<Reference>, at point: CGPoint) -> Bool {
+        guard shape.props.look == .mirror, mirrorOriginal(of: shape.props, id: shape.id) != nil,
+              !ReferenceStyle.capsule(shape.frame).contains(point), let frame = editor.shapeContext.frame(of: shape.id) else { return false }
+        return frame.contains(point)
+    }
+
+    /// Whether a double-click on a reference goes to its original (`GoingByDoubleClick`): while there's one to go to, but on the body
+    /// of a mirror that opens what it shows (zoomed out, where the body is no face, the original as a whole).
+    func goesByDoubleClick(_ shape: ShapeRecord<Reference>, at point: CGPoint?) -> Bool {
+        guard state(of: shape.props, id: shape.id).hasOriginal else { return false }
+        guard let point, isOnBody(of: shape, at: point) else { return true }
+        return !opens(mirror: shape)
     }
 
     /// Opens what a mirror shows where it was pressed (`point`, the board shown's world units; none from Return, for the
     /// original itself): a shape that owns a board shows its board, one step back; one that's edited in place is edited
     /// there through the mirror (its own editor over the body, writing it where it is; a read-only one, or a read-only
     /// mirror, is refused and the mirror shakes); a container is gone into nowhere: a press on what it holds opens that.
-    func open(mirror: ShapeID, at point: CGPoint?, clickCount: Int = 1) {
-        guard let (root, _) = editor.shown(through: mirror) else { return }
+    /// Returns whether what's there is opened so, a refused one too.
+    @discardableResult
+    func open(mirror: ShapeID, at point: CGPoint?, clickCount: Int = 1) -> Bool {
+        guard let (root, _) = editor.shown(through: mirror) else { return false }
         let hit = point.flatMap { editor.shownShape(at: $0, in: mirror) }
         let id = hit?.id ?? root
-        guard let record = editor.shape(inFile: id), !record.isOpaque else { return }
+        guard let record = editor.shape(inFile: id), !record.isOpaque else { return false }
         if editor.registry.boardOwningKinds.contains(record.kind) {
             editor.navigate { _ = editor.showBoard(BoardID(owner: id)) }
         } else if Self.editsThroughMirror(editor.registry.definition(for: record.kind)) {
             editor.beginEditing(id, through: mirror, at: point, clickCount: clickCount)
+        } else {
+            return false
         }
+        return true
     }
 
     /// Whether a kind is edited where a mirror shows it: `Editable`, with an editor that reaches the shape on another board

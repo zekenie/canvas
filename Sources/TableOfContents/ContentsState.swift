@@ -395,7 +395,15 @@ public final class ContentsState {
         walk = (start: start, selection: editor.selectionRevision)
     }
 
-    /// A row's primary action (a double-click or Return on it): opens its shape as Return on the
+    /// A double-click on a row: what one on its shape does on the canvas (Selection's `editor.doubleClick`): goes where its kind's
+    /// goes (a reference's original, from a row of a nested board too), else the row's primary action, `open`.
+    public func doubleClick(_ id: ShapeID) {
+        guard editor.goesByDoubleClick(id) else { return open([id]) }
+        if elsewhere([id]).isEmpty, editor.selectedShapeIDs != [id] { select([id]) }
+        editor.doubleClick(id)
+    }
+
+    /// A row's primary action (Return on it, or a double-click on one that goes nowhere): opens its shape as Return on the
     /// canvas does (Selection's `editor.open`: entering the board it owns, editing it, whatever its
     /// kind opens to), selecting it first if it isn't the only shape selected. Does nothing for
     /// several rows, or a shape that can't be opened (`editor.canOpen`).

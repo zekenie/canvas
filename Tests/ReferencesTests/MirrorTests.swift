@@ -152,7 +152,7 @@ import TestKit
         let pill = h.addReference(to: h.addBox("shapes"), label: "shapes")
         let frame = try require(h.editor.document[pill]?.box)
         let menu = try require(h.secondaryClick(at: h.view(CGPoint(x: frame.midX, y: frame.midY))))
-        expectEqual(Array(menu.outline.prefix(2)), ["Go to Original", "Expand"])
+        expectEqual(Array(menu.outline.prefix(2)), ["Go to Original", "Expand"], "\(menu.outline)")
         try menu.choose("Expand")
         expectEqual(h.reference(pill)?.look, .mirror)
         h.editor.selectedShapeIDs = []

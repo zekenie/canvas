@@ -101,8 +101,10 @@ In the guide, `docs/plugin-system.md`: [The table of contents](../plugin-system.
   so it reads observable state and the header alone redraws as that changes, and the list never learns what a board is called.
   `TableOfContentsView(editor:onExit:)` takes no heading.
   Boards gives the board shown's crumb (`BoardContentsPlugin`, `Sources/Boards/BoardHeadings.swift`: [boards](boards.md)).
-  A double-click or Return on one row opens its shape as Return on the canvas does, through Selection's `editor.open` (`ContentsState.open(_:)`:
-  the outline's `doubleAction`, which reaches the list since the list stays on screen, and Return as the list hears it).
+  Return on one row opens its shape as Return on the canvas does, through Selection's `editor.open` (`ContentsState.open(_:)`),
+  and a double-click does what one on the shape does (`ContentsState.doubleClick(_:)`, the outline's `doubleAction`, which reaches the list since the list
+  stays on screen): it goes where the shape's kind goes (`editor.goesByDoubleClick`: a reference's original, from a nested board's row straight there),
+  else opens it.
   A click on one row selects and reveals its shape (the outline's own selection changing: `selectionChanged`,
   `select(_:)`) and the canvas gets the keyboard a turn on (`giveCanvasTheKeyboardSoon`, on `editor.scheduler`: `onExit`,
   and only if the outline still has the keyboard), so the canvas's keys act on the shape at once and Return there opens it (the owner's call,
@@ -388,7 +390,8 @@ In the guide, `docs/plugin-system.md`: [The table of contents](../plugin-system.
   a row made again redrawn in view, a row's tint, drop or triangle changing), so a test holds a change to redrawing the rows it changes (HoverTests);
   a row out of view has no view and is drawn as it comes into view, so a test counts rows in view.
   `rowsMade` counts how many rows the state has made (BoardTests: going back to a board makes none).
-  Headless, `open(_:)` is a row's primary action; in a window, `pressReturn()` with the list focused runs it (a synthesized double-click doesn't reach the
+  Headless, `open(_:)` is a row's primary action and `doubleClick(_:)` a double-click on it;
+  in a window, `pressReturn()` with the list focused runs it (a synthesized double-click doesn't reach the
   list), and `ContentsWindow.click(row:)` (CompositionTests' `SampleBoardWindow.click(row:)` too) picks a row as a click's selection does,
   since a synthesized click doesn't reach a table in an unshown window: the outline made first responder, then `selectRowIndexes`, with no key that turn.
   The outline's tracking area doesn't answer in an unshown window, so drive the pointer with `hover(_:)` and check a row's tint by rendering the list with

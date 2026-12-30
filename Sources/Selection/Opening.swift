@@ -2,7 +2,8 @@ import Canvas
 import CoreGraphics
 
 /// What opening a shape does, for a kind whose shapes open as something other than editing in place
-/// (a board-owning kind shows its board). A double-click opens a shape, and so do Return, Enter, ⌘↓
+/// (a board-owning kind shows its board). A double-click opens a shape (unless its kind says one goes
+/// elsewhere, `GoingByDoubleClick`), and so do Return, Enter, ⌘↓
 /// and the `.openSelection` command a shape alone they're given (the selection, or a context menu's):
 /// by its kind's opener, else by editing it if its kind is `Editable`. At most one opener per kind,
 /// plus one for every kind (`.any`), which a kind's own overrides.
@@ -28,8 +29,39 @@ public struct ShapeOpener {
     }
 }
 
+/// Where a double-click on a shape goes, for a kind that stands for something elsewhere (a reference, whose double-click goes to its
+/// original). A double-click there goes in place of opening the shape, wherever it is double-clicked: on the canvas, zoomed
+/// out too, and on its row of the table of contents. Return still opens it (edits it, if its kind is `Editable`), and a
+/// click on the only one selected only selects it, as it may be the first half of a double-click. At most one per kind.
+public enum GoingByDoubleClick: KeyedExtensionPoint {
+    public typealias Contribution = DoubleClickGoing
+    public static var owner: PluginID { .selection }
+    public static func uniqueKeys(of _: DoubleClickGoing, for target: ShapeTarget) -> [AnyHashable] { [target] }
+}
+
+/// What a double-click on a kind's shapes does in place of opening them (`GoingByDoubleClick`).
+public struct DoubleClickGoing {
+    /// Whether a double-click on a shape goes, pressed at a world point of the board shown (nil on its row, which has none). One it
+    /// says no to is opened, as a shape of any other kind is.
+    let goes: @MainActor (ShapeID, CGPoint?, CanvasEditor) -> Bool
+    let go: @MainActor (ShapeID, CanvasEditor) -> Void
+}
+
 // Sugar, so opting in is one line and never names the extension point.
 extension ShapeRegistrar {
+    /// A double-click on one of this kind's shapes goes somewhere (`GoingByDoubleClick`) rather than open it, where `applies`
+    /// says so of the shape and the point pressed (nil on its row in the table of contents):
+    /// `pill.goesByDoubleClick(where: { shape, _, _ in shape.props.target != nil }) { shape, editor in … }`.
+    /// The shape is one of the file's: a row's may be on another board than the one shown.
+    public mutating func goesByDoubleClick(where applies: @escaping @MainActor (ShapeRecord<Definition.Props>, CGPoint?, CanvasEditor) -> Bool,
+                                           _ go: @escaping @MainActor (ShapeRecord<Definition.Props>, CanvasEditor) -> Void) {
+        contribute(DoubleClickGoing(goes: { id, point, editor in
+            editor.shape(inFile: id)?.typed(as: Definition.Props.self).map { applies($0, point, editor) } ?? false
+        }, go: { id, editor in
+            if let shape = editor.shape(inFile: id)?.typed(as: Definition.Props.self) { go(shape, editor) }
+        }), to: GoingByDoubleClick.self)
+    }
+
     /// Opening one of this kind's shapes (a double-click, Return, ⌘↓) does `open` rather than edit
     /// it: `sub.opens("Open") { shape, editor in editor.showBoard(BoardID(owner: shape.id)) }`.
     /// With `where`, only the shapes it says yes to open so; the rest are edited in place as any shape of a kind with no opener is.
@@ -86,6 +118,39 @@ extension CanvasEditor {
         }
         opener.open(id, self)
         return true
+    }
+
+    /// Whether a double-click on a shape of the file goes somewhere (its kind's `GoingByDoubleClick`) rather than open it, pressed at
+    /// `point` (world units; nil on its row in the table of contents).
+    public func goesByDoubleClick(_ id: ShapeID, at point: CGPoint? = nil) -> Bool {
+        guard let record = shape(inFile: id), !record.isOpaque, let going = selectionState?.goings[record.kind] else { return false }
+        return going.goes(id, point, self)
+    }
+
+    /// Whether `doubleClick` would do something with a shape: it goes somewhere, or it can be opened (`canOpen`).
+    public func canDoubleClick(_ id: ShapeID, at point: CGPoint? = nil) -> Bool { goesByDoubleClick(id, at: point) || canOpen(id) }
+
+    /// What a double-click on a shape does: goes where its kind says (`GoingByDoubleClick`; a read-only one too, since going changes
+    /// nothing), the rest of the click being the going's (`SelectTool.ignoresPress`), else opens it (`open(_:at:clickCount:)`).
+    @discardableResult
+    public func doubleClick(_ id: ShapeID, at point: CGPoint? = nil) -> Bool {
+        guard goesByDoubleClick(id, at: point), let kind = shape(inFile: id)?.kind, let going = selectionState?.goings[kind] else {
+            return open(id, at: point, clickCount: 2)
+        }
+        clickGoesElsewhere()
+        going.go(id, self)
+        return true
+    }
+
+    /// What was just clicked goes somewhere, now or on a later turn: the presses left of its double-click are its own
+    /// (`SelectTool.ignoresPress`), not presses of what it brings under the pointer. For a canvas button that goes, which a
+    /// person double-clicks as they do the shape it's on (a reference's leading symbol).
+    public func clickGoesElsewhere() { selectionState?.clickWentElsewhere = true }
+
+    /// Whether a double-click at a world point is on the only selected shape, and goes where its kind says.
+    func selectionGoesByDoubleClick(at point: CGPoint) -> Bool {
+        guard let id = selection, selectableHit(at: point)?.id == id else { return false }
+        return goesByDoubleClick(id, at: point)
     }
 
     /// `.openSelection`'s rule: whether `openSelection(_:)` would do something with these shapes, the

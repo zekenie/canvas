@@ -304,6 +304,7 @@ enum ReferenceStyle {
     /// Menu items and the panel's button.
 
     static let goToOriginal = "Go to Original"
+    static let editReference = "Edit Reference"
     static let showMatches = "Show Matches"
     static let matchAll = "Match All"
     static let matchFirst = "Match First"

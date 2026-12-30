@@ -2,6 +2,7 @@ import AppKit
 @_spi(Host) import Canvas
 import CanvasTesting
 import CoreGraphics
+import Geometry
 import Keyboard
 import Selection
 import TestKit
@@ -32,7 +33,121 @@ extension CrateDefinition: ShapeDefinition, ShapeContaining, Editable {
     }
 }
 
+/// A signpost: it's edited in place, and a double-click on it goes to the shape it points at, but on its foot (its bottom 20 points).
+private struct Signpost: BoxShapeProps {
+    static let kind: ShapeKind = "signpost"
+    static let properties = Properties<Signpost> {
+        Property("frame", \.frame).required()
+        Property("target", \.target)
+    }
+    var frame: CGRect
+    var target: ShapeID?
+}
+
+extension Signpost {
+    init() { self.init(frame: .zero, target: nil) }
+}
+
+private struct SignpostDefinition {}
+
+extension SignpostDefinition: ShapeDefinition, Editable {
+    func render(_ shape: ShapeRecord<Signpost>, in context: RenderContext) {}
+    func makeEditingView(for shape: ShapeRecord<Signpost>, context: EditContext<Signpost>) -> EditingView {
+        let view = NSView()
+        return EditingView(view: view, firstResponder: view)
+    }
+}
+
+@MainActor private func signposts() -> Contributor {
+    Contributor(id: "signposts") { r in
+        r.shape(SignpostDefinition()) { post in
+            post.resizable(minimumSize: CGSize(width: 20, height: 20))
+            post.goesByDoubleClick(where: { shape, point, editor in
+                guard let target = shape.props.target, editor.shape(inFile: target) != nil else { return false }
+                return point.map { $0.y < shape.props.frame.maxY - 20 } ?? true
+            }) { shape, editor in
+                if let target = shape.props.target { editor.goTo([target]) }
+            }
+        }
+    }
+}
+
 @MainActor let openingTests = Suite("Opening shapes", [
+    test("a kind whose double-click goes somewhere: it goes, selected before or not, on the canvas and zoomed out, read-only too, and is never edited on the way; Back comes back to it") {
+        let t = PocketBoards(), log = RefusalLog()
+        let h = try pocketsHarness(t, [signposts(), FreezingPlugin(log: log)])
+        let post = h.add(Signpost(frame: CGRect(x: 0, y: 200, width: 100, height: 100), target: t.b)), point = CGPoint(x: 50, y: 250)
+        h.editor.selection = nil
+        for zoom in [1, 0.3] {
+            for selected in [false, true] {
+                h.editor.camera = Camera(origin: .zero, zoom: zoom)
+                h.editor.selection = selected ? post : nil
+                let view = CGPoint(x: point.x * zoom, y: point.y * zoom)
+                h.click(at: view)
+                expectEqual(h.editor.editingShapeID, nil, "the first click only selects, at \(zoom), selected before: \(selected)")
+                expectEqual(h.editor.selection, post)
+                h.press(at: view, clickCount: 2)
+                h.release()
+                expectEqual(h.editor.board, t.pBoard, "gone to B's board, at \(zoom), selected before: \(selected)")
+                expectEqual(h.editor.selectedShapeIDs, [t.b])
+                h.press(at: CGPoint(x: 600, y: 500), clickCount: 3)
+                h.release()
+                expectEqual(h.editor.selectedShapeIDs, [t.b], "a third click of the same is the going's, on the board it went to")
+                h.editor.goBack()
+                expectEqual(h.editor.board, .root, "one step back")
+                expectEqual(h.editor.selection, post)
+                h.wait(1000)
+            }
+        }
+        h.editor.camera = Camera()
+        h.editor.freeze([post])
+        h.click(at: point)
+        h.press(at: point, clickCount: 2); h.release()
+        expectEqual(h.editor.board, t.pBoard, "going changes nothing, so a read-only one goes")
+        expectEqual(log.refusals, [])
+    },
+    test("a handle under a double-click on the only selected shape: the press is the shape's where its double-click goes, a drag's first press and one off the shape are the handle's") {
+        let t = PocketBoards()
+        let h = try pocketsHarness(t, [signposts()])
+        let post = h.add(Signpost(frame: CGRect(x: 0, y: 200, width: 100, height: 100), target: t.b))
+        let inside = CGPoint(x: 3, y: 203), outside = CGPoint(x: -3, y: 197), foot = CGPoint(x: 97, y: 297)
+        for point in [inside, outside, foot] {
+            h.editor.selection = post
+            expect(h.editor.handle(atViewPoint: point) != nil, "a corner's handle is at \(point)")
+            h.click(at: point)
+            expectEqual(h.editor.board, .root)
+            h.press(at: point, clickCount: 2)
+            h.release()
+            expectEqual(h.editor.board, point == inside ? t.pBoard : .root, "\(point)")
+            expectEqual(h.editor.editingShapeID, nil, "\(point)")
+            if point == inside { h.editor.goBack() }
+            h.wait(1000)
+        }
+    },
+    test("where a kind's double-click says it goes nowhere, for the shape or the point pressed, it opens the shape; a click on the only one selected never does, and Return always") {
+        let t = PocketBoards()
+        let h = try pocketsHarness(t, [signposts()])
+        let post = h.add(Signpost(frame: CGRect(x: 0, y: 200, width: 100, height: 100), target: t.c))
+        let blank = h.add(Signpost(frame: CGRect(x: 200, y: 200, width: 100, height: 100), target: nil))
+        h.editor.selection = nil
+        for (id, point) in [(post, CGPoint(x: 50, y: 284)), (blank, CGPoint(x: 250, y: 250))] {
+            h.click(at: point)
+            h.wait(1000)
+            h.click(at: point)
+            expectEqual(h.editor.editingShapeID, nil, "a click on it while it's the only one selected")
+            expectEqual(h.editor.selection, id)
+            h.press(at: point, clickCount: 2); h.release()
+            expectEqual(h.editor.editingShapeID, id, "it opens: it's edited")
+            h.editor.endEditing()
+            h.wait(1000)
+        }
+        expect(h.editor.goesByDoubleClick(post) && !h.editor.goesByDoubleClick(post, at: CGPoint(x: 50, y: 284)) && !h.editor.goesByDoubleClick(blank))
+        expect(!h.editor.goesByDoubleClick(t.c) && h.editor.canDoubleClick(t.c), "a card opens")
+        expect(!h.editor.canDoubleClick(t.a), "a box does neither")
+        h.editor.selection = post
+        expect(h.key("\r"))
+        expectEqual(h.editor.editingShapeID, post, "Return edits it, wherever its double-click goes")
+    },
     test("a double-click on a shape whose kind opens opens it: a pocket shows its board, nothing selected there and nothing following the pointer, and the release does nothing") {
         let t = PocketBoards()
         let h = try pocketsHarness(t)

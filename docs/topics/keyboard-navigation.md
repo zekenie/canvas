@@ -81,7 +81,7 @@ A change that adds something a click acts on, a key, a control or a surface meet
 | Space | toggle or press the focused thing | On the canvas with nothing focused, held: the Hand. On an arrow's end its connection marks, nothing, as Return (`marked-end`). |
 | Escape | back out one level, keeping what was typed | |
 | ⌘↩ | finish (end editing, close and commit) | |
-| ⌘↓, ⌘↑ | into a thing's content, out to its container | On a reference ⌘↓ goes to what it stands for, on whichever board, and ⌘[ comes back: a pill's content is its original. With nowhere to go it opens the pill, as Return always does. |
+| ⌘↓, ⌘↑ | into a thing's content, out to its container | On a reference ⌘↓ goes to what it stands for, on whichever board, as a double-click does, and ⌘[ comes back: a pill's content is its original. With nowhere to go it opens the pill, as Return always does. |
 | Page Up, Page Down | a page: the canvas pans, a list's table scrolls a screenful | In the issue walk's list (a list grouped by board whose rows are a walk's), the first stop of the previous and next board, wrapping: the list is read by board, and a screenful of it is not a place anyone is going. |
 | typing | filters a focused list | |
 
@@ -227,6 +227,7 @@ in any other text they are the line's own start and end.
   one fading a moment is not one ([selection](selection.md#parts-of-a-shape), [adornments](adornments.md)).
 - **A mirror** (a reference expanded, [references](references.md)): Return opens its original's own editor over it,
   where Tab walks the original's words and rows as on the original itself, and ⌥Tab reaches its go button and its handles;
+  its pill is typed into by Edit Reference, in the Shape menu;
   the original's own drawn parts aren't its parts, since their presses act on the board shown.
 - **A shape's arrows and a pill's go button** are parts too, its arrows after its own parts (principle 3's order: ⌥⇧Tab from a shape is its last arrow at once):
   Connections hands every shape its bound connections (read from Topology, titled "Arrow to / from <title>", Return selects the arrow),

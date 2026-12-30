@@ -167,6 +167,9 @@ extension CanvasCommand {
     /// `/collapse`.
     public static let expandReference: CanvasCommand = "expandReference"
     public static let collapseReference: CanvasCommand = "collapseReference"
+    /// Types into the pill of the only reference it's given, a mirror's too, so it stands for something else: the menu's Edit
+    /// Reference. (Return does on a pill; on a mirror Return is its original's.)
+    public static let editReference: CanvasCommand = "editReference"
 }
 
 /// References: the Reference tool (R), which places an empty pill and types into it, and the pill: a
@@ -176,8 +179,9 @@ extension CanvasCommand {
 /// than a picked shape, the words and the query. It opts into Keyboard's key, the table of
 /// contents (a row; an arrow that starts at it nests under what it stands for), the detail panel (a
 /// header naming what it stands for, and Go to Original) and the context menu (Go to Original, first).
-/// Going to the original is a canvas button, the leading
-/// symbol, as well. A reference is never public itself (`NeverPublic`).
+/// Going to the original is a double-click on the pill (Selection's `GoingByDoubleClick`), on its row
+/// too, and a canvas button, the leading symbol; typing into it is Return's and Edit Reference's.
+/// A reference is never public itself (`NeverPublic`).
 public struct ReferencesPlugin: ListedPlugin {
     public init() {}
     public var id: PluginID { .references }
@@ -186,7 +190,10 @@ public struct ReferencesPlugin: ListedPlugin {
         registrar.service { ReferenceState(editor: $0) }
         registrar.overlay(ReferenceButtonOverlay())
         registrar.canvasButtons(at: { editor, point in editor.service(ReferenceState.self)?.goButton(atViewPoint: point) },
-                                click: { button, editor in editor.service(ReferenceState.self)?.goToOriginal(button.reference) })
+                                click: { button, editor in
+            editor.clickGoesElsewhere()
+            editor.service(ReferenceState.self)?.goToOriginal(button.reference)
+        })
         // Go to Original: the panel's button, the context menu's first item (dimmed where there's nothing
         // to go to), on the only reference they're for. Interpret: the panel's, on words no one asked about.
         registrar.command(.goToOriginal, title: ReferenceStyle.goToOriginal,
@@ -209,20 +216,23 @@ public struct ReferencesPlugin: ListedPlugin {
                           isEnabled: { $0.editor.references?.canCollapse($0.shapes) ?? false }) { subject in
             subject.editor.references?.collapse(subject.shapes)
         }
+        // Edit Reference: the pointer's way to retype a pill, as a double-click goes to its original; dimmed on a locked one.
+        registrar.command(.editReference, title: ReferenceStyle.editReference, runs: .whenIdle,
+                          isEnabled: { $0.editor.references?.canEdit($0.shapes) ?? false }) { subject in
+            if let id = subject.shapes.first { subject.editor.beginEditing(id) }
+        }
         // What a mirror is laid out by: its original's size, wherever it is.
         registrar.layoutInput(MirrorLayout.original) { record, reading in
             guard let shape = record.typed(as: Reference.self), shape.props.look == .mirror else { return nil }
             return reading.service(ReferenceState.self)?.mirrorBody(of: shape, reading: reading)
         }
-        // A double-click on a mirror: its pill re-points it, as a pill's does; its body opens what it shows there. A click
-        // only selects it, so a click on the body of a mirror already selected edits nothing.
+        // A double-click on a mirror's body opens what it shows there, from where it's pressed, and goes to the original where that
+        // opens nothing (a table, the room in a frame), as one on its pill does. A click only selects it.
         registrar.shapeFaces(at: { editor, record, point in
             record.kind == Reference.kind ? editor.references?.mirrorFace(of: record, at: point) : nil
         }, click: { _, _ in }, doubleClick: { face, editor in
-            switch face.part {
-            case .pill: editor.beginEditing(face.mirror, clickCount: 2)
-            case .body(let point): editor.references?.open(mirror: face.mirror, at: point, clickCount: 2)
-            }
+            guard let references = editor.references, !references.open(mirror: face.mirror, at: face.point, clickCount: 2) else { return }
+            editor.doubleClick(face.mirror)
         })
         // A reference's own footer line: an arrow at it whose channel what it stands for doesn't take.
         registrar.contribute(DetailStatusContribution { shape, context in
@@ -242,6 +252,8 @@ public struct ReferencesPlugin: ListedPlugin {
                 guard let state = subject.editor.references else { return false }
                 return state.areReferences(subject.shapes) && state.canCollapse(subject.shapes)
             })
+            MenuItem(command: .editReference, in: ReferencesMenuGroup.self,
+                     when: { $0.shapes.count == 1 && $0.editor.references?.areReferences($0.shapes) == true }, dims: true)
             MenuItem(ReferenceStyle.showMatches, in: ReferencesMenuGroup.self,
                      when: { $0.editor.service(ReferenceState.self)?.canOffer(showingMatches: $0.shapes) ?? false },
                      isEnabled: { subject in subject.shapes.count == 1 && subject.editor.service(ReferenceState.self)?.matches(of: subject.shapes[0]) != nil }) { ids, editor in
@@ -257,6 +269,11 @@ public struct ReferencesPlugin: ListedPlugin {
             reference.portsOnEveryChannel(sides: [.left, .right])
             // A mirror's handles scale it, in proportion (`CustomSizing`); a pill has none.
             reference.resizable(minimumSize: ReferenceStyle.mirrorMinimumSize)
+            // A double-click goes to the original, a locked pill's and one zoomed out too; a pill with nowhere to go is typed into, as
+            // Return does any. On a mirror's body it's the mirror's (`mirrorFace`), where that opens something.
+            reference.goesByDoubleClick(where: { shape, point, editor in
+                editor.references?.goesByDoubleClick(shape, at: point) ?? false
+            }) { shape, editor in editor.references?.goToOriginal(shape.id) }
             // Return on a mirror opens what it shows: types into it, or opens its board.
             reference.opens("Open", where: { shape, editor in editor.references?.opens(mirror: shape) ?? false }) { shape, editor in
                 editor.references?.open(mirror: shape.id, at: nil)

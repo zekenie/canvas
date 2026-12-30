@@ -135,7 +135,7 @@ extension ReferenceDefinition: Editable {
     /// The pill's own editor is over the pill, a mirror's too (its original is edited through it, `ShowingShapes`).
     func editingFrame(of shape: ShapeRecord<Reference>, in context: ShapeContext) -> CGRect? { shape.frame }
 
-    var editingStepName: String? { "Edit Reference" }
+    var editingStepName: String? { ReferenceStyle.editReference }
 }
 
 /// A reference made from properties (the command line's `draw`: a `query:`) is fitted as the writers

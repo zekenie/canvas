@@ -74,6 +74,19 @@ In the guide, `docs/plugin-system.md`: [Selection](../plugin-system.md#selection
   An opener may open only some of its kind's shapes (`opens("Open", where: { shape, editor in … })`, `ShapeOpener.opens`):
   a shape it says no to is opened as a kind with no opener is (edited in place, and `canOpen` follows); Arrows' end of a relationship type,
   which opens the type's card, is the first ([arrows](arrows.md)); OpeningTests holds it.
+  A kind that stands for something elsewhere says that a double-click goes there rather than open the shape:
+  `x.goesByDoubleClick(where: { shape, point, editor in … }) { shape, editor in … }` (the `GoingByDoubleClick` point, at most one a kind; References' pills
+  are the first, [references](references.md)).
+  `editor.doubleClick(id, at:)` is what a double-click does, the select tool's and a row's of the table of contents: it goes where `where` says yes
+  of the shape and the point pressed (nil for a row, which has none, and whose shape may be on another board), a read-only shape's too, else it opens the shape;
+  `editor.goesByDoubleClick(_:at:)` and `editor.canDoubleClick(_:at:)` are its rules.
+  Return and ⌘↓ still open such a shape, and a click on the only one selected never edits one, whatever `where` says:
+  it may be the first half of a double-click, and the second would land in the text.
+  Presses after one that went are its own until one with a click count of 1 (`clickWentElsewhere`, kept across the switch to another board);
+  a canvas button that goes, a reference's leading symbol, says so of its click with `editor.clickGoesElsewhere()`, now or on a later turn.
+  The first click selects, and so may bring a handle under the second (a small mirror's pill, zoomed out): where the double-click goes,
+  that press is the shape's (`selectionGoesByDoubleClick(at:)`), and off the shape, or where it would only open, the handle's.
+  OpeningTests holds it with a signpost, and MirrorShippedTests all along a shipped pill, with its handles and ports, at five zooms.
   Resizing is Selection's too, a first for the app: a box kind opts in with `x.resizable(minimumSize:)` (the `ShapeResizing` point, one per kind,
   its minimum above zero and finite; `registrar.resizable(K.self, minimumSize:)` for another plugin's kind), and the only selected shape of such a kind,
   unless it's read-only (`editor.isReadOnly`) or being edited, has eight handles (`ResizeHandle`: its box's corners and the middles of its sides,

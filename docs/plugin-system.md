@@ -318,6 +318,7 @@ Once one plugin works, the question is which piece the next feature needs.
 | Create a kind with a double-click on empty canvas | `x.createOnDoubleClick(place.openingKind())` | [StickyNotes](../Sources/StickyNotes/StickyNotes.swift) |
 | Give each shape of a kind a board of its own, saved, deleted and copied with it | `BoardOwning` on its definition, nothing to implement; `editor.showBoard(BoardID(owner:))` shows one | [Boards in a file](#boards-in-a-file) |
 | Make a double-click, Return or ⌘↓ on a kind's shape do something other than edit it (show its board) | `x.opens("Open") { shape, editor in ... }` (Selection's `ShapeOpening`) | [Selection](#selection) |
+| Make a double-click on a kind's shape go to what it stands for, Return still editing it | `x.goesByDoubleClick(where: { shape, point, editor in ... }) { shape, editor in ... }` (Selection's `GoingByDoubleClick`) | [Selection](#selection) |
 | Make a kind's shapes open onto the boards they own: Open in its menu, ⌘↑ back up, and a name on the path | `x.opensBoard(placeholder:systemImage:)` (Boards), on a `BoardOwning` kind | [Boards](#boards) |
 | Show where you are in a file's boards, and go up | `BoardPath(editor:)`, over the canvas; `editor.goUp(to:)`, `editor.name(of:)` | [Boards](#boards) |
 | Put a view of yours over the window's canvas, before it as the sidebar, beside it as the inspector, a pane in Settings, or words in the window's subtitle or a tool's tip | `registrar.hostOverlay(alignment:coveredTop:) { editor, onExit in … }`, `hostSidebar`, `hostInspector`, `settingsPane`, `windowSubtitle`, `toolTips` | [Host slots](#host-slots) |
@@ -3290,6 +3291,16 @@ shakes them).
   gone into ([Moving between shapes](#moving-between-shapes)), a shape alone is opened, and several
   are left as they are; `editor.canOpenSelection(ids)` is its rule. So `canOpenSelection([frame])`
   can be true where `canOpen(frame)`, which only opens, is false.
+- `x.goesByDoubleClick(where: { shape, point, editor in … }) { shape, editor in … }` fills
+  `GoingByDoubleClick`, for a kind that stands for something elsewhere: a double-click on one of its shapes
+  goes there in place of opening it, as a reference's goes to its original, on the canvas (zoomed out too)
+  and on its row of the table of contents. At most one per kind. Where `where` says no, of the shape or the
+  point pressed (nil on a row, whose shape may be on another board), the double-click opens the shape. A
+  read-only shape goes too, since going changes nothing. Return still opens it, and a click on the only one
+  selected only selects it, as it may be the first half of a double-click. A canvas button that goes
+  somewhere calls `editor.clickGoesElsewhere()`, so the second click of a double-click on it isn't a press
+  of what it brought under the pointer. `editor.doubleClick(id, at:)` does what a double-click does;
+  `editor.goesByDoubleClick(_:at:)` and `editor.canDoubleClick(_:at:)` are its rules.
 - Arrows (to select an arrow and for its handles) and Connections (for its dots, which are [canvas
   buttons](#canvas-buttons)), DetailPanel (to follow the selection), ContextMenus (the menu is for
   the selection), TableOfContents (to list and select shapes) and Adornments (a clickable adornment
@@ -3312,8 +3323,9 @@ selected shape's if it has a box), then the canvas.
   where it's clicked (tldraw's); on a `LabeledShape` (an arrow) only a click on its label edits it,
   and a drag from its label moves the label, not the shape; a read-only one is only selected, and so is one clicked on what's
   drawn for it outside it (a title's pill, which isn't its text), or by the click that brings its
-  window forward (`Pointer.activatesWindow`, as Finder's click-to-rename ignores it). A
-  double-click opens a shape, selected alone: its kind's opener, else editing an `Editable` one
+  window forward (`Pointer.activatesWindow`, as Finder's click-to-rename ignores it), or of a kind whose
+  double-click goes elsewhere (`GoingByDoubleClick`). A double-click goes there, or
+  opens a shape, selected alone: its kind's opener, else editing an `Editable` one
   from where it's pressed (a note's word selected); a press on what's drawn for it outside it (a title's pill) is
   passed too, which a view reads where it takes it for its name (a card of rows: the name's word selected) and
   otherwise ignores, as with no press (the caret at the end). The release that follows a double-click that showed another board finds
@@ -6234,7 +6246,7 @@ note.contentsRow(affected: MentionRows.affected) { note, context in
 | `filter` | `when:` |
 | `getParentShapeId` | `nestedUnder:`, else the shape's container |
 | `getZoomConfig` | The shape's geometry bounds, with 100 points of margin, for every kind |
-| `onClick` | Return on a picked row opens its shape, as Return on the canvas does (Selection's `editor.open`); a double-click too ([Opening a row](#whats-listed-and-selecting)) |
+| `onClick` | Return on a picked row opens its shape, as Return on the canvas does (Selection's `editor.open`); a double-click too, or goes to what its shape stands for ([Opening a row](#whats-listed-and-selecting)) |
 | `getGroupChildren` | The board a shape owns: its rows, under the shape's ([A board under its owner](#a-kinds-row)); and what a container holds, under it, open from the start |
 | The "other" row (type and id) | The kind's label and symbol (`registry.label(of:)`) |
 
@@ -6432,7 +6444,8 @@ registrar.forEveryShape { every in   // every shape is checked (its schema, at l
   `editor.open` (entering the board it owns, editing it, whatever its kind opens to; one row, that
   `editor.canOpen`; several open nothing). A single click still selects and zooms, and hands the
   keyboard to the canvas, where Return opens the shape. The list stays on screen, so a double-click
-  reaches it (the outline's `doubleAction`). A row walked to by keys stays in the list (below), so
+  reaches it (the outline's `doubleAction`), and on a shape whose double-click goes elsewhere, a
+  reference, goes there (`ContentsState.doubleClick(_:)`). A row walked to by keys stays in the list (below), so
   Return there is the list's.
 - **Going back.** A row's click is a step in Selection's history, as following a link is (Selection's
   `editor.navigate`, however near its shape is), so the back button in the shape's header (or Go ›
@@ -13911,7 +13924,8 @@ registrar.canvasButtons(at: { editor, point in … }, click: { button, editor in
 registrar.command(.goToOriginal, title: ReferenceStyle.goToOriginal, isEnabled: { … }) { … }  // the panel's button, the menu's item
 registrar.command(.interpretReference, title: ReferenceStyle.interpret, isEnabled: { … }) { … }   // the panel's Interpret
 registrar.contribute(DetailStatusContribution { shape, context in … }, to: DetailStatuses.self, for: .kind(Reference.kind))   // a warning line where an attached arrow's channel isn't taken
-registrar.contextMenuForCanvas { … }                      // Go to Original (direct), Show Matches (dynamic)
+registrar.command(.editReference, title: ReferenceStyle.editReference, runs: .whenIdle, isEnabled: { … }) { … }   // the menu's: types into the pill
+registrar.contextMenuForCanvas { … }                      // Go to Original (direct), Edit Reference, Show Matches (dynamic)
 registrar.shape(ReferenceDefinition()) { reference in     // ReferenceDefinition: NeverPublic, Editable, CustomSkeleton, DerivedProps
     let place = reference.editingPlacement(size: Reference.defaultSize) { Reference() }
     reference.tool(label: "Reference", systemImage: "arrow.turn.up.right", shortcut: "r", placing: place)
@@ -13927,6 +13941,7 @@ registrar.shape(ReferenceDefinition()) { reference in     // ReferenceDefinition
         if let query = shape.props.query { return .provided(ReferenceState.key(query: query, all: shape.props.all)) }
         return nil
     }
+    reference.goesByDoubleClick(where: { shape, point, editor in … }) { shape, editor in … }   // to the original, while there is one
     reference.referenceRow()                               // the table of contents
     reference.referencePanel()                             // its header; Go to Original, or the Query and Matches sections
     reference.contextMenu { … }                            // Match All, Match First: a step each
@@ -14082,8 +14097,11 @@ registrar.shape(ReferenceDefinition()) { reference in     // ReferenceDefinition
   kept for each reference until its edges change, never worked out per frame).
 - **Going to the original**: the leading symbol is a [canvas button](#canvas-buttons) (hovered, an accent
   arrow; a click goes as following a mention does, one step back, the pill not selected first), and the
-  same command is the context menu's first item, the panel's plain "Go to Original" button and ⌘↓, which
-  work on a locked reference too. ⌘↓ is Open Selection's key, joined
+  same command is the context menu's first item, the panel's plain "Go to Original" button and ⌘↓. A
+  double-click anywhere on the pill, or on its row, goes there as well (`GoingByDoubleClick`,
+  [Selection](#selection)), and all of them work on a locked reference. Return types into the pill, and so
+  does Edit Reference in its menu; a double-click does only with nowhere to go, and a click on a selected
+  pill never. ⌘↓ is Open Selection's key, joined
   (`registrar.shortcut(chord, title, joining: [.goToOriginal])`): with nowhere to go it opens the pill, as
   Return always does, and ⌘[ comes back from the original to the pill. A dynamic one's symbol goes to what it stands for, and its menu has Show
   Matches (every match its header counts, selected: a first-match one, given eight, asks its query for
@@ -14137,8 +14155,8 @@ registrar.shape(ReferenceDefinition()) { reference in     // ReferenceDefinition
   (`ShowingShapes`, `editor.shownShape(at:in:)`): the original's own editor laid over it at its scale
   (`editor.beginEditing(_:through:)`), so a note's words and a typed note's rows are typed into where they show, each
   keystroke written to the original on its board in a step made on the board shown; a subboard's board, one step back;
-  a note a frame holds, typed into through the frame's mirror; a table, an API or a class, whose rows are typed in the line editor that reaches the board shown only, is not (`Editable.editsThroughStandIn`), and a mirror of one lends its rows where it draws them, as wide as its card, so an arrow is let go on one as on the original's own row ([Ports at a stand-in](#ports-at-a-stand-in)) and meets the card's side level with it. Return does the same; a double-click on the pill
-  re-points it, as a pill's does. Its handles scale it in proportion (`CustomSizing`), never the original. Its panel is
+  a note a frame holds, typed into through the frame's mirror; a table, an API or a class, whose rows are typed in the line editor that reaches the board shown only, is not (`Editable.editsThroughStandIn`), and a mirror of one lends its rows where it draws them, as wide as its card, so an arrow is let go on one as on the original's own row ([Ports at a stand-in](#ports-at-a-stand-in)) and meets the card's side level with it. Return does the same. Where the body opens nothing (a table's, the room in a frame), and on the pill, a double-click
+  goes to the original, as a pill's does; Edit Reference re-points the pill. Its handles scale it in proportion (`CustomSizing`), never the original. Its panel is
   its Reference tab, then the original's own tabs, each section bound to the original wherever it is (the panel's own
   rule for a stand-in, `editor.shown(through:)`, every binding reading and writing the file: [The detail panel](#the-detail-panel)),
   so a field, a color or a type changed there changes the original. VoiceOver
@@ -18992,7 +19010,7 @@ arrows                 key hint ⌥ Drag an Arrow's End Bind It Exactly · key h
 sticky-notes           key hint ⌘↩ or ⎋ Finish Editing · key hint ⇧↩ in a Note New Note Beside It · key hint ⇥ or ⇧⇥ in a Note Next or Previous Note · service NoteHops · insert beside by default sticky-note · shape sticky-note v4 · tool sticky-note · command insert:sticky-note in InsertMenu.Shapes · shortcut N → tool sticky-note · placement fit → sticky-note · made beside → sticky-note · property color → sticky-note · colorable (yellow) → sticky-note · property ignoredRules → sticky-note · tint → sticky-note · DoubleClickPlacement → sticky-note · ShapeResizing → sticky-note · parts resize handles → sticky-note · property title → sticky-note · ShapeTitles → sticky-note · ContentsTitles → sticky-note · title pill look → sticky-note · title cover surface → sticky-note · ShapeDetails in Schema after Connections → sticky-note · ContentsRows → sticky-note · ports note-link → sticky-note · mention text → sticky-note · mention layout → sticky-note · mentionable → sticky-note · made by a mention → sticky-note · type words → sticky-note · property schema → sticky-note · keeps in step → sticky-note · keeps in step → sticky-note · property relationship → sticky-note · definition walk → sticky-note · property is → sticky-note · property fieldValues → sticky-note · property fieldOrder → sticky-note · property autofill → sticky-note · type rows → sticky-note · accessibility → sticky-note · channel note-link · edge type note-link · paste reader Note · /bulk-create → the command bar's target · key hint ⌥ Click or ⌥↩ Place Notes in a Row
 subboards              shape subboard v1 · tool subboard · command insert:subboard in InsertMenu.Shapes · shortcut B → tool subboard · tint → subboard · property title → subboard · ShapeTitles → subboard · ContentsTitles → subboard · title cover surface → subboard · board → subboard "Untitled Subboard" · ShapeOpening → subboard · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → subboard · takes drops → subboard · property color → subboard · colorable (indigo) → subboard · mentionable → subboard · ContentsRows → subboard · ShapeDetails in Description first → subboard · ports subboard-link → subboard · ports on every channel → subboard · type words → subboard · property is → subboard · property fieldValues → subboard · property fieldOrder → subboard · property autofill → subboard · ValuesFeet → subboard · property ignoredRules → subboard · property constraints → subboard · constrainable → subboard · property time-slot → subboard · ShapeResizing → subboard · parts resize handles → subboard · made on a day's hours → subboard · title pill look → subboard · accessibility → subboard · service SlotCovers · channel subboard-link · edge type subboard-link · takes channel container → subboard · CanvasContextMenu in TransformMenuGroup after ActionsMenuGroup · /turn-into-subboard → every shape that can turn into subboard
 framing                key hint ⇧ Drag a Frame Draw It Square · key hint ⌥ Drag a Frame Draw It From the Center · shape frame · tool frame · command insert:frame in InsertMenu.Shapes · shortcut F → tool frame · property color → frame · colorable → frame · tint → frame · property title → frame · ShapeTitles → frame · ContentsTitles → frame · title tab → frame · mentionable → frame · ShapeResizing → frame · parts resize handles → frame · ContentsRows → frame · ShapeDetails → frame · offers channel container → frame · property is → frame · property fieldValues → frame · property fieldOrder → frame · property ignoredRules → frame · property constraints → frame · constrainable → frame · accessibility → frame · ports frame-link → frame · channel frame-link · edge type frame-link · enclose by default frame · command createFrame · shortcut ⇧⌘F → command createFrame · CanvasContextMenu in FramesMenuGroup after TransformMenuGroup
-references             service ReferenceState · overlay ReferenceButtonOverlay with raised shapes · CanvasButtons · command goToOriginal · shortcut ⌘↓ → command goToOriginal · command interpretReference · command expandReference · command collapseReference · layout input reference-mirror · ShapeFaces · DetailStatuses → reference · ShapePopovers · CanvasContextMenu in ReferencesMenuGroup before ShapeMenuGroup · parts moved · shape reference v3 · tool reference · command insert:reference in InsertMenu.Shapes · shortcut R → tool reference · ports on every channel → reference · ShapeResizing → reference · parts resize handles → reference · ShapeOpening → reference · /expand /collapse → reference · stands in → reference · parts go → reference · accessibility → reference · ContentsRows → reference · ContentsSections → reference · ShapeDetails in Reference first → reference · ShapeContextMenus in ReferencesMenuGroup before ShapeMenuGroup → reference · ValidationRules → reference
+references             service ReferenceState · overlay ReferenceButtonOverlay with raised shapes · CanvasButtons · command goToOriginal · shortcut ⌘↓ → command goToOriginal · command interpretReference · command expandReference · command collapseReference · command editReference · layout input reference-mirror · ShapeFaces · DetailStatuses → reference · ShapePopovers · CanvasContextMenu in ReferencesMenuGroup before ShapeMenuGroup · parts moved · shape reference v3 · tool reference · command insert:reference in InsertMenu.Shapes · shortcut R → tool reference · ports on every channel → reference · ShapeResizing → reference · parts resize handles → reference · GoingByDoubleClick → reference · ShapeOpening → reference · /expand /collapse → reference · stands in → reference · parts go → reference · accessibility → reference · ContentsRows → reference · ContentsSections → reference · ShapeDetails in Reference first → reference · ShapeContextMenus in ReferencesMenuGroup before ShapeMenuGroup → reference · ValidationRules → reference
 validation             service ValidationEngine · overlay ValidationOverlay with raised shapes · marks shapes · ValidationRules → every shape · accessibility → every shape
 adornments             service AdornmentState · service ChipFade · layout input adornment-lead · overlay AdornmentOverlay with raised shapes · CanvasButtons · DecorationHits
 detail-panel           service DetailPanelState · host inspector · command nextInspectorTab in ViewMenu.Panels · shortcut ⌥⌘] → command nextInspectorTab · command previousInspectorTab in ViewMenu.Panels · shortcut ⌥⌘[ → command previousInspectorTab · key hint ⇥ or ⇧⇥ Next or Previous Control · key hint ⌥⇥ Type a Tab · key hint ⎋ Back to the Canvas · key hint ⌘↩ Commit · key hint ⌃Space Complete
@@ -19144,8 +19162,8 @@ a private shape's row (`ContentsMarks → every shape holding private`). `refere
 (`ReferenceState`), the hover and pressed looks of its leading symbol
 (`overlay ReferenceButtonOverlay`, with `CanvasButtons` for the click and `command goToOriginal`
 and `command interpretReference`, the panel's Interpret), the popover a pill that stands for
-nothing shows (`ShapePopovers`), Go to Original in the context menu (`CanvasContextMenu`), the
-kind and its tool, what it stands in for (`stands in → reference`), its table-of-contents row and its panel.
+nothing shows (`ShapePopovers`), Go to Original and Edit Reference in the context menu (`CanvasContextMenu`), the
+kind and its tool, where its double-click goes (`GoingByDoubleClick → reference`), what it stands in for (`stands in → reference`), its table-of-contents row and its panel.
 `ports note-link → sticky-note` is a note's ports and `channel note-link` the channel StickyNotes
 declares for them, with its edge type (`edge type note-link`); arrow-ports' `connector → arrow`
 makes arrows what ports draw, and brings the opt-in before it (`property channel → arrow`), the

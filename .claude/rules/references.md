@@ -30,7 +30,7 @@ Details: [docs/topics/references.md](../../docs/topics/references.md), 85k chara
 
 - Only a public shape can be stood for (`admitting: { registry in registry.publicShapes }`, read on any thread).
 - A script still can't write `target` or `words`, and the pill has no title.
-- A click goes as following a mention does (`editor.mentions?.follow`).
+- A click on the leading symbol goes as following a mention does (`editor.mentions?.follow`), and so does a double-click on the pill or its row (`goesByDoubleClick`). Return and Edit Reference type into it; a double-click only with nowhere to go, a click on a selected pill never.
 - A pill is hit on its capsule or the mat (`ReferenceDefinition.mat(of:in:)`), not beside the pill above the mat.
 - A mirror's geometry lists its original's rows where it draws them (`shownParts`): arrows are drawn to them and let go on them by it.
 - A pill that follows a taken-out endpoint back into its API (`ReferenceEdits.follow`) becomes a pill for the row, so no mirror is left drawn as a pill.

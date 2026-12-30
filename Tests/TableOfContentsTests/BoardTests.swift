@@ -25,6 +25,29 @@ import TestKit
     }
 }
 
+/// A box whose double-click goes to the shape it points at.
+private struct Signpost: BoxShapeProps {
+    static let kind: ShapeKind = "signpost"
+    static let properties = Properties<Signpost> {
+        Property("frame", \.frame).required()
+        Property("target", \.target)
+    }
+    var frame = widgetFrame
+    var target: ShapeID?
+}
+
+private struct SignpostDefinition: ShapeDefinition {
+    func render(_ shape: ShapeRecord<Signpost>, in context: RenderContext) {}
+}
+
+@MainActor private let signposts = Contributor(id: "signposts") { r in
+    r.shape(SignpostDefinition()) { post in
+        post.goesByDoubleClick(where: { shape, _, _ in shape.props.target != nil }) { shape, editor in
+            if let target = shape.props.target { editor.goTo([target]) }
+        }
+    }
+}
+
 /// Goes up to the root, while there's a board above.
 struct UpPlugin: CanvasPlugin {
     static let up: CanvasCommand = "test-up"
@@ -109,6 +132,29 @@ struct UpPlugin: CanvasPlugin {
         editor.showBoard(BoardID(owner: pocket))
         expectEqual(editor.contents.entries.outline, ["C"])
         expectEqual(editor.contents.rowsMade, made + 1, "a board put back has a new revision: its rows are made again")
+    },
+    test("a double-click on a row goes where one on its shape goes, from a nested board's row too, one step back; on any other row it's the primary action") {
+        let (file, pocket) = pocketFile(outside: ["A", "B"], inside: ["C"])
+        let editor = try contentsEditor([PocketsPlugin(), openingPockets(), signposts], file: file)
+        let a = editor.document.shapes[0].id, b = editor.document.shapes[1].id
+        let inside = try require(editor.file[BoardID(owner: pocket)].shapes.first?.id)
+        let out = ShapeRecord(Signpost(target: inside)), nested = ShapeRecord(Signpost(target: b))
+        editor.transact { $0.insert(out) }
+        editor.transact(on: BoardID(owner: pocket), "Add") { $0.insert(nested) }
+        editor.selectedShapeIDs = [a]
+        editor.contents.doubleClick(out.id)
+        expectEqual(editor.board, BoardID(owner: pocket))
+        expectEqual(editor.selectedShapeIDs, [inside], "gone to what it points at")
+        editor.goBack()
+        expectEqual(editor.board, .root)
+        expectEqual(editor.selectedShapeIDs, [out.id], "back to the row's shape, which the click selected")
+        editor.contents.doubleClick(nested.id)
+        expectEqual(editor.board, .root, "from a row of the pocket's board, straight to B")
+        expectEqual(editor.selectedShapeIDs, [b])
+        editor.goBack()
+        expectEqual(editor.selectedShapeIDs, [out.id], "one step back")
+        editor.contents.doubleClick(pocket)
+        expectEqual(editor.board, BoardID(owner: pocket), "a pocket opens")
     },
     test("a row's primary action opens its shape, as Return does; several rows, or a shape that can't be opened, open nothing") {
         let (file, pocket) = pocketFile(outside: ["A", "B"], inside: ["C"])

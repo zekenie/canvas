@@ -6,16 +6,35 @@ import Geometry
 import Keyboard
 import References
 import Selection
+import TableOfContents
 import TestKit
 
 // Going to the original: the pill's leading symbol is a canvas button (hovered, pressed, clicked),
 // and the context menu's first item and the panel's button run the same command. A button press
-// doesn't select the pill first, so Back returns to where the person was.
+// doesn't select the pill first, so Back returns to where the person was. A double-click on the pill,
+// or its row, goes there too; typing into it is Return's and Edit Reference's.
 
 /// Where the leading symbol's middle is, in view points.
 @MainActor private func symbol(of id: ShapeID, in h: EditorHarness) throws -> CGPoint {
     let frame = try require(h.editor.document[id]).box ?? .zero
     return h.view(CGPoint(x: frame.minX + 18, y: frame.midY))
+}
+
+/// The middle of a pill, in world units.
+@MainActor private func pillMiddle(_ id: ShapeID, in h: EditorHarness) throws -> CGPoint {
+    let frame = try require(h.editor.document[id]?.box)
+    return CGPoint(x: frame.midX, y: frame.midY)
+}
+
+/// Where a pill's label is, off its leading symbol, in view points.
+@MainActor private func label(of id: ShapeID, in h: EditorHarness) throws -> CGPoint { h.view(try pillMiddle(id, in: h)) }
+
+/// A double-click on a pill's label, and what it schedules.
+@MainActor private func doubleClick(_ id: ShapeID, in h: EditorHarness) throws {
+    let at = try label(of: id, in: h)
+    h.click(at: at)
+    h.click(at: at, clickCount: 2)
+    h.wait(0)
 }
 
 /// A box on a board of its own, which a pocket on the root owns: its id, and its pocket's.
@@ -183,5 +202,136 @@ import TestKit
         h.key(String(KeyChord.downArrow.key))
         h.wait(0)
         expectEqual(h.editor.editingShapeID, gone, "nothing there to go to: it's opened")
+    },
+    test("a double-click on a pill goes to the original, selected before or not, and is never typed into on the way; Back comes back to the pill") {
+        let h = try referenceHarness([PocketsPlugin(), pocketTitles])
+        let (box, pocket) = try boxInPocket(h)
+        let id = h.addReference(to: box, label: "inside")
+        for zoom in [1, 0.3] {
+            for selected in [false, true] {
+                h.editor.camera = Camera(origin: .zero, zoom: zoom)
+                h.editor.selectedShapeIDs = selected ? [id] : []
+                let at = try label(of: id, in: h)
+                h.click(at: at)
+                expectEqual(h.editor.editingShapeID, nil, "the first click only selects, at \(zoom), selected before: \(selected)")
+                expectEqual(h.editor.selectedShapeIDs, [id])
+                h.click(at: at, clickCount: 2)
+                expectEqual(h.editor.editingShapeID, nil)
+                h.wait(0)
+                expectEqual(h.editor.board, BoardID(owner: pocket), "at \(zoom), selected before: \(selected)")
+                expectEqual(h.editor.selectedShapeIDs, [box])
+                h.editor.goBack()
+                expectEqual(h.editor.board, .root, "one step back")
+                expectEqual(h.editor.selectedShapeIDs, [id])
+                h.wait(1000)
+            }
+        }
+    },
+    test("a double-click goes from a locked pill, one whose original isn't public, and a query's: the first match, or every one") {
+        let log = RefusalLog()
+        let h = try referenceHarness([FreezingPlugin(log: log)])
+        let box = h.addBox("shapes"), other = h.addBox("others", at: CGRect(x: 100, y: 400, width: 100, height: 100))
+        let hidden = h.addTile("secret", public: false, at: CGRect(x: 100, y: 600, width: 100, height: 100))
+        let locked = h.addReference(to: box, label: "shapes")
+        let secret = h.addReference(to: hidden, label: "secret", at: CGPoint(x: 400, y: 400))
+        let first = h.addReference(query: "box", at: CGPoint(x: 400, y: 500))
+        let every = h.addReference(query: "box", all: true, at: CGPoint(x: 400, y: 600))
+        h.answer()
+        h.editor.freeze([locked])
+        for (id, goesTo, what) in [(locked, [box], "read-only"), (secret, [hidden], "not public"), (first, [box], "the first match"), (every, [box, other], "every match")] {
+            try doubleClick(id, in: h)
+            expectEqual(Set(h.editor.selectedShapeIDs), Set(goesTo), what)
+            expectEqual(h.editor.editingShapeID, nil, what)
+        }
+        expect(log.refusals.isEmpty, "going changes nothing, so nothing was refused")
+    },
+    test("a pill with nowhere to go is typed into on a double-click: its original deleted, words no one asked about, nothing yet; a click on it while it's selected only selects it") {
+        let h = try referenceHarness()
+        let gone = h.addReference(to: ShapeID(), label: "gone", at: CGPoint(x: 400, y: 300))
+        let words = h.addReference(words: "stuff", at: CGPoint(x: 400, y: 400))
+        let empty = h.addEmptyReference(at: CGPoint(x: 400, y: 500))
+        for (id, what) in [(gone, "deleted"), (words, "words"), (empty, "empty")] {
+            h.editor.selectedShapeIDs = [id]
+            h.click(at: try label(of: id, in: h))
+            expectEqual(h.editor.editingShapeID, nil, "\(what): a click only selects")
+            h.wait(1000)
+            try doubleClick(id, in: h)
+            expectEqual(h.editor.editingShapeID, id, what)
+            h.editor.endEditing()
+            h.wait(1000)
+        }
+    },
+    test("a double-click on the leading symbol goes by its first click, and the second is no press of what it brought under the pointer") {
+        let h = try referenceHarness([PocketsPlugin(), pocketTitles])
+        let (box, pocket) = try boxInPocket(h)
+        let id = h.addReference(to: box, label: "inside")
+        let at = try symbol(of: id, in: h)
+        h.click(at: at)
+        h.wait(0)
+        expectEqual(h.editor.board, BoardID(owner: pocket))
+        h.wait(1000)
+        let camera = h.editor.camera, step = h.editor.undoHistory.undoName
+        h.editor.camera = Camera(origin: CGPoint(x: 5000, y: 5000), zoom: 1)
+        h.click(at: at, clickCount: 2)
+        h.wait(0)
+        expectEqual(h.editor.selectedShapeIDs, [box], "not let go of by a press on the empty canvas")
+        expectEqual(h.editor.undoHistory.undoName, step, "and nothing placed there")
+        h.editor.camera = camera
+        h.click(at: at)
+        expectEqual(h.editor.selectedShapeIDs, [], "a press of its own is one")
+    },
+    test("Edit Reference in the menu types into the pill, a mirror's too; dimmed on a locked one, and not offered on two or on another shape") {
+        let log = RefusalLog()
+        let h = try referenceHarness([FreezingPlugin(log: log)])
+        let box = h.addBox("shapes"), id = h.addReference(to: box, label: "shapes")
+        let other = h.addReference(to: box, label: "shapes", at: CGPoint(x: 400, y: 600))
+        for look in ["pill", "mirror"] {
+            let menu = try require(h.secondaryClick(at: try label(of: id, in: h)))
+            expectEqual(menu.outline.prefix(3).last, "Edit Reference", "\(look): \(menu.outline)")
+            try menu.choose("Edit Reference")
+            expectEqual(h.editor.editingShapeID, id, look)
+            expectEqual(h.editor.editingStandIn, nil, "the pill itself, not what it shows")
+            h.editor.endEditing()
+            if look == "pill" { expect(h.editor.perform(.expandReference, on: [id])) }
+        }
+        expect(!h.editor.canPerform(.editReference, on: [id, other]), "not two")
+        expect(!h.editor.canPerform(.editReference, on: [box]))
+        h.editor.selectedShapeIDs = []
+        let boxMenu = try require(h.secondaryClick(at: h.view(CGPoint(x: boxFrame.midX, y: boxFrame.midY))))
+        expect(!boxMenu.outline.contains { $0.contains("Edit Reference") }, "\(boxMenu.outline)")
+        h.editor.freeze([id])
+        h.editor.selectedShapeIDs = []
+        let locked = try require(h.secondaryClick(at: try label(of: id, in: h)))
+        expect(locked.outline.contains("(Edit Reference)"), "dimmed: \(locked.outline)")
+    },
+    test("a double-click on a mirror's pill goes to the original, as one on its body does where that opens nothing, in full and zoomed out; on its row too") {
+        let h = try referenceHarness([PocketsPlugin(), pocketTitles])
+        let (box, pocket) = try boxInPocket(h)
+        let id = h.addReference(to: box, label: "inside")
+        expect(h.editor.perform(.expandReference, on: [id]))
+        let frame = try require(h.editor.shapeContext.frame(of: id))
+        for zoom in [1, 0.3] {
+            for (point, what) in [(try pillMiddle(id, in: h), "its pill"), (CGPoint(x: frame.midX, y: frame.maxY - 20), "its body")] {
+                h.editor.camera = Camera(origin: .zero, zoom: zoom)
+                h.editor.selectedShapeIDs = []
+                let at = h.view(point)
+                h.click(at: at)
+                h.click(at: at, clickCount: 2)
+                h.wait(0)
+                expectEqual(h.editor.board, BoardID(owner: pocket), "\(what), at \(zoom)")
+                expectEqual(h.editor.selectedShapeIDs, [box])
+                h.editor.goBack()
+                h.wait(1000)
+            }
+        }
+        for look in ["mirror", "pill"] {
+            try require(h.editor.tableOfContents).doubleClick(id)
+            h.wait(0)
+            expectEqual(h.editor.board, BoardID(owner: pocket), "a \(look)'s row")
+            expectEqual(h.editor.selectedShapeIDs, [box])
+            h.editor.goBack()
+            expectEqual(h.editor.selectedShapeIDs, [id])
+            if look == "mirror" { expect(h.editor.perform(.collapseReference, on: [id])) }
+        }
     },
 ])
