@@ -234,18 +234,19 @@ private func fit(_ document: CanvasDocument) -> Camera {
                     h.editor.camera = fit(document)
                     #if DEBUG
                     let measured = NoteWordsCounts.measured
-                    // The notes that have rows and words: the board's own types (a hundred or so) and their instances.
-                    let withRows = document.shapes.filter { record in
+                    // The notes whose words say how tall they are: those with rows, the board's own types (a hundred or so) and
+                    // their instances, and those that mention something, never too short for the names they show.
+                    let byWords = document.shapes.filter { record in
                         guard let note = record.typed(as: StickyNote.self), !note.props.text.stored.isEmpty else { return false }
-                        return record[TypeSchemaProperty.self] != nil || !(record[IsAProperty.self] ?? []).isEmpty
+                        return note.props.text.mentionsAny || record[TypeSchemaProperty.self] != nil || !(record[IsAProperty.self] ?? []).isEmpty
                     }.count
                     #endif
                     firsts.append(threadCPUTime { draw(h.editor, into: context, size: viewport) }.milliseconds)
                     if let first = typed.first { expect(h.editor.shapeContext.layoutInput(TypeRows.extent, for: first) != nil, "laid out with its rows") }
                     #if DEBUG
-                    expectEqual(NoteWordsCounts.measured - measured, withRows, "each note's with rows words measured once, and no other note's")
+                    expectEqual(NoteWordsCounts.measured - measured, byWords, "the words of each note with rows or a mention measured once, and no other note's")
                     draw(h.editor, into: context, size: viewport)
-                    expectEqual(NoteWordsCounts.measured - measured, withRows, "the second frame measures nothing")
+                    expectEqual(NoteWordsCounts.measured - measured, byWords, "the second frame measures nothing")
                     #endif
                     // A field added to their type: their rows are another height, their words kept.
                     edits.append(threadCPUTime {
@@ -253,7 +254,7 @@ private func fit(_ document: CanvasDocument) -> Camera {
                         draw(h.editor, into: context, size: viewport)
                     }.milliseconds)
                     #if DEBUG
-                    expectEqual(NoteWordsCounts.measured - measured, withRows, "the rows changed, the words were not measured again")
+                    expectEqual(NoteWordsCounts.measured - measured, byWords, "the rows changed, the words were not measured again")
                     #endif
                 }
                 results.append((name, firsts.sorted()[2], edits.sorted()[2]))

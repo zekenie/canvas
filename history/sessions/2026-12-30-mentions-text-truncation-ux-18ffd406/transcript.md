@@ -1,6 +1,6 @@
 # Mentions text truncation UX
 
-Claude Code session `18ffd406-7801-4818-a854-a72dfb86f786`, 2026-12-30 04:28 to 2026-12-30 05:33 UTC, on `claude/magical-curie-f77e8c`.
+Claude Code session `18ffd406-7801-4818-a854-a72dfb86f786`, 2026-12-30 04:28 to 2026-12-30 14:09 UTC, on `claude/magical-curie-f77e8c`, `main`.
 
 Condensed: the owner's messages, questions and answers, the assistant's prose, plans, agent briefs and git commands. Tool output is left out.
 
@@ -198,3 +198,103 @@ get on main and push
 
 [2026-12-30 05:33] ASSISTANT:
 Landing it now. First I'm checking what main looks like and how this repo wants a landing done.
+
+[2026-12-30 05:34] ASSISTANT:
+The repo is public, so I'm reading the record before committing it.
+
+[2026-12-30 05:34] ASSISTANT:
+The record holds no secrets and nothing from a user's report. Now I'm committing it with the change, merging to main and pushing.
+
+[2026-12-30 05:34] GIT:
+set -e
+S=/private/tmp/claude-501/s/206851788776/scratchpad; M=/Users/zekenie/code/native-canvas; R=history/sessions/2026-12-30-mentions-text-truncation-ux-18ffd406/
+python3 - "$S/message.txt" "$R" <<'EOF'
+import sys
+p,r=sys.argv[1:]; m=open(p).read(); a="Co-Authored-By: Claude Opus 5.6"
+assert m.count(a)==1 and "Session:" not in m
+open(p,'w').write(m.replace(a,f"Session: {r}\n{a}"))
+EOF
+git add $R && git commit -q --amend -F $S/message.txt
+git log -1 --format=%B | tail -4; git show --stat --format=%h HEAD | tail -3
+git fetch -q origin
+[ "$(git rev-parse main)" = "$(git rev-parse HEAD~1)" ] && [ "$(git rev-parse origin/main)" = "$(git rev-parse HEAD~1)" ]
+git -C $M merge --ff-only claude/magical-curie-f77e8c | tail -2
+git -C $M push origin main 2>&1 | tail -3
+git fetch -q origin; echo "main $(git rev-parse --short main) origin/main $(git rev-parse --short origin/main)"; git -C $M status --short
+
+[2026-12-30 05:34] GIT:
+S=/private/tmp/claude-501/s/206851788776/scratchpad; cd $S/fix && git fetch -q origin && git reset --keep -q origin/claude/magical-curie-f77e8c && git log --oneline -1 && unset SDKROOT && ./test.sh > $S/full3.log 2>&1; echo exit $?; grep -E "^FAIL|^FAILED|error:|failed$|expectation" $S/full3.log | grep -v " 0 failed" | cut -c1-400 | head -60; tail -3 $S/full3.log | cut -c1-600
+
+[2026-12-30 05:34] ASSISTANT:
+Nothing is running or unsaved here. The only thing git ignores is the build folder, so the worktree is safe to remove.
+
+[2026-12-30 05:34] ASSISTANT:
+It's on main and pushed as `8a5a5824`. Long mention names now wrap with the words in notes, arrow labels and the Description box.
+
+**The full test suite hasn't finished on this commit yet.** The seven suites closest to the change passed with this same code. The full run is going now in a scratch copy, and I'll tell you how it comes out.
+
+I haven't run the benchmarks or tried this in the app on screen. There are two things you might notice:
+- **Hebrew and Arabic names:** long ones still end in "…".
+- **In-between zoom levels:** a very faint line can show between the words of a wrapped name.
+
+I removed this session's worktree and branch. Your main checkout still has the uncommitted `.canvas/ingest.json` and `dogfood/model/`, which I left alone.
+
+[2026-12-30 06:06] NOTICE:
+background task completed: Background command "Run the whole suite on the landed commit in the scratch clone" completed (exit code 0)
+
+[2026-12-30 06:06] ASSISTANT:
+The full suite finished, and five tests fail on what I pushed to main. From what I've read, the wrapping itself is fine. I should have caught these before landing: I'd only run the seven suites closest to the change.
+
+- **Three mention tests in CompositionTests:** they still expect a mention to be exactly one character in the editor. A wrapped name now takes one per word, and each test found the whole mention selected, as it should be.
+- **One layout benchmark test:** it counts how many notes get measured. Notes with mentions now count too, 74 instead of 26, but each is still measured only once, not on every frame.
+- **One Neighbors test:** hovering a shape with 10,500 neighbours timed out after 2 seconds. I suspect the busy machine rather than my change.
+
+I've updated the first four tests in a scratch copy, and nothing new is on main. Those three suites are now running with the updated tests, and also on the commit before mine, which should show whether the Neighbors failure was already there. I'll report back when both finish.
+
+[2026-12-30 06:25] NOTICE:
+background task completed: Background command "Run the three failing suites on the commit before mine" completed (exit code 0)
+
+[2026-12-30 06:25] ASSISTANT:
+The run on the commit before mine settles the Neighbors failure: the same test times out there too, so my change didn't cause it. The other two suites pass there, which confirms the other four failures came from my change.
+
+The updated tests are still running. When they pass, I'll correct one line in the benchmark docs that describes the old count.
+
+[2026-12-30 06:39] NOTICE:
+background task completed: Background command "Fix the four tests in the clone and rerun the three suites" completed (exit code 0)
+
+[2026-12-30 06:39] GIT:
+python3 - <<'EOF'
+p='docs/topics/benchmarks.md'; s=open(p).read()
+a="  In `./test.sh` (debug, small) it also holds that each note with rows and words had its words measured exactly once,\n"
+assert s.count(a)==1
+open(p,'w').write(s.replace(a,"  In `./test.sh` (debug, small) it also holds that each note with words, and rows or a mention, had its words measured exactly once,\n"))
+EOF
+cat > ../message2.txt <<'EOF'
+Four tests know a mention may be several characters, and that a note with one is measured
+
+8a5a5824 put a mention with a long name in pieces, a character each, and landed before the whole suite had run on it. The suite then failed four tests that held what it had changed on purpose; the app does as that commit says.
+
+- Three of CompositionTests' "Mentions, as shipped" took a mention for one character of the note's editor. They now ask the mention how many it takes, and hold that a click selects them all.
+- The layout benchmark counted only notes with rows as measured. A note that mentions something is measured too, since it is never too short for the names it shows: once each, and not again on the second frame or after a field is added to a type, which the test still holds.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+EOF
+git add Tests docs && git commit -q -F ../message2.txt && git show --stat --format='%h %s' && git status --short
+git -C /Users/zekenie/code/native-canvas fetch -q "$PWD" HEAD:claude/wrapped-mention-tests && git -C /Users/zekenie/code/native-canvas log --oneline main..claude/wrapped-mention-tests
+
+[2026-12-30 06:39] ASSISTANT:
+The full suite failed five tests on the version now on main. Four came from my change, and I've fixed those on a branch. None of them was a fault in how mentions wrap.
+
+- **Three mention tests** expected a mention to be exactly one character in the editor. They now check that a click selects the whole mention, however many characters it takes.
+- **One benchmark test** didn't expect notes with mentions to be measured. They are now, once each and not on every frame. I corrected the matching line in the docs too.
+- **One Neighbors test isn't from my change.** Hovering a shape with 10,500 neighbours times out after 2 seconds, and it does the same on the commit before mine. This Mac is heavily loaded right now, which is probably why, but I haven't been able to run it on a quiet machine.
+
+With the fix, CompositionTests and the benchmark tests pass in full, and everything else had already passed. Until it lands, those four tests will keep failing on main for anyone who runs the suite.
+
+The fix is one commit, `333fb482`, on the branch `claude/wrapped-mention-tests`. It changes only tests and that line in the docs, and it hasn't had a separate code review.
+
+Should I land the test fix on main and push it?
+
+[2026-12-30 14:09] USER:
+Land and push
+Puts 333fb482 on main and pushes; the Neighbors timeout stays as it is

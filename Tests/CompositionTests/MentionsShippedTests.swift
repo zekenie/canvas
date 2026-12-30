@@ -220,7 +220,7 @@ extension CanvasEditor {
         expect(h.editor.beginEditing(note, at: CGPoint(x: noteFrame.minX + pill.midX, y: noteFrame.minY + pill.midY)))
         let editing = try require(window.firstResponder as? MentionTextView<AnyMentionable>)
         expect(editing !== plain, "a new editing view")
-        expectEqual(editing.selectedRange(), NSRange(location: 4, length: 1), "the pill's character")
+        expectEqual(editing.selectedRange(), try pillRange(at: 4, in: editing), "the pill, whole")
         h.editor.endEditing()
         expect(h.editor.beginEditing(note, at: CGPoint(x: noteFrame.minX + 30, y: noteFrame.maxY - 20)))
         expectEqual((window.firstResponder as? NSTextView)?.selectedRange(), caret, "below the text: where the caret always goes")
@@ -315,7 +315,7 @@ extension CanvasEditor {
         expectEqual(editor.selection, note)
         expectEqual(editor.editingShapeID, note)
         text = try textView()
-        expectEqual(text.selectedRange(), NSRange(location: 4, length: 1), "the pill's character")
+        expectEqual(text.selectedRange(), try pillRange(at: 4, in: text), "the pill, whole")
         // The double-click's second press lands in the text view: on the next turn, it goes to the target.
         let screen = text.firstRect(forCharacterRange: NSRange(location: 4, length: 1), actualRange: nil)
         let inCanvas = canvas.convert(window.convertFromScreen(screen), from: nil)
@@ -349,7 +349,7 @@ extension CanvasEditor {
         // A pill copied and pasted in the text view is another mention of the target.
         expect(editor.beginEditing(note))
         text = try textView()
-        text.setSelectedRange(NSRange(location: 4, length: 1))
+        text.setSelectedRange(try pillRange(at: 4, in: text))
         let clipboard = NSPasteboard.withUniqueName()
         defer { clipboard.releaseGlobally() }
         expect(text.writeSelection(to: clipboard, types: text.writablePasteboardTypes))
@@ -443,7 +443,7 @@ extension CanvasEditor {
         b.board.click(CGPoint(x: pill.frame.midX, y: pill.frame.midY))
         expectEqual(b.board.editor.editingShapeID, note, "a click on the pill edits the note")
         let text = try b.text()
-        expectEqual(text.selectedRange(), NSRange(location: 4, length: 1), "from the pill")
+        expectEqual(text.selectedRange(), try pillRange(at: 4, in: text), "from the pill")
         expect(text.undoManager === b.board.window.textUndo, "the window's text undo")
         let clipboard = NSPasteboard.withUniqueName()
         defer { clipboard.releaseGlobally() }
@@ -652,6 +652,12 @@ extension CanvasEditor {
         expect(!editor.canGoBack, "the undo's selection, in view, is no step, and the note is the place the pill was followed from")
     },
 ])
+
+/// All the characters of the pill that begins at `location`: one, and one more for each piece of a long name after its first.
+@MainActor private func pillRange(at location: Int, in view: NSTextView) throws -> NSRange {
+    let pill = try require(view.textStorage?.attribute(.attachment, at: location, effectiveRange: nil) as? MentionAttachment, "a pill at \(location)")
+    return NSRange(location: location, length: pill.length)
+}
 
 /// Where a range of a text view's text is laid out, in the view's coordinates (TextKit 2).
 @MainActor private func segment(of range: NSRange, in view: NSTextView) -> CGRect? {

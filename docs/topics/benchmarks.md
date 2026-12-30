@@ -410,7 +410,7 @@ Related: [drawing](drawing.md), [queries](queries.md), [find](find.md), [full pa
   what each holds said on its `Budget` constant, with its runs: stretches naming gauges, and notes with rows through Types (the generated board of 10,000
   shapes, some 7,000 of them notes, plus a type of four text fields; every sixth note, every note or none an instance of it;
   each run on words nobody has measured, zoomed to fit); `typeEditReach`'s budget is three times the median where +4 was measured and 15 guessed.
-  In `./test.sh` (debug, small) it also holds that each note with rows and words had its words measured exactly once,
+  In `./test.sh` (debug, small) it also holds that each note with words, and rows or a mention, had its words measured exactly once,
   that the second frame measures nothing and that a field added to the type does not measure again.
   The words' height is not stored: it is paid once for each distinct text and width in a run of the app and never per frame,
   the realistic board (a sixth of its notes typed) pays some 50 ms on a first frame that already takes 100, and the worst board (every note typed,
