@@ -107,7 +107,9 @@ In the guide, `docs/plugin-system.md`: [Capabilities](../plugin-system.md#capabi
   where its words are drawn (`words`) and where a type's rows go (`block`, nil with none),
   from one read of `context.layoutInput(TypeRows.extent, of:)` ([types](types.md): Types provides it for a note that is a type or is one,
   and the note says where its rows go with `typeRows(drawnIn:)`, drawing them in its render, under the editor too).
-  With no rows it is the stored frame and its words that inset by `NoteStyle.padding`, its box measured by nothing (its letters are fitted to it, below);
+  With no rows it is the stored frame and its words that inset by `NoteStyle.padding`, its box measured by nothing (its letters are fitted to it, below),
+  but for one that mentions something: that is never shorter than its words by the names they show now (`NoteLayout.size(of:rows:names:)`, kept by `NoteWords`),
+  so a shape renamed to something longer, or a name that wraps, never puts a line past the note's end; nothing is stored for it;
   except a relationship type, which Types says is a pill (`context.layoutInput(TypeRows.pill, of:)`, asked only where there are no rows):
   a capsule of the size the input says, centered on the middle of the stored frame (the note answers the anchor (0.5, 0.5), `laidOutAnchor`:
   [editor](editor.md)), its words `.zero` (nothing is drawn in them), no rows, the skeleton a capsule in the type's color with no letters,
@@ -123,8 +125,8 @@ In the guide, `docs/plugin-system.md`: [Capabilities](../plugin-system.md#capabi
   draws the words in `words` and the pills and highlights follow it (`mentionText` and `typeWords` take the context); the outline is the paper's;
   the skeleton fills the laid-out frame (in the same paper) (the kept one: no provider asked, no words measured, its bars counted in it inset by the padding).
   `NoteWords` keeps each text's lines' height by what it says and how wide (16,384 at most, then the lot is let go), so the same words are never measured twice,
-  and measures only for a note with rows; it is measured as `derive` does, each mention by the name the text holds,
-  so a renamed pill can still wrap past it until the note is edited.
+  and measures only for a note with rows or a mention, each mention by the name it shows now (`context.mentionNames(of:)`),
+  so a shape renamed to something longer moves the rows down rather than wrapping onto them.
   `NoteStyle.linesHeight` is the one rounding `fittedHeight` and `NoteWords` share.
   Debug builds: `NoteWordsCounts.measured` and `block(of:in:)`, for tests.
   `NoteLayout.bare` says, for a note with no rows, its paper and where its rows would start under its words (a line of them kept while it is edited),

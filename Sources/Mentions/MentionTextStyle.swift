@@ -63,16 +63,24 @@ public struct MentionTextStyle: @MainActor Hashable {
         hasher.combine(alignment)
     }
 
-    /// The text as it's drawn and edited: its text runs with `attributes`, and each mention one
+    /// The text as it's drawn: its text runs with `attributes`, and each mention one
     /// character (U+FFFC) with them, holding a `MentionAttachment`, the pill, as `resolve` says it
-    /// shows now. A pill that isn't live carries a tooltip ("Deleted"), which text views show.
+    /// shows now; one with a name too wide for its line, a character for each piece it breaks into
+    /// (`MentionAttachment.rest`). A pill that isn't live carries a tooltip ("Deleted"), which text views show.
     /// Text without mentions is one plain run, as a string drawn with `attributes` alone would be.
     public func attributedString<S>(_ text: ScopedMentionText<S>, resolve: (PartAddress) -> MentionResolution) -> NSAttributedString {
         attributedString(text, width: nil, resolve: resolve)
     }
 
-    /// The same, for text laid out `width` points wide: no pill is wider than that.
+    /// The same, for text laid out `width` points wide: a pill that wouldn't fit on a line that long is in pieces, which
+    /// its lines break between.
     public func attributedString<S>(_ text: ScopedMentionText<S>, width: CGFloat?, resolve: (PartAddress) -> MentionResolution) -> NSAttributedString {
+        attributedString(text, width: width, flow: .words, resolve: resolve)
+    }
+
+    /// The same, each pill taking a name too wide for its line as `flow` says: a text of one line cuts it, and one being
+    /// edited keeps as many characters for it as it was made with.
+    func attributedString<S>(_ text: ScopedMentionText<S>, width: CGFloat?, flow: MentionFlow, resolve: (PartAddress) -> MentionResolution) -> NSAttributedString {
         if text.runs.count == 1, case .text(let only) = text.runs[0] {
             return NSAttributedString(string: only, attributes: madeAttributes)
         }
@@ -82,7 +90,7 @@ public struct MentionTextStyle: @MainActor Hashable {
             case .text(let text):
                 string.append(NSAttributedString(string: text, attributes: madeAttributes))
             case .mention(let id, let label):
-                let attachment = MentionAttachment(target: id, storedLabel: label, resolution: resolve(id), style: self, width: width)
+                let attachment = MentionAttachment(target: id, storedLabel: label, resolution: resolve(id), style: self, width: width, flow: flow)
                 string.append(pill(attachment))
             }
         }
@@ -131,24 +139,40 @@ public struct MentionTextStyle: @MainActor Hashable {
     /// Where each of `ranges` of `string` (made by `attributedString`) is when the canvas draws it
     /// in a box of `size` (`drawMentionText`): a rect a line the range is on, from the box's
     /// top-left (down is +y), as wide as its glyphs and pills there and as tall as the line; none
-    /// on a line past the box. For what a shape draws behind some of its words (a type's
-    /// highlights).
+    /// on a line past the box. The ranges are of the text with each mention one character, as
+    /// `MentionReading.drawnRange` answers them, though its pill be in pieces. For what a shape draws
+    /// behind some of its words (a type's highlights).
     public func lineRects(of ranges: [NSRange], in string: NSAttributedString, size: CGSize) -> [[CGRect]] {
-        MentionTextLayout.lineRects(of: ranges, in: string, size: size, style: self)
+        MentionTextLayout.lineRects(of: MentionPieces.ranges(ranges, in: string), in: string, size: size, style: self)
     }
 
-    /// One pill: its attachment's character, with the text's attributes, so its line keeps its height.
+    /// Whether a mention in `string` (made by `measuredString` or `attributedString`) has a word of its name on two lines,
+    /// or cut, its line being too short for it: what letters of a size that fit break none of.
+    public static func breaksWordOfName(in string: NSAttributedString) -> Bool {
+        var breaks = false
+        string.enumerateAttribute(.attachment, in: NSRange(location: 0, length: string.length)) { value, _, stop in
+            guard (value as? MentionAttachment)?.layout.breaksWord == true else { return }
+            breaks = true
+            stop.pointee = true
+        }
+        return breaks
+    }
+
+    /// One pill: its attachment's character, and one for each piece after it, with the text's attributes, so its lines
+    /// keep their height.
     public func pill(_ attachment: MentionAttachment) -> NSAttributedString {
         let pill = NSMutableAttributedString(attachment: attachment)
+        for piece in attachment.rest { pill.append(NSAttributedString(attachment: piece)) }
         var attributes = madeAttributes
         if let help = attachment.help { attributes[.toolTip] = help }
+        if !attachment.rest.isEmpty { attributes[.writingDirection] = MentionPieces.fromTheLeft }
         pill.addAttributes(attributes, range: NSRange(location: 0, length: pill.length))
         return pill
     }
 
     /// The inverse, canonical: each pill a mention of its target, named as it shows now (its live
-    /// label, else the one it holds), the rest text as it reads. An attachment that isn't a pill
-    /// (an image) is left out.
+    /// label, else the one it holds), however many pieces it's in, the rest text as it reads. An
+    /// attachment that isn't a pill (an image) is left out, and so is a pill's piece after its first.
     public static func mentionText<S>(from string: NSAttributedString) -> ScopedMentionText<S> {
         var runs: [MentionRun] = []
         let characters = string.string as NSString

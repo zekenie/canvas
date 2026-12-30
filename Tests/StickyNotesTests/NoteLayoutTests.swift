@@ -278,6 +278,66 @@ private func lines(_ count: Int) -> String { (1...count).map { "x\($0)" }.joined
         expectEqual(words.width, 200 - 2 * padding, "laid out at the width it stores")
         expect(words.contains(after), "\(after) in \(words)")
     },
+    test("a note that mentions a shape called something longer now is as tall as its words need, its last line in it; nothing is stored, and the old name undoes it") {
+        let editor = try makeEditor()
+        var sam = ShapeRecord(StickyNote(frame: CGRect(x: 1_000, y: 1_000, width: 200, height: 200)))
+        sam[TitleProperty.self] = "Sam"
+        // Eight lines of 19 points: all a note 200 tall holds.
+        let frame = CGRect(x: 0, y: 0, width: 200, height: 200)
+        let note = ShapeRecord(StickyNote(frame: frame, text: MentionText([.text(lines(7) + "\nAsk "), .mention(sam.id, label: "Sam"), .text(" now")])))
+        let plain = ShapeRecord(StickyNote(frame: frame.offsetBy(dx: 0, dy: 400), text: MentionText(plain: lines(8))))
+        editor.transact { $0.insert(sam); $0.insert(note); $0.insert(plain) }
+        expectEqual(editor.laidOut(note.id), frame)
+        let revision = editor.revision
+        editor.transact("Rename") { $0.update(sam.id) { $0[TitleProperty.self] = "Quarterly planning for the whole design team" } }
+        expectEqual(editor.revision, revision + 1, "only the rename")
+        expectEqual(editor.stored(note.id), frame, "nothing stored")
+        let laidOut = try require(editor.laidOut(note.id)), pill = try require(editor.mentionPills(of: note.id).first)
+        expect(pill.lines.count >= 2, "\(pill.lines)")
+        let last = try require(pill.lines.last)
+        expect(laidOut.height > frame.height && laidOut.maxY >= last.maxY + padding - 2, "\(laidOut) holds \(last)")
+        expectEqual(laidOut.width, frame.width)
+        expectEqual(try require(editor.words(of: note.id)), laidOut.insetBy(dx: padding, dy: padding))
+        expectEqual(editor.laidOut(plain.id), frame.offsetBy(dx: 0, dy: 400), "one that mentions nothing is as it was")
+        // Written in, it stores what it needs, and stays where it was.
+        expect(editor.beginEditing(note.id))
+        expectEqual(editor.editingFrame, laidOut)
+        editor.endEditing()
+        editor.undo()
+        expectEqual(editor.laidOut(note.id), frame)
+    },
+    test("a typed note's rows go down as a shape its words mention is called something longer, and back") {
+        let editor = try makeEditor()
+        let type = editor.addType(fields: 3)
+        var sam = ShapeRecord(StickyNote(frame: CGRect(x: 1_000, y: 1_000, width: 200, height: 200)))
+        sam[TitleProperty.self] = "Sam"
+        editor.transact { $0.insert(sam) }
+        let note = editor.addNote(of: [type], frame: CGRect(x: 0, y: 0, width: 200, height: 200), text: MentionText([.text("Ask "), .mention(sam.id, label: "Sam")]))
+        let before = try require(NoteWordsCounts.block(of: note, in: editor)), paper = try require(editor.laidOut(note))
+        editor.transact("Rename") { $0.update(sam.id) { $0[TitleProperty.self] = "Quarterly planning for the whole design team" } }
+        let after = try require(NoteWordsCounts.block(of: note, in: editor)), last = try require(editor.mentionPills(of: note).first?.lines.last)
+        expect(after.minY > before.minY + 18, "\(after) under \(before)")
+        expect(after.minY >= last.maxY, "\(after) is under the name, \(last)")
+        expect(try require(editor.laidOut(note)).maxY >= after.maxY + padding - 0.5)
+        editor.undo()
+        expectEqual(NoteWordsCounts.block(of: note, in: editor), before)
+        expectEqual(editor.laidOut(note), paper)
+    },
+    test("a plain note's letters are small enough for a mention's name to break only between words") {
+        let editor = try makeEditor()
+        for (name, size) in [("Sam", 30), ("Quarterly planning for the design team", 30), ("Internationalization", 19)] as [(String, CGFloat)] {
+            var other = ShapeRecord(StickyNote(frame: CGRect(x: 1_000, y: 1_000, width: 200, height: 200)))
+            other[TitleProperty.self] = name
+            let note = ShapeRecord(StickyNote(frame: CGRect(x: 0, y: 0, width: 220, height: 220), text: MentionText([.mention(other.id, label: name)])))
+            editor.transact { $0.insert(other); $0.insert(note) }
+            expect(editor.beginEditing(note.id))
+            let view = try require(editor.makeEditingView()?.firstResponder as? MentionTextView<AnyMentionable>)
+            expectEqual(view.style?.font.pointSize, size, name)
+            let string = try require(view.textStorage)
+            expect(!MentionTextStyle.breaksWordOfName(in: string), "“\(name)” is whole words")
+            editor.endEditing()
+        }
+    },
     test("the same words at the same width are measured once, whatever the rows say, and again at another width") {
         let editor = try makeEditor()
         let type = editor.addType(fields: 4)

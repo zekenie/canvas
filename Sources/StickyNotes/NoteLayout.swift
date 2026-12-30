@@ -16,9 +16,10 @@ struct NoteLayout {
     let pill: TypePill?
 
     /// With no rows, the stored frame and its words inset by the padding, nothing measured: the note
-    /// as it was drawn before it had any. With rows, the frame `size(of:rows:)` says, as wide as the note
-    /// stores, its words at that width (a line at least while edited), and the rows right under the words. A relationship type
-    /// (`TypeRows.pill`) is a capsule of the size Types says, centered on the middle of its stored frame, with no words
+    /// as it was drawn before it had any (one that mentions something is as tall as its words need,
+    /// `size(of:rows:names:)`). With rows, the frame `size(of:rows:names:)` says, as wide as the note stores, its words at
+    /// that width (a line at least while edited), and the rows right under the words. Its words are measured by the names its
+    /// mentions show now (`ShapeContext.mentionNames`), a longer one taking more lines. A relationship type (`TypeRows.pill`) is a capsule of the size Types says, centered on the middle of its stored frame, with no words
     /// and no rows (those it keeps are not drawn).
     init(_ shape: ShapeRecord<StickyNote>, in context: ShapeContext) {
         let p = NoteStyle.padding
@@ -28,20 +29,22 @@ struct NoteLayout {
                 words = .zero
                 self.pill = pill
             } else {
-                frame = shape.frame
-                words = shape.frame.insetBy(dx: p, dy: p)
+                frame = CGRect(origin: shape.frame.origin, size: NoteLayout.size(of: shape.props, rows: nil, names: context.mentionNames(of: shape.id)))
+                words = frame.insetBy(dx: p, dy: p)
                 pill = nil
             }
             block = nil
             return
         }
         pill = nil
-        let size = NoteLayout.size(of: shape.props, rows: rows)
+        let names = context.mentionNames(of: shape.id)
+        let size = NoteLayout.size(of: shape.props, rows: rows, names: names)
         let inner = size.width - p * 2
-        let height = NoteLayout.wordsHeight(of: shape.props.text, width: inner, rows: rows)
+        let height = NoteLayout.wordsHeight(of: shape.props.text, width: inner, rows: rows, names: names)
         frame = CGRect(origin: shape.frame.origin, size: size)
         words = CGRect(x: frame.minX + p, y: frame.minY + p, width: inner, height: height)
-        block = CGRect(x: frame.minX + p, y: frame.minY + NoteLayout.blockTop(of: shape.props.text, width: inner, rows: rows), width: inner, height: rows.height(at: inner))
+        block = CGRect(x: frame.minX + p, y: frame.minY + NoteLayout.blockTop(of: shape.props.text, width: inner, rows: rows, names: names),
+                       width: inner, height: rows.height(at: inner))
     }
 
     /// A note with no rows: its paper, and where its rows would start, as wide as they would be, which is where the line that adds a
@@ -50,11 +53,12 @@ struct NoteLayout {
         let inner = shape.frame.width - NoteStyle.padding * 2
         // In the letters they are drawn in, which a plain note's few words are big, by the names its mentions show now.
         let names = context.mentionNames(of: shape.id)
-        let letters = shape.letters(in: CGSize(width: inner, height: shape.frame.height - NoteStyle.padding * 2), names: names)
+        let paper = CGRect(origin: shape.frame.origin, size: size(of: shape.props, rows: nil, names: names))
+        let letters = shape.letters(in: CGSize(width: inner, height: paper.height - NoteStyle.padding * 2), names: names)
         let measured = NoteWords.height(of: shape.props.text, width: inner, in: letters, names: names)
         let height = isEdited ? max(measured, letters.oneLineHeight) : measured
         let top = NoteStyle.padding + height + (height > 0 ? NoteStyle.blockGap : 0)
-        return BareRows(paper: shape.frame, block: CGRect(x: shape.frame.minX + NoteStyle.padding, y: shape.frame.minY + top, width: inner, height: 0))
+        return BareRows(paper: paper, block: CGRect(x: shape.frame.minX + NoteStyle.padding, y: shape.frame.minY + top, width: inner, height: 0))
     }
 
     /// What Types says a relationship type is drawn as. A pill has no rows (it is the case of none), so this is asked only
@@ -74,27 +78,33 @@ struct NoteLayout {
 
     /// How tall the words over rows are: as measured, and a line at least while the note is edited
     /// (`RowsExtent.wordsLine`), so an empty note's caret sits above its rows rather than under them.
-    static func wordsHeight(of text: MentionText, width: CGFloat, rows: RowsExtent) -> CGFloat {
-        let measured = NoteWords.height(of: text, width: width)
+    static func wordsHeight(of text: MentionText, width: CGFloat, rows: RowsExtent, names: [String]? = nil) -> CGFloat {
+        let measured = NoteWords.height(of: text, width: width, names: names)
         return rows.wordsLine ? max(measured, NoteStyle.oneLineHeight) : measured
     }
 
     /// How far under the paper's top the rows start: the padding, the words and the gap under them if there are any. The one
     /// place that says so, for the layout and for a press made at rest that editing moves the rows from under.
-    static func blockTop(of text: MentionText, width: CGFloat, rows: RowsExtent) -> CGFloat {
-        let height = wordsHeight(of: text, width: width, rows: rows)
+    static func blockTop(of text: MentionText, width: CGFloat, rows: RowsExtent, names: [String]? = nil) -> CGFloat {
+        let height = wordsHeight(of: text, width: width, rows: rows, names: names)
         return NoteStyle.padding + height + (height > 0 ? NoteStyle.blockGap : 0)
     }
 
-    /// The paper's size: the stored one, no rows. With rows, as wide as it stores (rows never widen
-    /// a note, so a type given to one moves nothing beside it) and as tall as the padding, the words,
+    /// The paper's size: the stored one, no rows, but for a note that mentions something, never too short for its words by the
+    /// names they show now (`names`, `ShapeContext.mentionNames`): a shape called something longer since the note was written
+    /// takes more lines, and nothing is stored for it, as nothing is for a rename. With rows, as wide as it stores (rows never
+    /// widen a note, so a type given to one moves nothing beside it) and as tall as the padding, the words,
     /// the gap, the rows (as tall as they are at this width: a formula takes the lines it needs) and the padding, never under its
     /// least height (the height it was given, else a new note's) nor what it stores.
-    static func size(of note: StickyNote, rows: RowsExtent?) -> CGSize {
-        guard let rows else { return note.frame.size }
+    static func size(of note: StickyNote, rows: RowsExtent?, names: [String]? = nil) -> CGSize {
         let p = NoteStyle.padding
+        guard let rows else {
+            guard note.text.mentionsAny, note.frame.width > p * 2 else { return note.frame.size }
+            let words = NoteWords.height(of: note.text, width: note.frame.width - p * 2, names: names)
+            return CGSize(width: note.frame.width, height: max(note.frame.height, words + p * 2))
+        }
         let width = note.frame.width
-        let words = wordsHeight(of: note.text, width: width - p * 2, rows: rows)
+        let words = wordsHeight(of: note.text, width: width - p * 2, rows: rows, names: names)
         let needed = max(note.leastHeight, p + words + (words > 0 ? NoteStyle.blockGap : 0) + rows.height(at: width - p * 2) + p)
         return CGSize(width: width, height: max(note.frame.height, needed))
     }

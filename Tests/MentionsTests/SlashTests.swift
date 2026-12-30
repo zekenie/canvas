@@ -265,7 +265,7 @@ struct SlashFixturesPlugin: CanvasPlugin {
         }
         let token = try line(.mention(idC, label: "Grocery run"))
         token.textView.slashCommands?.didChange(isEdit: false)
-        expectEqual(token.textView.highlights.map(\.range), [NSRange(location: 0, length: 7), NSRange(location: 8, length: 1)], "a token: the name and the pill")
+        expectEqual(token.textView.highlights.map(\.range), [NSRange(location: 0, length: 7), NSRange(location: 8, length: 2)], "a token: the name and the pill, a character for each of its words")
         token.window.pressReturn()
         expectEqual(log.runs, ["shelve C @Grocery run"])
         expectEqual(token.string, "")

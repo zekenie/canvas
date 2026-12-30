@@ -9,8 +9,11 @@ import Palette
 ///
 /// Its metrics come from its style's font (an em): as tall as a line holds without growing, its
 /// bottom just above the font's descender, the kind's symbol (in a slot as wide whatever the symbol,
-/// so the pill is as wide as its label makes it) then the label, no wider than 16 em (or its text,
-/// if narrower), a longer label ending in "…". Live, it's the text's color at 10% on
+/// so the pill is as wide as its label makes it) then the label, whole up to 16 em wide (or its text's
+/// width, if narrower). A longer label breaks between words, with the text it's in (`MentionFlow.words`):
+/// this is then the pill's first piece, and `rest` the others, a character each, which draw as one pill
+/// cut where its lines end. In a line of its own, a value's or a field's, it's one piece, ending in "…"
+/// (`MentionFlow.cut`, what one made by itself is). Live, it's the text's color at 10% on
 /// a shape's surface, the system's on a neutral one, white with a hairline outline and no symbol
 /// on an outlined one; selected, the selection's colors; naming a
 /// shape that isn't there or can't be mentioned, a dashed outline and the name it holds, in
@@ -25,21 +28,37 @@ public final class MentionAttachment: NSTextAttachment {
     public let style: MentionTextStyle
     /// The widest the text it's in allows; nil for no limit but its own.
     public let widthLimit: CGFloat?
+    /// How it takes a name wider than its line.
+    let flow: MentionFlow
+    /// The pieces after this one, in order, a character each: none for a pill whole on one line. As many as it was made
+    /// with, whatever it's called later: the text it's in holds them.
+    public private(set) var rest: [MentionContinuation] = []
+    /// How many characters of its text it takes: this one, and one for each piece after it.
+    public var length: Int { 1 + rest.count }
     /// Drawn in the selection's colors: a text view sets it while the pill is in its selection,
     /// since the system's highlight draws behind attachments.
     public var isSelected = false {
         didSet { if isSelected != oldValue { layOut() } }
     }
 
-    public init(target: PartAddress, storedLabel: String, resolution: MentionResolution, style: MentionTextStyle, width: CGFloat? = nil) {
+    /// A pill by itself: one piece, ending in "…" where its name is too wide.
+    public convenience init(target: PartAddress, storedLabel: String, resolution: MentionResolution, style: MentionTextStyle, width: CGFloat? = nil) {
+        self.init(target: target, storedLabel: storedLabel, resolution: resolution, style: style, width: width, flow: .cut)
+    }
+
+    init(target: PartAddress, storedLabel: String, resolution: MentionResolution, style: MentionTextStyle, width: CGFloat?, flow: MentionFlow) {
         self.target = target
         self.storedLabel = storedLabel
         self.resolution = resolution
         self.style = style
+        // A value in a row is one line, whatever text it's in.
+        let flow = style.surface == .outlined ? .cut : flow
+        self.flow = flow
         widthLimit = width
         layout = MentionPillLayout(label: resolution.shownLabel(stored: storedLabel), resolution: resolution, style: style,
-                                   isSelected: false, widthLimit: width)
+                                   isSelected: false, widthLimit: width, flow: flow)
         super.init(data: nil, ofType: nil)
+        rest = layout.pieces.indices.dropFirst().map { MentionContinuation(of: self, index: $0) }
         draw()
     }
 
@@ -75,25 +94,32 @@ public final class MentionAttachment: NSTextAttachment {
     public private(set) var layout: MentionPillLayout
 
     private func layOut() {
-        layout = MentionPillLayout(label: shownLabel, resolution: resolution, style: style, isSelected: isSelected, widthLimit: widthLimit)
+        layout = MentionPillLayout(label: shownLabel, resolution: resolution, style: style, isSelected: isSelected, widthLimit: widthLimit,
+                                   flow: flow == .cut ? .cut : .edited(count: length))
         draw()
     }
 
-    /// Its bounds and image, from its layout.
+    /// Its bounds and image, and those of the pieces after it, from its layout.
     private func draw() {
+        show(piece: 0, in: self)
+        for piece in rest { show(piece: piece.index, in: piece) }
+    }
+
+    private func show(piece index: Int, in attachment: NSTextAttachment) {
         let layout = layout
-        bounds = layout.bounds
+        let bounds = layout.pieces[index].bounds
+        attachment.bounds = bounds
         // Drawn wherever AppKit draws it: the handler holds only the layout, and needs no actor.
         nonisolated(unsafe) let drawn = layout
-        let image = NSImage(size: layout.bounds.size, flipped: false) { @Sendable rect in
-            drawn.draw(in: rect)
+        let image = NSImage(size: bounds.size, flipped: false) { @Sendable rect in
+            drawn.draw(piece: index, in: rect)
             return true
         }
         // Drawn afresh each time, never kept as a bitmap: an image keeps one for every scale it's
         // drawn at, and the canvas keeps thousands of pills built (`MentionTextMemo`), so a pan
         // at 400% would hold hundreds of megabytes of them.
         image.cacheMode = .never
-        self.image = image
+        attachment.image = image
     }
 }
 
@@ -105,16 +131,33 @@ extension MentionAttachment: ReadsAsText {
 /// Where a pill's parts go, and in what colors. Made on the main actor (it measures text, with
 /// Mentions' style); drawn wherever AppKit draws the pill's image.
 public struct MentionPillLayout {
-    /// Relative to the baseline, as an attachment's bounds are: its bottom just above the
-    /// font's descender.
-    public let bounds: CGRect
+    /// One of its pieces: the whole pill, for one on one line.
+    struct Piece: Equatable {
+        /// Relative to the baseline, as an attachment's bounds are: its bottom just above the font's
+        /// descender. No wider than nothing for a piece with nothing to show (`MentionFlow.edited`).
+        let bounds: CGRect
+        /// What it says of the name, and where, from its own corner.
+        let label: String
+        let labelRect: CGRect
+        /// Whether the pill begins in it (its symbol, its round corners there) and whether it ends in it.
+        let isFirst: Bool
+        let isLast: Bool
+        /// How far into the pill it starts, were its pieces on one line: where its outline's dashes go on from.
+        let offset: CGFloat
+    }
+
+    /// In order, never none.
+    let pieces: [Piece]
+    /// The first piece's bounds: the pill's own, on one line.
+    public var bounds: CGRect { pieces[0].bounds }
     public let label: String
+    /// Whether a word of its name is on two lines, or cut: it's wider than the line.
+    let breaksWord: Bool
     public let isLive: Bool
     let symbol: NSImage?
     /// A row's lead in its chip (an endpoint's `POST`), drawn in the symbol's place; nil for none.
     let chip: Chip?
     let labelFont: NSFont
-    let labelRect: CGRect
     let symbolRect: CGRect
     let fill: NSColor?
     let stroke: NSColor?
@@ -125,7 +168,7 @@ public struct MentionPillLayout {
     let minDetailScale: CGFloat
 
     @MainActor
-    init(label: String, resolution: MentionResolution, style: MentionTextStyle, isSelected: Bool, widthLimit: CGFloat?) {
+    init(label: String, resolution: MentionResolution, style: MentionTextStyle, isSelected: Bool, widthLimit: CGFloat?, flow: MentionFlow = .cut) {
         let em = style.font.pointSize
         let isOutlined = style.surface == .outlined
         let height = ((isOutlined ? MentionStyle.outlinedHeight : MentionStyle.pillHeight) * em).rounded()
@@ -169,11 +212,49 @@ public struct MentionPillLayout {
         let slot = chip.map { $0.size.width } ?? MentionStyle.symbolSlot * em
         let gap = chip == nil ? MentionStyle.symbolGap * em : MentionStyle.chipGap * em
         let symbolWidth = isLive && style.surface != .outlined ? slot + gap : 0
+        let lead = padding + symbolWidth
         let measured = ceil((label as NSString).size(withAttributes: [.font: font]).width)
-        let natural = ceil(padding * 2 + symbolWidth + measured)
+        let natural = ceil(lead + measured + padding)
         let widest = min(MentionStyle.maxWidth * em, widthLimit ?? .infinity)
-        let width = max(ceil(padding * 2 + symbolWidth), min(natural, floor(widest)))
-        bounds = CGRect(x: 0, y: style.font.descender + MentionStyle.pillBottomAboveDescender * em, width: width, height: height)
+        let lineHeight = ceil(font.ascender - font.descender)
+        let bottom = style.font.descender + MentionStyle.pillBottomAboveDescender * em
+        func piece(_ label: String, width: CGFloat, isFirst: Bool, isLast: Bool, offset: CGFloat) -> Piece {
+            let x = isFirst ? lead : 0
+            return Piece(bounds: CGRect(x: 0, y: bottom, width: width, height: height), label: label,
+                         labelRect: CGRect(x: x, y: ((height - lineHeight) / 2).rounded(), width: max(0, width - x - (isLast ? padding : 0)), height: lineHeight),
+                         isFirst: isFirst, isLast: isLast, offset: offset)
+        }
+        // How many pieces there have to be, if it's said: only in a text being edited.
+        let count: Int? = if case .edited(let count) = flow { max(1, count ?? MentionPieces.most(in: label)) } else { nil }
+        // A text with no width is one line, however long: drawn, a name breaks nowhere in it, but is in the pieces it's in
+        // where there's a width, so a text measured with none is as wide as one drawn that wide (an arrow's label). A field
+        // of one line cuts it, and so does a line with no room for a letter beside the symbol, or a name written from the right.
+        var made: [Piece]
+        let line = floor(widthLimit ?? .greatestFiniteMagnitude)
+        if natural <= widest || flow == .cut || (count != nil && widthLimit == nil) || line < lead + padding + em
+            || MentionPieces.isFromTheRight(label) {
+            made = [piece(label, width: max(ceil(lead + padding), min(natural, floor(widest))), isFirst: true, isLast: true, offset: 0)]
+            breaksWord = natural > widest
+        } else {
+            let broken = MentionPieces.broken(label, font: font, line: line, lead: lead, end: padding, count: count)
+            var offset: CGFloat = 0, isCut = broken.breaksWord
+            made = []
+            for (index, words) in broken.pieces.enumerated() {
+                let isFirst = index == 0, isLast = index == broken.pieces.count - 1
+                func width(_ words: String) -> CGFloat {
+                    ceil((isFirst ? lead : 0) + ceil((words as NSString).size(withAttributes: [.font: font]).width) + (isLast ? padding : 0))
+                }
+                // The space after a word that only just fits hangs past the line's end, as a text's does.
+                let whole = width(words), shown = whole <= line ? words : MentionPieces.trimmed(words)
+                let needed = whole <= line ? whole : width(shown)
+                if needed > line { isCut = true }
+                made.append(piece(shown, width: max(1, min(needed, line)), isFirst: isFirst, isLast: isLast, offset: offset))
+                offset += made[index].bounds.width
+            }
+            breaksWord = isCut
+        }
+        while let count, made.count < count { made.append(piece("", width: 0, isFirst: false, isLast: false, offset: 0)) }
+        pieces = made
 
         // Centered in its slot, and no wider: one that's wider is drawn smaller.
         var symbolSize = symbol?.size ?? .zero
@@ -181,9 +262,6 @@ public struct MentionPillLayout {
         if let chip { symbolSize = chip.size }
         symbolRect = CGRect(x: padding + (slot - symbolSize.width) / 2, y: ((height - symbolSize.height) / 2).rounded(),
                             width: symbolSize.width, height: symbolSize.height)
-        let lineHeight = ceil(font.ascender - font.descender)
-        let labelX = padding + symbolWidth
-        labelRect = CGRect(x: labelX, y: ((height - lineHeight) / 2).rounded(), width: max(0, width - labelX - padding), height: lineHeight)
     }
 
     /// Fill, outline, symbol and label colors: the text's own on a shape, the system's on a neutral
@@ -211,24 +289,29 @@ public struct MentionPillLayout {
         }
     }
 
-    /// Draws the pill in `rect` (its image's, unflipped): the fill or the dashed outline, and, at
-    /// a scale its text can be read at, the symbol and the label.
-    func draw(in rect: CGRect) {
+    /// Draws a piece in `rect` (its image's, unflipped): the fill or the dashed outline, open where the pill goes on, and,
+    /// at a scale its text can be read at, the symbol, in the first, and the label.
+    func draw(piece index: Int = 0, in rect: CGRect) {
+        let piece = pieces[index]
+        guard piece.bounds.width > 0 else { return }
         let inset = stroke == nil ? 0 : strokeWidth / 2
-        let path = NSBezierPath(roundedRect: rect.insetBy(dx: inset, dy: inset), xRadius: cornerRadius, yRadius: cornerRadius)
+        let isWhole = piece.isFirst && piece.isLast
         if let fill {
             fill.setFill()
-            path.fill()
+            (isWhole ? NSBezierPath(roundedRect: rect.insetBy(dx: inset, dy: inset), xRadius: cornerRadius, yRadius: cornerRadius)
+                : shape(of: piece, in: rect.insetBy(dx: 0, dy: inset), inset: inset)).fill()
         }
         if let stroke {
             stroke.setStroke()
+            let path = isWhole ? NSBezierPath(roundedRect: rect.insetBy(dx: inset, dy: inset), xRadius: cornerRadius, yRadius: cornerRadius)
+                : outline(of: piece, in: rect.insetBy(dx: 0, dy: inset), inset: inset)
             path.lineWidth = strokeWidth
-            path.setLineDash(dash, count: dash.count, phase: 0)
+            path.setLineDash(dash, count: dash.count, phase: piece.offset)
             path.stroke()
         }
         guard Self.deviceScale >= minDetailScale else { return }
-        symbol?.draw(in: symbolRect)
-        if let chip {
+        if piece.isFirst { symbol?.draw(in: symbolRect) }
+        if piece.isFirst, let chip {
             chip.fill.setFill()
             NSBezierPath(roundedRect: symbolRect, xRadius: chip.radius, yRadius: chip.radius).fill()
             let word = NSAttributedString(string: chip.word, attributes: [.font: chip.font, .foregroundColor: NSColor.white])
@@ -237,11 +320,57 @@ public struct MentionPillLayout {
         }
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail
-        (label as NSString).draw(with: labelRect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+        (piece.label as NSString).draw(with: piece.labelRect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
                                  attributes: [.font: labelFont, .foregroundColor: labelColor, .paragraphStyle: paragraph])
     }
 
-    /// Draws the pill straight into `cg`, a context with y down (the canvas's), in `frame`: what
+    /// A piece of a pill in several, filled: round where the pill begins and ends, straight where it goes on.
+    private func shape(of piece: Piece, in rect: CGRect, inset: CGFloat) -> NSBezierPath {
+        let path = NSBezierPath()
+        let left = rect.minX + (piece.isFirst ? inset : 0), right = rect.maxX - (piece.isLast ? inset : 0)
+        if piece.isFirst { addEnd(to: path, at: left, in: rect, isLeft: true) } else {
+            path.move(to: CGPoint(x: left, y: rect.maxY))
+            path.line(to: CGPoint(x: left, y: rect.minY))
+        }
+        if piece.isLast { addEnd(to: path, at: right, in: rect, isLeft: false) } else {
+            path.line(to: CGPoint(x: right, y: rect.minY))
+            path.line(to: CGPoint(x: right, y: rect.maxY))
+        }
+        path.close()
+        return path
+    }
+
+    /// The same, outlined: its top and its foot, each from its left so dashes go on from the piece before, and its end
+    /// where it has one.
+    private func outline(of piece: Piece, in rect: CGRect, inset: CGFloat) -> NSBezierPath {
+        let path = NSBezierPath()
+        let left = piece.isFirst ? rect.minX + inset + cornerRadius : rect.minX
+        let right = piece.isLast ? rect.maxX - inset - cornerRadius : rect.maxX
+        for y in [rect.minY, rect.maxY] {
+            path.move(to: CGPoint(x: left, y: y))
+            path.line(to: CGPoint(x: right, y: y))
+        }
+        if piece.isFirst { addEnd(to: path, at: rect.minX + inset, in: rect, isLeft: true, startsAnew: true) }
+        if piece.isLast { addEnd(to: path, at: rect.maxX - inset, in: rect, isLeft: false, startsAnew: true) }
+        return path
+    }
+
+    /// A round end: down the left from the top, or up the right from the foot.
+    private func addEnd(to path: NSBezierPath, at x: CGFloat, in rect: CGRect, isLeft: Bool, startsAnew: Bool = false) {
+        let radius = min(cornerRadius, rect.height / 2)
+        let inner = isLeft ? x + radius : x - radius
+        let start = CGPoint(x: inner, y: isLeft ? rect.maxY : rect.minY)
+        if startsAnew || path.isEmpty { path.move(to: start) } else { path.line(to: start) }
+        if isLeft {
+            path.appendArc(withCenter: CGPoint(x: inner, y: rect.maxY - radius), radius: radius, startAngle: 90, endAngle: 180)
+            path.appendArc(withCenter: CGPoint(x: inner, y: rect.minY + radius), radius: radius, startAngle: 180, endAngle: 270)
+        } else {
+            path.appendArc(withCenter: CGPoint(x: inner, y: rect.minY + radius), radius: radius, startAngle: 270, endAngle: 360)
+            path.appendArc(withCenter: CGPoint(x: inner, y: rect.maxY - radius), radius: radius, startAngle: 0, endAngle: 90)
+        }
+    }
+
+    /// Draws a pill that is one piece straight into `cg`, a context with y down (the canvas's), in `frame`: what
     /// its attachment's image shows there, with no image made. Its parts go onto the context one
     /// by one, where an image goes on whole: the same wherever the context's alpha is 1.
     @MainActor

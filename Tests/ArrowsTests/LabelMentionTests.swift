@@ -25,19 +25,25 @@ private let antiAliasing = 16
 private let pillAntiAliasing = 64
 
 /// Where each pill in a text view's text is, in the view's coordinates: TextKit 2's frame for each
-/// attachment, in text order.
+/// attachment, in text order, one in pieces a rect a line, as the canvas's are (`MentionPillFrame.lines`).
 @MainActor private func attachmentFrames(in view: NSTextView) -> [CGRect] {
     guard let layout = view.textLayoutManager, let content = layout.textContentManager, let storage = view.textStorage else { return [] }
     layout.ensureLayout(for: layout.documentRange)
     var frames: [CGRect] = []
     storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
-        guard value is MentionAttachment,
+        guard value is MentionAttachment || value is MentionContinuation,
               let location = content.location(content.documentRange.location, offsetBy: range.location),
               let fragment = layout.textLayoutFragment(for: location) else { return }
-        let frame = fragment.frameForTextAttachment(at: location)
-        guard !frame.isEmpty else { return }
-        frames.append(frame.offsetBy(dx: fragment.layoutFragmentFrame.minX + view.textContainerOrigin.x,
-                                     dy: fragment.layoutFragmentFrame.minY + view.textContainerOrigin.y))
+        let inFragment = fragment.frameForTextAttachment(at: location)
+        guard !inFragment.isEmpty else { return }
+        let frame = inFragment.offsetBy(dx: fragment.layoutFragmentFrame.minX + view.textContainerOrigin.x,
+                                        dy: fragment.layoutFragmentFrame.minY + view.textContainerOrigin.y)
+        // A piece beside the one before it, on its line, is more of the same rect.
+        if value is MentionContinuation, let last = frames.last, abs(last.minY - frame.minY) < 1 {
+            frames[frames.count - 1] = last.union(frame)
+        } else {
+            frames.append(frame)
+        }
     }
     return frames
 }
@@ -140,11 +146,12 @@ private final class LabelCanvas: NSView {
     },
     test("with pills, the editor's lines and pills fall where the render draws them, at 1× and 2×: nothing moves when editing starts") {
         for scale: CGFloat in [1, 2] {
-            // A pill among words, one on a line of its own, a long one, and a missing one.
-            let (h, id, _, _) = try mentionBoard { groceries, sam in
+            // A pill among words, one on a line of its own, one too long for a line, and a missing one.
+            let (h, id, _, sam) = try mentionBoard { groceries, sam in
                 MentionText([.text("asks "), .mention(groceries, label: "Groceries"), .text(" for it\nthen "), .mention(sam, label: "Sam about the cake"),
                              .text("\n"), .mention(ShapeID(), label: "Gone"), .text(" too")])
             }
+            h.editor.rename(sam, to: "Sam about the cake, the candles and who is to bring them on the day")
             let frame = try require(h.editor.arrowLabelFrame(of: id))
             let canvas = CGSize(width: 600, height: 450)
             let drawn = renderBitmap(h.editor, size: canvas, scale: scale)
@@ -156,11 +163,12 @@ private final class LabelCanvas: NSView {
             textView.setSelectedRange(NSRange(location: 0, length: 0))       // all of it is selected as editing begins
             let edited = renderBitmap(h.editor, size: canvas, scale: scale, editing: editing)
             let inEditor = attachmentFrames(in: textView).map { $0.offsetBy(dx: frame.minX, dy: frame.minY) }
-            expectEqual(inEditor.count, pills.count, "at \(scale)×: the editor's pills")
-            for (onCanvas, inText) in zip(pills.map(\.frame), inEditor) {
+            expectEqual(inEditor.count, pills.flatMap(\.lines).count, "at \(scale)×: the editor's pills")
+            expect(pills[1].lines.count > 1, "Sam's is too long for a line: \(pills[1].lines)")
+            for (onCanvas, inText) in zip(pills.flatMap(\.lines), inEditor) {
                 expect(isClose(onCanvas, inText, within: 0.01), "at \(scale)×: a pill at \(onCanvas) on the canvas is at \(inText) in the editor")
             }
-            let onPills = pills.map { h.editor.camera.toView($0.frame).insetBy(dx: -1, dy: -1) }
+            let onPills = pills.flatMap(\.lines).map { h.editor.camera.toView($0).insetBy(dx: -1, dy: -1) }
             let box = frame.insetBy(dx: 1, dy: 1)
             let offPills = largestDifference(drawn, edited, in: box, excluding: onPills, scale: scale)
             expect(offPills <= antiAliasing, "at \(scale)×: the text is where the render has it: a pixel differs by \(offPills); label \(frame)")
@@ -199,7 +207,9 @@ private final class LabelCanvas: NSView {
         @MainActor func expectPillsInside(_ message: String) throws {
             let label = try require(h.editor.arrowLabelFrame(of: id))
             for pill in h.editor.mentionPills(of: id) {
-                expect(label.insetBy(dx: LabelMetrics.padding, dy: LabelMetrics.padding).contains(pill.frame), "\(message): \(pill.frame) is inside \(label)")
+                for line in pill.lines {
+                    expect(label.insetBy(dx: LabelMetrics.padding, dy: LabelMetrics.padding).contains(line), "\(message): \(line) is inside \(label)")
+                }
             }
         }
         let long = "Errands and every other thing on the long list of things to buy"

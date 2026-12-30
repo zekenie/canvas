@@ -35,9 +35,7 @@ public struct MentionTextPlacement {
     }
 
     /// Whether it holds a mention.
-    var hasMentions: Bool {
-        text.runs.contains { if case .mention = $0 { true } else { false } }
-    }
+    var hasMentions: Bool { text.mentionsAny }
 }
 
 /// Where each kind draws mention text: one per kind. A kind's render draws exactly these
@@ -153,23 +151,35 @@ extension RenderContext {
 /// live, or naming a shape that isn't there or can't be mentioned. `target` is what it names: a shape, or one of its rows.
 public struct MentionPillFrame: Hashable, Sendable {
     public let target: PartAddress
-    public let frame: CGRect
+    /// Where it is on each line it's on, from its first: one, unless its name is too wide for a line. Never none.
+    public let lines: [CGRect]
     public let isLive: Bool
 
-    public init(target: PartAddress, frame: CGRect, isLive: Bool) {
+    /// Where it is on the line it begins on: all of it, for a pill on one.
+    public var frame: CGRect { lines[0] }
+
+    public init(target: PartAddress, frame: CGRect, isLive: Bool) { self.init(target: target, lines: [frame], isLive: isLive) }
+
+    /// `lines` holds one at least.
+    init(target: PartAddress, lines: [CGRect], isLive: Bool) {
         self.target = target
-        self.frame = frame
+        self.lines = lines
         self.isLive = isLive
     }
 
-    public static func == (a: Self, b: Self) -> Bool { a.target == b.target && a.frame == b.frame && a.isLive == b.isLive }
+    /// Whether a point is on it, on any of its lines: never beside it, in what's between where it begins and ends.
+    public func contains(_ point: CGPoint) -> Bool { lines.contains { $0.contains(point) } }
+
+    public static func == (a: Self, b: Self) -> Bool { a.target == b.target && a.lines == b.lines && a.isLive == b.isLive }
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(target)
-        hasher.combine(frame.origin.x)
-        hasher.combine(frame.origin.y)
-        hasher.combine(frame.size.width)
-        hasher.combine(frame.size.height)
+        for line in lines {
+            hasher.combine(line.origin.x)
+            hasher.combine(line.origin.y)
+            hasher.combine(line.size.width)
+            hasher.combine(line.size.height)
+        }
         hasher.combine(isLive)
     }
 }
@@ -189,7 +199,7 @@ extension CanvasEditor {
             let box = placement.laidOutBox
             let entry = MentionTextMemo.shared.entry(for: placement, resolver: &resolver)
             for pill in entry.pills(in: box.size, style: placement.style) {
-                frames.append(MentionPillFrame(target: pill.target, frame: pill.frame.offsetBy(dx: box.minX, dy: box.minY), isLive: pill.isLive))
+                frames.append(MentionPillFrame(target: pill.target, lines: pill.lines.map { $0.offsetBy(dx: box.minX, dy: box.minY) }, isLive: pill.isLive))
             }
         }
         return frames
@@ -284,6 +294,8 @@ final class MentionTextMemo {
         let surface: MentionSurface
         let alignment: NSTextAlignment
         let width: CGFloat
+        /// Whether it's one line, where a name too wide for it is cut rather than broken.
+        let isOneLine: Bool
     }
 
     /// One text, built: its attributed string, and its pills' places for the last size asked.
@@ -320,10 +332,10 @@ final class MentionTextMemo {
             return pills
         }
 
-        /// Where each of `ranges` (UTF-16, of `string`: a pill is one character) is drawn in a box
-        /// of `size`: a rect a line, from the box's top-left (`MentionTextLayout.lineRects`).
+        /// Where each of `ranges` (UTF-16, of the text with each mention one character, whatever pieces its pill
+        /// is in) is drawn in a box of `size`: a rect a line, from the box's top-left (`MentionTextLayout.lineRects`).
         func lineRects(of ranges: [NSRange], in size: CGSize, style: MentionTextStyle) -> [[CGRect]] {
-            layout(width: size.width, style: style).lineRects(of: ranges, height: size.height)
+            layout(width: size.width, style: style).lineRects(of: MentionPieces.ranges(ranges, in: string), height: size.height)
         }
 
         /// The layout kept, if it's for this width.
@@ -388,14 +400,15 @@ final class MentionTextMemo {
         }
         let style = placement.style
         let key = Key(stored: placement.text.stored, resolutions: resolutions, font: style.font, color: style.color,
-                      lineHeight: style.lineHeight, surface: style.surface, alignment: style.alignment, width: placement.box.width)
+                      lineHeight: style.lineHeight, surface: style.surface, alignment: style.alignment, width: placement.box.width,
+                      isOneLine: placement.lines == 1)
         if let slot = index[key], let found = slots[slot] {
             touch(slot)
             if drawing { markDrawn(slot) }
             return found.entry
         }
         var next = resolutions.makeIterator()
-        let string = style.attributedString(placement.text, width: placement.box.width) { _ in next.next() ?? .missing }
+        let string = style.attributedString(placement.text, width: placement.box.width, flow: key.isOneLine ? .cut : .words) { _ in next.next() ?? .missing }
         #if DEBUG
         MentionDrawingCounts.stringsBuilt += 1
         #endif
@@ -509,24 +522,26 @@ public enum MentionDrawingCounts {
 /// it where string drawing does (an attachment glyph's location is its bottom edge).
 @MainActor
 enum MentionTextLayout {
-    struct Pill: Hashable {
+    struct Pill {
         let target: PartAddress
-        /// From the box's top-left, flipped (down is +y), as the canvas is.
-        let frame: CGRect
+        /// Where it is on each line it's on, from its first: never none. From the box's top-left, flipped
+        /// (down is +y), as the canvas is.
+        var lines: [CGRect]
         let isLive: Bool
     }
 
     /// The pills of `string` shown in a box of `size`: those on lines that fit, less any that the
-    /// "…" string drawing ends a cut-short last line with would cover.
+    /// "…" string drawing ends a cut-short last line with would cover; of a pill in pieces, those pieces.
     static func pills(of string: NSAttributedString, in size: CGSize, style: MentionTextStyle,
                       layout: () -> StringDrawingLayout? = { nil }) -> [Pill] {
         #if DEBUG
         MentionDrawingCounts.layoutsBuilt += 1
         #endif
-        var found: [(index: Int, pill: MentionAttachment)] = []
+        // Each pill's characters: its own, and its pieces' after it.
+        var found: [(index: Int, pill: MentionAttachment, bounds: CGRect, isStart: Bool)] = []
         string.enumerateAttribute(.attachment, in: NSRange(location: 0, length: string.length)) { value, range, _ in
-            guard let pill = value as? MentionAttachment else { return }
-            for index in range.location..<NSMaxRange(range) { found.append((index, pill)) }
+            guard let piece = value as? NSTextAttachment, let pill = piece as? MentionAttachment ?? (piece as? MentionContinuation)?.head else { return }
+            for index in range.location..<NSMaxRange(range) { found.append((index, pill, piece.bounds, piece === pill)) }
         }
         guard !found.isEmpty else { return [] }
         let laidOut = layout() ?? self.layout(of: string, width: size.width, style: style)
@@ -539,15 +554,25 @@ enum MentionTextLayout {
         // box's width less the "…"'s.
         let ellipsis = ("\u{2026}" as NSString).size(withAttributes: [.font: style.font]).width
         var pills: [Pill] = []
-        for (index, pill) in found {
+        var last: (pill: MentionAttachment, line: Int)?
+        for (index, pill, bounds, isStart) in found {
             let glyph = manager.glyphIndexForCharacter(at: index)
             guard let line = lines.firstIndex(where: { NSLocationInRange(glyph, $0.glyphs) }) else { continue }
-            let bounds = pill.bounds
             let x = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minX + manager.location(forGlyphAt: glyph).x
             let bottom = lines[line].top + lines[line].height - gapBelow(bounds, style: style)
             let frame = CGRect(x: x, y: bottom - bounds.height, width: bounds.width, height: bounds.height)
             if isCut, line == lines.count - 1, frame.maxX + ellipsis > size.width { continue }
-            pills.append(Pill(target: pill.target, frame: frame, isLive: pill.resolution.isLive))
+            // The same mention's pieces on one line are one rect, and on the next another.
+            if !isStart, let last, last.pill === pill {
+                if last.line == line, let before = pills[pills.count - 1].lines.popLast() {
+                    pills[pills.count - 1].lines.append(before.union(frame))
+                } else {
+                    pills[pills.count - 1].lines.append(frame)
+                }
+            } else {
+                pills.append(Pill(target: pill.target, lines: [frame], isLive: pill.resolution.isLive))
+            }
+            last = (pill, line)
         }
         return pills
     }
@@ -598,8 +623,8 @@ enum MentionTextLayout {
     static func layout(of string: NSAttributedString, width: CGFloat, style: MentionTextStyle) -> StringDrawingLayout {
         let laid = NSMutableAttributedString(attributedString: string)
         string.enumerateAttribute(.attachment, in: NSRange(location: 0, length: string.length)) { value, range, _ in
-            guard let pill = value as? MentionAttachment else { return }
-            laid.addAttribute(.attachment, value: standIn(pill.bounds), range: range)
+            guard value is MentionAttachment || value is MentionContinuation, let piece = value as? NSTextAttachment else { return }
+            laid.addAttribute(.attachment, value: standIn(piece.bounds), range: range)
         }
         return StringDrawingLayout(laid, width: width, minimumLineHeight: lineHeight(of: style))
     }

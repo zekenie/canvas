@@ -38,7 +38,7 @@ enum RelateOffers {
     /// and a note that is no type costs one lookup of an added value.
     static func find(at point: CGPoint, on record: AnyShapeRecord, in editor: CanvasEditor) -> RelateFace? {
         guard editor.editingShapeID != record.id, let schema = record[TypeSchemaProperty.self], canOffer(on: record, in: editor) else { return nil }
-        guard let pill = editor.mentionPills(of: record.id).last(where: { $0.frame.contains(point) }) else { return nil }
+        guard let pill = editor.mentionPills(of: record.id).last(where: { $0.contains(point) }) else { return nil }
         return offer(pill, on: record, schema: schema, in: editor)
     }
 

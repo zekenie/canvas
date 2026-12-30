@@ -188,13 +188,13 @@ extension StickyNoteDefinition: ShapeDefinition {
 }
 
 /// A note is laid out by its words and what goes under them (`NoteLayout`): as big as it stores
-/// while it has no rows, and, with them, as wide as it stores and tall enough for the words and the
-/// rows. That height is never stored; the stored box is the note as it is with no rows.
+/// while it has no rows (taller only where the names it mentions need it), and, with them, as wide as it stores
+/// and tall enough for the words and the rows. That height is never stored; the stored box is the note as it is with no rows.
 extension StickyNoteDefinition: LaidOutBox {
     func laidOutSize(of shape: ShapeRecord<StickyNote>, in context: ShapeContext) -> CGSize {
         let rows = context.layoutInput(TypeRows.extent, of: shape)
         if rows == nil, let pill = NoteLayout.pill(shape, in: context) { return pill.size }
-        return NoteLayout.size(of: shape.props, rows: rows)
+        return NoteLayout.size(of: shape.props, rows: rows, names: context.mentionNames(of: shape.id))
     }
 
     /// A relationship type's pill is about the middle of the box it stores; a note is from its top-left.
@@ -428,7 +428,7 @@ final class NoteEditor: NSView, NSTextViewDelegate {
         // more in it focused); anywhere else the words take it. ⇧Tab from the next note begins at the last row.
         if let start = context.startPoint, frame.contains(start) {
             var inEditor = CGPoint(x: start.x - frame.minX, y: start.y - frame.minY)
-            if let rows, !rows.isHidden { inEditor.y += movedByEditing(text, width: frame.width, below: inEditor.y, rows: rows) }
+            if let rows, !rows.isHidden { inEditor.y += movedByEditing(textView.mentionText, width: frame.width, below: inEditor.y, rows: rows) }
             if let rows, !rows.isHidden, rows.frame.contains(inEditor),
                let responder = rows.begin(at: CGPoint(x: inEditor.x - rows.frame.minX, y: inEditor.y - rows.frame.minY), clickCount: context.startClickCount) {
                 first = responder
@@ -524,7 +524,7 @@ final class NoteEditor: NSView, NSTextViewDelegate {
         guard var shape = context.shape else { return }
         // The words as they show, each pill named as it is now, which the note may not hold yet.
         if shape.isPaper { shape.props.text = textView.mentionText }
-        let letters = shape.letters(in: Self.words(in: shape.frame.size))
+        let letters = shape.letters(in: Self.words(in: NoteLayout.size(of: shape.props, rows: nil)))
         textView.restyle(letters.text)
         if textView.style == letters.text, textView.textContainerInset != letters.editorInset { textView.textContainerInset = letters.editorInset }
     }

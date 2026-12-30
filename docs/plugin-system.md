@@ -1009,8 +1009,8 @@ counted, never laid out: a line holds the box's width at 0.52 em a column, as
 zero-width joiner joins nothing; calibrated once against string drawing, which put a dozen typical
 notes on 55 lines where this counts 56; glyphs alone average 0.46 em, but words wrap early), so a
 paragraph in Japanese takes the lines the render gives it; a mention counts as wide as its pill, by
-the name it holds (its target isn't looked up), its label in columns, read only as far as a pill
-grows (a pill is 30 columns at most); a paragraph (ended by a line feed, a return, or both) with nothing that
+the name it holds (its target isn't looked up), its label in columns, over as many lines as they take,
+as a name too long for one does (read as far as the longest title, 80 characters); a paragraph (ended by a line feed, a return, or both) with nothing that
 shows (empty, or spaces) is a blank line; and there are no more lines than the box holds (100,000 at
 most, so a note of any height a file edited by hand keeps, 1e21, counts them in an `Int`). Each bar
 covers its line's x-height, 6.5 to 15 points down its 19, as wide as the box but for a paragraph's
@@ -8842,7 +8842,10 @@ func render(_ shape: ShapeRecord<StickyNote>, in context: RenderContext) {
   its symbol takes the kind's tint.
 - **The pill** (`MentionAttachment`, one U+FFFC character) is the kind's symbol and the name, no
   "@", its metrics fractions of the font's size (`MentionStyle`): 17 points tall in 16-point text,
-  so a note's lines keep their 19 points; at most 16 em wide, or the line, its name ending in "…".
+  so a note's lines keep their 19 points; whole on its line up to 16 em wide, or the line. A longer
+  name flows with the words, a piece for each of its words, each piece after the first a U+FFFC of its
+  own (`MentionContinuation`) that text breaks before as it does before a word, drawn as one pill open
+  where its lines end. Where there is one line (a row's value, a field), it ends in "…" instead.
   The symbol is centered in a slot an em wide (`MentionStyle.symbolSlot`, the widest shipped
   symbol's width; a wider one is drawn smaller), so a live pill is as wide as its name makes it,
   whatever its kind. That's what lets text be measured from itself alone, where no shape is looked
@@ -8871,7 +8874,8 @@ func render(_ shape: ShapeRecord<StickyNote>, in context: RenderContext) {
 - **Zoomed out**, a note is its [skeleton](#skeletons), bars where its lines are, and a render
   isn't asked: no mention text is drawn there, no string built and no pill laid out, and the memo,
   at the end of the first such frame, lets go of all but the 2,048 used last.
-- **Where pills are.** `editor.mentionPills(of:)` is each pill's frame, in world units, with
+- **Where pills are.** `editor.mentionPills(of:)` is each pill's `lines`, a rect for each line it's on
+  (`frame` is the first, and `contains(_:)` asks them all), in world units, with
   `isLive`, from the same placements, as string drawing puts them: a line that doesn't fit, or a
   pill the "…" of a cut-short last line covers, has none. The `MentionTexts` point (`x.mentionText`,
   `registrar.mentionText(K.self)` for another plugin's kind, `registry.mentionTextPlacements(of:in:)`,
@@ -8885,7 +8889,7 @@ func render(_ shape: ShapeRecord<StickyNote>, in context: RenderContext) {
 - **For [Find](#find)**, `MentionFindPlugin` (a plugin value of Mentions' own, after Find and
   Mentions in the shipped list) gives every kind with placements its text as it reads, each
   mention its target's live name, so a name is found where its pill is, and a hit in a name marks
-  the whole pill (one character of the drawn text); its rects come from that kept layout. A rename
+  the whole pill, on every line it's on; its rects come from that kept layout. A rename
   changes what its mentioners read: those are what `rowsAffected(by:)` names, which Find asks before
   it reads any text. A placement `overCanvas` is read by a contribution of its own, whose look is
   `.wash`.
@@ -9070,7 +9074,8 @@ func textDidChange(_ notification: Notification) {
 }
 ```
 
-- **A pill is one character.** The caret steps over it, a selection takes it whole, Delete takes
+- **A pill is one thing**, whether it's one character or, its name having words to break between, a
+  few: never the caret nor the end of a selection inside it. The caret steps over it, a selection takes it whole, Delete takes
   it, typing replaces it. A click on it selects it; a double-click on a live one follows it
   (`MentionState.follow`), and on a missing one keeps it selected. Such a press is the view's to
   its release: its drags and its release never reach the canvas behind, which would take them for
@@ -9102,8 +9107,8 @@ func textDidChange(_ notification: Notification) {
   the action that began it when there was one ([Undo](#undo): a note placed and typed into is
   "Add Note"); the board's Undo while the text is edited (from a plugin, or a host without a
   board's window) ends editing first.
-- **Accessibility.** Every range is the text's own, a pill one character, so its value (with
-  U+FFFC for each pill, as the text holds it), its count and its selection agree; the strings
+- **Accessibility.** Every range is the text's own, a pill its characters, so its value (with
+  the U+FFFCs of each pill, as the text holds it), its count and its selection agree; the strings
   VoiceOver reads for a range, or the selection, say a pill as its name and kind ("Ship the beta,
   Note"), or why it isn't live ("…, deleted"). Writing Tools leave pills alone.
 - **The picker.** `@` typed where a word starts (at the start, after whitespace or an opening
@@ -9179,7 +9184,7 @@ func textDidChange(_ notification: Notification) {
   a text view with no delegate gets. A host's delegate method outside that list isn't handed on
   until it's added there.
 
-A note's render and its editor lay the pills out alike: each pill's frame in the editor is the
+A note's render and its editor lay the pills out alike: each pill's lines in the editor are the
 canvas's (StickyNotesTests' `noteEditorTests`), so nothing moves when editing starts.
 
 ### In the panel: `MentionTextArea`

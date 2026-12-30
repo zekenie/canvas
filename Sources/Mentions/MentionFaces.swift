@@ -46,7 +46,7 @@ extension MentionFace {
     @MainActor
     static func find(at point: CGPoint, on shape: AnyShapeRecord, in editor: CanvasEditor) -> MentionFace? {
         guard editor.editingShapeID != shape.id else { return nil }
-        guard let pill = editor.mentionPills(of: shape.id).last(where: { $0.frame.contains(point) }) else { return nil }
+        guard let pill = editor.mentionPills(of: shape.id).last(where: { $0.contains(point) }) else { return nil }
         return MentionFace(shape: shape.id, target: pill.target, isLive: pill.isLive,
                            center: CGPoint(x: pill.frame.midX, y: pill.frame.midY))
     }

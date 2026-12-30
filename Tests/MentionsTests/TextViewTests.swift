@@ -250,11 +250,11 @@ final class NotificationCount: @unchecked Sendable {
         expectEqual(session.highlighted, idB)
         session.window.pressReturn()
         expect(session.textView.picker == nil)
-        expectEqual(session.string, "Buy \u{FFFC} ")
+        expectEqual(session.string, "Buy \u{FFFC}\u{FFFC} ", "a character for each of its words")
         expectEqual(session.pills.map(\.location), [4])
         expectEqual(session.pills.first?.pill.target.shape, idB)
         expectEqual(session.pills.first?.pill.widthLimit, 168, "no wider than the jot's line")
-        expectEqual(session.textView.selectedRange(), NSRange(location: 6, length: 0))
+        expectEqual(session.textView.selectedRange(), NSRange(location: 7, length: 0))
         let expected = MentionText([.text("Buy "), .mention(idB, label: "Grocery List"), .text(" ")])
         expectEqual(session.textView.mentionText, expected)
         expectEqual(session.committed, expected)
@@ -777,14 +777,14 @@ final class NotificationCount: @unchecked Sendable {
         board.setString("See @[Grocery List](shape:\(idB.rawValue.uuidString.lowercased())) and @[half", forType: .string)
         expect(session.textView.readSelection(from: board))
         expectEqual(session.pills.map(\.pill.target.shape), [idB])
-        expectEqual(session.string, "See \u{FFFC} and @[half")
+        expectEqual(session.string, "See \u{FFFC}\u{FFFC} and @[half")
         expectEqual(session.committed, MentionText([.text("See "), .mention(idB, label: "Grocery List"), .text(" and @[half")]))
         expect(session.textView.picker == nil)
 
         board.declareTypes([.string], owner: nil)
         board.setString(" plain", forType: .string)
         expect(session.textView.readSelection(from: board))
-        expectEqual(session.string, "See \u{FFFC} and @[half plain")
+        expectEqual(session.string, "See \u{FFFC}\u{FFFC} and @[half plain")
     },
 
     test("a rename of a pill's target changes the pill, with no transaction and no change the host hears") {

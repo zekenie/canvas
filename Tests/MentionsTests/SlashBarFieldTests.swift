@@ -160,7 +160,7 @@ private let endpoint = ShapeID(UUID(uuidString: "E0E0E0E0-1111-4222-8333-4444444
         rig.window.pressReturn()
         expectEqual(rig.log.runs, [], "the token is text to stack")
         expect(rig.isOpen)
-        expectEqual(rig.field?.string, "/stack \u{FFFC}", "and Return inserted nothing")
+        expectEqual(rig.field?.string, "/stack \u{FFFC}\u{FFFC}", "and Return inserted nothing: a pill of two words is two characters")
 
         let pasted = try BarField()
         pasted.slash()

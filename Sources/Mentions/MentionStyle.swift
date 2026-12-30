@@ -29,7 +29,8 @@ enum MentionStyle {
     static let labelSize: CGFloat = 0.85
     /// Its corners: 4 points at 16.
     static let cornerRadius: CGFloat = 4.0 / 16
-    /// The widest a pill is, unless its text is narrower: 16 em. A longer label ends in "…".
+    /// The widest a pill whole on one line is, unless its text is narrower: 16 em. A longer label breaks between words,
+    /// with the text it's in (`MentionFlow`), or, where there is one line, ends in "…".
     static let maxWidth: CGFloat = 16
     /// A row's chip lead in a live pill of a row (an endpoint's method, `PartLead.chip`), in the symbol's place: its word bold
     /// and white at 0.6 em on the chip's color, 0.25 em in, 0.75 em tall, rounded 0.15 em, 0.25 em before the label. Its

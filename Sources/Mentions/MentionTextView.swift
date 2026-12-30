@@ -17,7 +17,8 @@ extension NSPasteboard.PasteboardType {
 /// copy and paste, accessibility, live labels. A host sets its delegate as usual and reads the text back as
 /// `mentionText` in `textDidChange`; the view's own keys run first.
 ///
-/// - A pill is one character, U+FFFC, holding a `MentionAttachment`: the caret steps over it, a
+/// - A pill is one character, U+FFFC, holding a `MentionAttachment`, or, where its name has words to
+///   break between, a few (`MentionAttachment.rest`), which act as one: the caret steps over it, a
 ///   selection takes it whole, one Backspace deletes it, and text typed beside it is plain. A
 ///   click on it selects it (the whole character); a double-click on a live one goes to its target
 ///   (`MentionState.follow`, on the next turn, since going ends the editing this view is part of).
@@ -101,6 +102,8 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
     /// A press the view took on a pill, until its release: the drags and the release are the
     /// view's too, so none of them reaches the canvas behind it.
     private var tookPillPress = false
+    /// The pointer is selecting text, not the keys.
+    private var isPointing = false
 
     /// The list open at the caret: the `@` picker's window, or the slash commands'. Its keys (Return
     /// and Tab pick, Escape closes) are the view's own, as every `EditingTextView`'s are, and it
@@ -125,7 +128,7 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
         self.style = style
         isRichText = false
         typingAttributes = style.attributes
-        textStorage?.setAttributedString(style.attributedString(text, width: pillWidth) { [weak mentions] in mentions?.resolve($0) ?? .missing })
+        textStorage?.setAttributedString(style.attributedString(text, width: pillWidth, flow: .edited(count: nil)) { [weak mentions] in mentions?.resolve($0) ?? .missing })
         reported = mentionText
         observeTargets()
         if let owner, let commands = mentions?.slashCommandState {
@@ -173,7 +176,7 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
         MentionTextStyle.mentionText(from: textStorage ?? NSAttributedString())
     }
 
-    /// Each pill in the text, with its character's index.
+    /// Each pill in the text, with its first character's index.
     private func pills() -> [(location: Int, pill: MentionAttachment)] {
         guard let storage = textStorage else { return [] }
         var found: [(Int, MentionAttachment)] = []
@@ -184,11 +187,8 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
         return found
     }
 
-    /// The pill at a character index, if there's one.
-    private func pill(at location: Int) -> MentionAttachment? {
-        guard let storage = textStorage, location >= 0, location < storage.length else { return nil }
-        return storage.attribute(.attachment, at: location, effectiveRange: nil) as? MentionAttachment
-    }
+    /// The pill at a character index, its first character or any piece after it, if there's one.
+    private func pill(at location: Int) -> MentionAttachment? { textStorage?.mention(at: location)?.pill }
 
     /// What a mention of `target` shows now; missing without a state to ask.
     private func resolve(_ target: PartAddress) -> MentionResolution { mentions?.resolve(target) ?? .missing }
@@ -204,13 +204,14 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
     /// A pill naming `target`, as it shows now, the text's attributes on its character.
     private func pillString(_ target: PartAddress, storedLabel: String) -> NSAttributedString? {
         guard let style else { return nil }
-        return style.pill(MentionAttachment(target: target, storedLabel: storedLabel, resolution: resolve(target), style: style, width: pillWidth))
+        return style.pill(MentionAttachment(target: target, storedLabel: storedLabel, resolution: resolve(target), style: style, width: pillWidth,
+                                            flow: .edited(count: nil)))
     }
 
     /// Mention text as the view shows it, its pills made for the view's line.
     private func attributed(_ text: ScopedMentionText<Scope>) -> NSAttributedString {
         guard let style else { return NSAttributedString(string: text.plainText(), attributes: typingAttributes) }
-        return style.attributedString(text, width: pillWidth) { [weak mentions] in mentions?.resolve($0) ?? .missing }
+        return style.attributedString(text, width: pillWidth, flow: .edited(count: nil)) { [weak mentions] in mentions?.resolve($0) ?? .missing }
     }
 
     /// What's typed in a range, as a command's arguments: each pill the shape it names, the rest text.
@@ -220,7 +221,7 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
         storage.enumerateAttribute(.attachment, in: range) { value, run, _ in
             if let pill = value as? MentionAttachment {
                 runs += Array(repeating: .shape(pill.target.shape, label: pill.shownLabel), count: run.length)
-            } else {
+            } else if !(value is MentionContinuation) {
                 runs.append(.text((storage.string as NSString).substring(with: run)))
             }
         }
@@ -240,7 +241,17 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
         return true
     }
 
+    /// A change to part of a pill (Backspace after it takes one character, ⌘⌫ those back to where its line starts)
+    /// is one to all of it, made here in its place. ⌃T beside one would swap a letter with its nearest piece: nothing changes.
     public override func shouldChangeText(inRanges affectedRanges: [NSValue], replacementStrings: [String]?) -> Bool {
+        if affectedRanges.count == 1, let text = replacementStrings?.first {
+            let range = affectedRanges[0].rangeValue, whole = keepingPillsWhole(range)
+            if whole != range {
+                guard !text.contains("\u{FFFC}") else { return false }
+                replace(whole, with: NSAttributedString(string: text, attributes: typingAttributes))
+                return false
+            }
+        }
         let should = super.shouldChangeText(inRanges: affectedRanges, replacementStrings: replacementStrings)
         if should { isChangingText = true }
         return should
@@ -306,20 +317,34 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
     // MARK: Pills that fit and show as they are
 
     /// Makes again, for the view's line, each pill made for another width (a host sets the view's
-    /// insets after making it). Only attributes change: nothing is heard, nothing undone.
+    /// insets after making it). Only attributes change: nothing is heard, nothing undone. Not for a line
+    /// longer by a pixel, which is AppKit putting the view on whole pixels, at a zoom between them: its
+    /// pills break where the canvas's do, and it does it as it makes the view's layer, part way through
+    /// drawing the text, which can't change under it.
     private func fitPills() {
         guard let storage = textStorage, let style else { return }
-        let width = pillWidth
-        let unfit = pills().filter { $0.pill.widthLimit != width }
+        let width = pillWidth, pixel = max(1, convertFromBacking(CGSize(width: 1, height: 1)).width)
+        let unfit = pills().filter { _, pill in
+            guard let made = pill.widthLimit, let width else { return pill.widthLimit != width }
+            return width < made || width > made + pixel
+        }
         guard !unfit.isEmpty else { return }
         storage.beginEditing()
-        for (location, old) in unfit {
-            let pill = MentionAttachment(target: old.target, storedLabel: old.storedLabel, resolution: old.resolution, style: style, width: width)
-            pill.isSelected = old.isSelected
-            storage.addAttribute(.attachment, value: pill, range: NSRange(location: location, length: 1))
-        }
+        for (location, old) in unfit { remake(old, at: location, style: style, width: width, in: storage) }
         storage.endEditing()
         toolTipsAreStale = true
+    }
+
+    /// Puts a pill made for another width, or in another style, in the place of the one at `location`: in as many
+    /// characters, so nothing in the text moves.
+    private func remake(_ old: MentionAttachment, at location: Int, style: MentionTextStyle, width: CGFloat?, in storage: NSTextStorage) {
+        let pill = MentionAttachment(target: old.target, storedLabel: old.storedLabel, resolution: old.resolution, style: style, width: width,
+                                     flow: .edited(count: old.length))
+        pill.isSelected = old.isSelected
+        storage.addAttribute(.attachment, value: pill, range: NSRange(location: location, length: 1))
+        for piece in pill.rest where location + piece.index < storage.length {
+            storage.addAttribute(.attachment, value: piece, range: NSRange(location: location + piece.index, length: 1))
+        }
     }
 
     /// Shows the text in another style, for a host whose letters change size as it is written (a plain note's): every
@@ -344,11 +369,7 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
         let width = pillWidth
         storage.beginEditing()
         storage.addAttributes(style.attributes, range: all)
-        for (location, old) in pills() {
-            let pill = MentionAttachment(target: old.target, storedLabel: old.storedLabel, resolution: old.resolution, style: style, width: width)
-            pill.isSelected = old.isSelected
-            storage.addAttribute(.attachment, value: pill, range: NSRange(location: location, length: 1))
-        }
+        for (location, old) in pills() { remake(old, at: location, style: style, width: width, in: storage) }
         storage.endEditing()
         typingAttributes = style.attributes
         toolTipsAreStale = true
@@ -385,20 +406,20 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
     /// The characters don't change, so nothing is heard and nothing commits.
     private func refreshPills(of targets: Set<ShapeID>?) {
         guard let storage = textStorage else { return }
-        var changed: [Int] = []
+        var changed: [NSRange] = []
         storage.beginEditing()
         for (location, pill) in pills() where targets?.contains(pill.target.shape) ?? true {
             let now = resolve(pill.target)
             guard now != pill.resolution else { continue }
             pill.update(now)
             // The tooltip goes with the state: a pill that isn't live says why.
-            let range = NSRange(location: location, length: 1)
+            let range = NSRange(location: location, length: pill.length)
             if let help = pill.help { storage.addAttribute(.toolTip, value: help, range: range) }
             else { storage.removeAttribute(.toolTip, range: range) }
-            changed.append(location)
+            changed.append(range)
         }
         storage.endEditing()
-        for location in changed { invalidateLayout(of: NSRange(location: location, length: 1)) }
+        for range in changed { invalidateLayout(of: range) }
         if !changed.isEmpty { toolTipsAreStale = true }
     }
 
@@ -414,13 +435,51 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
 
     // MARK: Selection
 
+    /// Never with an end inside a pill: the caret steps over it, and a selection takes it whole or leaves it.
     public override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        let ranges = ranges.map { NSValue(range: steppingOverPills($0.rangeValue)) }
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         showSelectedPills()
         if !isChangingText {
             readPicker(isEdit: false)
             slashCommands?.didChange(isEdit: false)
         }
+    }
+
+    /// A range with any pill it has part of whole in it.
+    private func keepingPillsWhole(_ range: NSRange) -> NSRange {
+        guard let storage = textStorage, range.location != NSNotFound, range.length > 0 else { return range }
+        var whole = range
+        if let pill = storage.mention(at: range.location) { whole = NSUnionRange(whole, pill.range) }
+        if let pill = storage.mention(at: NSMaxRange(range) - 1) { whole = NSUnionRange(whole, pill.range) }
+        return whole
+    }
+
+    /// A selection asked for, with neither end inside a pill. By the keys, an end goes on the way it was going, to the
+    /// pill's far side, so a step over a pill is one press and a selection drawn back from one leaves it; by the pointer, a
+    /// selection that reaches into a pill has it.
+    private func steppingOverPills(_ range: NSRange) -> NSRange {
+        guard let storage = textStorage, range.location != NSNotFound else { return range }
+        /// The pill a place between two characters is inside of.
+        func pill(around place: Int) -> NSRange? {
+            guard let found = storage.mention(at: place)?.range, found.location < place else { return nil }
+            return found
+        }
+        let old = selectedRange(), end = NSMaxRange(range), oldEnd = NSMaxRange(old)
+        guard range.length > 0 else {
+            guard let inside = pill(around: end) else { return range }
+            return NSRange(location: end > old.location ? NSMaxRange(inside) : inside.location, length: 0)
+        }
+        var from = range.location, to = end
+        if let inside = pill(around: from) {
+            let leaves = !isPointing && end == oldEnd && from > old.location
+            from = leaves ? NSMaxRange(inside) : inside.location
+        }
+        if let inside = pill(around: to) {
+            let leaves = !isPointing && range.location == old.location && to < oldEnd
+            to = leaves ? inside.location : NSMaxRange(inside)
+        }
+        return NSRange(location: min(from, to), length: max(0, to - from))
     }
 
     /// Draws each pill in the selection in the selection's colors: the system's highlight is
@@ -431,11 +490,11 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
             let isSelected = selected.contains { NSLocationInRange(location, $0) }
             guard pill.isSelected != isSelected else { continue }
             pill.isSelected = isSelected
-            invalidateLayout(of: NSRange(location: location, length: 1))
+            invalidateLayout(of: NSRange(location: location, length: pill.length))
         }
     }
 
-    /// Selects the pill at a point in the view's coordinates (its whole character), if there's one.
+    /// Selects the pill at a point in the view's coordinates (all its characters), if there's one.
     @discardableResult
     public func selectPill(at point: CGPoint) -> Bool {
         guard let range = pillRange(at: point) else { return false }
@@ -443,42 +502,34 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
         return true
     }
 
-    /// On a pill, the pill (its whole character); elsewhere, as in any text.
+    /// On a pill, the pill, whole; elsewhere, as in any text.
     public override func placeSelection(at point: CGPoint, selectingWord: Bool = false) {
         guard !selectPill(at: point) else { return }
         super.placeSelection(at: point, selectingWord: selectingWord)
     }
 
-    /// The character of the pill drawn at a point in the view's coordinates.
+    /// The characters of the pill drawn at a point in the view's coordinates, on any of its lines.
     func pillRange(at point: CGPoint) -> NSRange? {
-        guard let layout = textLayoutManager, let content = layout.textContentManager else { return nil }
-        let inContainer = CGPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
-        for (location, _) in pills() {
-            guard let frame = segmentFrame(of: location, layout: layout, content: content) else { continue }
-            if frame.contains(inContainer) { return NSRange(location: location, length: 1) }
+        for (location, pill) in pills() {
+            let range = NSRange(location: location, length: pill.length)
+            if pillFrames(in: range).contains(where: { $0.contains(point) }) { return range }
         }
         return nil
     }
 
-    /// Where a character is laid out, in the text container.
-    private func segmentFrame(of location: Int, layout: NSTextLayoutManager, content: NSTextContentManager) -> CGRect? {
-        guard let start = content.location(content.documentRange.location, offsetBy: location),
-              let end = content.location(start, offsetBy: 1),
-              let range = NSTextRange(location: start, end: end) else { return nil }
-        layout.ensureLayout(for: range)
-        var found: CGRect?
-        layout.enumerateTextSegments(in: range, type: .standard, options: []) { _, frame, _, _ in
-            found = found.map { $0.union(frame) } ?? frame
+    /// Where a pill is, in the view's coordinates: a rect for each line it's on.
+    private func pillFrames(in range: NSRange) -> [CGRect] {
+        guard let layout = textLayoutManager, let content = layout.textContentManager,
+              let start = content.location(content.documentRange.location, offsetBy: range.location),
+              let end = content.location(start, offsetBy: range.length),
+              let textRange = NSTextRange(location: start, end: end) else { return [] }
+        layout.ensureLayout(for: textRange)
+        var frames: [CGRect] = []
+        layout.enumerateTextSegments(in: textRange, type: .standard, options: []) { _, frame, _, _ in
+            if frame.width > 0 { frames.append(frame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)) }
             return true
         }
-        return found
-    }
-
-    /// Where the pill at a character index is, in the view's coordinates.
-    private func pillFrame(at location: Int) -> CGRect? {
-        guard let layout = textLayoutManager, let content = layout.textContentManager,
-              let frame = segmentFrame(of: location, layout: layout, content: content) else { return nil }
-        return frame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+        return frames
     }
 
     // MARK: Clicks
@@ -492,6 +543,8 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
         let plain = event.modifierFlags.intersection([.shift, .command, .option, .control]).isEmpty
         guard plain, let range = pillRange(at: convert(event.locationInWindow, from: nil)), let pill = pill(at: range.location) else {
             tookPillPress = false
+            isPointing = true
+            defer { isPointing = false }
             return super.mouseDown(with: event)
         }
         tookPillPress = true
@@ -502,6 +555,8 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
 
     public override func mouseDragged(with event: NSEvent) {
         guard !tookPillPress else { return }
+        isPointing = true
+        defer { isPointing = false }
         super.mouseDragged(with: event)
     }
 
@@ -510,6 +565,8 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
             tookPillPress = false
             return
         }
+        isPointing = true
+        defer { isPointing = false }
         super.mouseUp(with: event)
     }
 
@@ -561,8 +618,9 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
         toolTipTags = []
         guard let helper else { return }
         for (location, pill) in pills() where !pill.resolution.isLive {
-            guard let frame = pillFrame(at: location) else { continue }
-            toolTipTags.append(addToolTip(frame, owner: helper, userData: nil))
+            for frame in pillFrames(in: NSRange(location: location, length: pill.length)) {
+                toolTipTags.append(addToolTip(frame, owner: helper, userData: nil))
+            }
         }
         helper.toolTip = { [weak self] point in self?.toolTip(at: point) }
     }
@@ -607,7 +665,7 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
     /// Turns a pill into its name, as text: one undoable change the host hears.
     private func removeMention(target pill: MentionAttachment) {
         guard let location = pills().first(where: { $0.pill === pill })?.location else { return }
-        replace(NSRange(location: location, length: 1), with: NSAttributedString(string: pill.writtenLabel, attributes: typingAttributes))
+        replace(NSRange(location: location, length: pill.length), with: NSAttributedString(string: pill.writtenLabel, attributes: typingAttributes))
     }
 
     // MARK: The picker
@@ -831,11 +889,9 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
     /// touches (before it, else after it).
     var pillOnCaret: MentionAttachment? {
         let range = selectedRange()
-        switch range.length {
-        case 0: return pill(at: range.location - 1) ?? pill(at: range.location)
-        case 1: return pill(at: range.location)
-        default: return nil
-        }
+        guard range.length > 0 else { return pill(at: range.location - 1) ?? pill(at: range.location) }
+        guard let found = textStorage?.mention(at: range.location), found.range == range else { return nil }
+        return found.pill
     }
 
     /// Whether the pill on the caret can be turned back into text: not in a text that can't be edited.
@@ -977,9 +1033,10 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
 
     // MARK: Accessibility
 
-    // Every range is the text's own, a pill one character (its value, as the text view has it,
-    // holds U+FFFC there), so the value, the count and the selection agree; what VoiceOver reads for
-    // a range, or the selection, says each pill as its name and kind.
+    // Every range is the text's own, a pill its characters (its value, as the text view has it,
+    // holds U+FFFC for each), so the value, the count and the selection agree; what VoiceOver reads for
+    // a range, or the selection, says each pill once, as its name and kind, at its first character. The
+    // caret steps over all of them at once, so what VoiceOver reads of a step is the pill.
 
     /// The range as VoiceOver reads it: each pill its name and kind ("Groceries, Note"), or its name
     /// and why it isn't live ("Groceries, deleted").
@@ -1000,7 +1057,7 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
         storage.enumerateAttribute(.attachment, in: range) { value, run, _ in
             if let pill = value as? MentionAttachment {
                 for _ in 0..<run.length { text += spoken(pill) }
-            } else {
+            } else if !(value is MentionContinuation) {
                 text += characters.substring(with: run)
             }
         }
@@ -1085,7 +1142,7 @@ private final class MentionTextDelegate: NSObject, NSTextViewDelegate {
         var ranges: [NSValue] = []
         let range = NSIntersectionRange(enclosingRange, NSRange(location: 0, length: storage.length))
         storage.enumerateAttribute(.attachment, in: range) { value, run, _ in
-            if value is MentionAttachment { ranges.append(NSValue(range: run)) }
+            if value is MentionAttachment || value is MentionContinuation { ranges.append(NSValue(range: run)) }
         }
         return ranges
     }

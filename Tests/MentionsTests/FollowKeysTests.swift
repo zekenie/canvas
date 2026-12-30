@@ -82,7 +82,7 @@ let goToMentionChord = Chord(Key.return, [.command, .option])
         let session = try EditedJot(twoPills)
         let items = CommandItems(session.h.editor)
         let driver = KeyDriver(session.window, menu: items.menu)
-        session.textView.setSelectedRange(NSRange(location: 14, length: 1))
+        session.textView.setSelectedRange(NSRange(location: 10, length: 2))
         _ = driver.send(goToMentionChord)
         session.h.scheduler.advance(by: .zero)
         expectEqual(session.h.editor.selectedShapeIDs, [idB])
@@ -95,10 +95,10 @@ let goToMentionChord = Chord(Key.return, [.command, .option])
         let items = CommandItems(session.h.editor)
         session.textView.setSelectedRange(NSRange(location: 4, length: 1))
         try items.choose("Edit", "Remove Mention")
-        expectEqual(session.string, "Ask Groceries and \u{FFFC}")
+        expectEqual(session.string, "Ask Groceries and \u{FFFC}\u{FFFC}")
         expectEqual(session.pills.map(\.pill.target.shape), [idB])
         expect(!(try items.isOn("Edit", "Remove Mention")), "the caret has no pill on it now")
-        session.textView.setSelectedRange(NSRange(location: 18, length: 1))
+        session.textView.setSelectedRange(NSRange(location: 18, length: 2))
         expectEqual(session.textView.pillOnCaretTarget, idB)
         try items.choose("Go", "Show What Mentions")
         session.h.scheduler.advance(by: .zero)
@@ -197,7 +197,8 @@ extension Delivery {
 extension MentionTextView {
     var pillOnCaretTarget: ShapeID? {
         let range = selectedRange()
-        guard range.length == 1 else { return nil }
-        return textStorage?.attribute(.attachment, at: range.location, effectiveRange: nil).flatMap { ($0 as? MentionAttachment)?.target.shape }
+        guard range.length > 0, let pill = textStorage?.attribute(.attachment, at: range.location, effectiveRange: nil) as? MentionAttachment,
+              pill.length == range.length else { return nil }
+        return pill.target.shape
     }
 }

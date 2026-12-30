@@ -14,8 +14,8 @@ public enum MentionRun: Hashable, Sendable {
 }
 
 /// Greeked, zoomed out (`SkeletonTextBars`: a note's skeleton): text as it reads, and a mention as
-/// wide as its pill, by the name it holds (its target isn't looked up), read only as far as a pill
-/// grows.
+/// wide as its pill, by the name it holds (its target isn't looked up), read only as far as a name
+/// goes.
 extension MentionRun: SkeletonTextRunConvertible {
     public var skeletonTextRun: SkeletonTextRun {
         switch self {
@@ -26,15 +26,14 @@ extension MentionRun: SkeletonTextRunConvertible {
 
     /// How many of its text's columns (about half an em of its font each, `SkeletonTextMetrics`) a
     /// pill takes: its symbol and padding (1.5 em), and its label, set 0.85 as large (about 0.39
-    /// em a column), at most 16 em (`MentionStyle`).
+    /// em a column). A long one wraps with the text, as its pill does.
     static let pillColumns: CGFloat = 3
     static let pillColumn: CGFloat = 0.75
-    static let longestPill: CGFloat = 30
-    /// The most of a label that counts: past this many columns its pill is `longestPill`.
-    static let longestLabel = Int(((longestPill - pillColumns) / pillColumn).rounded(.up))
+    /// The most of a label that counts: a title's length, which no shape's name is longer than.
+    static let longestLabel = TitleProperty.maxLength
 
     static func pillColumns(named label: String) -> CGFloat {
-        Swift.min(pillColumns + CGFloat(SkeletonText.columns(of: label, upTo: longestLabel)) * pillColumn, longestPill)
+        pillColumns + CGFloat(SkeletonText.columns(of: label, upTo: longestLabel)) * pillColumn
     }
 }
 
@@ -92,6 +91,11 @@ public struct ScopedMentionText<Scope: MentionScope>: Sendable, ExpressibleByStr
     /// Every shape and row it mentions, in text order, repeats included.
     public var mentionedTargets: [PartAddress] {
         runs.compactMap { if case .mention(let target, _) = $0 { target } else { nil } }
+    }
+
+    /// Whether it mentions anything.
+    public var mentionsAny: Bool {
+        runs.contains { if case .mention = $0 { true } else { false } }
     }
 
     /// Whether it says nothing: no mention, and only whitespace.
@@ -198,10 +202,10 @@ public struct ScopedMentionText<Scope: MentionScope>: Sendable, ExpressibleByStr
 }
 
 /// Mention text as something reads it (`ScopedMentionText.reading(spelling:)`): each mention
-/// spelled out, the text as it is, and where each spelling is against the mention's pill, one
-/// character (U+FFFC) of the text as drawn (`MentionTextStyle.attributedString`). So a range found
-/// in what's read (a find's hit, a model's quote) is drawn over its words, and a spelling, or any
-/// of it, over its pill.
+/// spelled out, the text as it is, and where each spelling is against the mention's pill, counted as one
+/// character (U+FFFC) of the text as drawn, whatever pieces it's in (`MentionTextStyle.lineRects` takes
+/// ranges so). So a range found in what's read (a find's hit, a model's quote) is drawn over its words,
+/// and a spelling, or any of it, over its pill.
 public struct MentionReading: Equatable, Sendable {
     public let text: String
     /// Each mention's spelling in `text`, and its pill in the text as drawn: UTF-16 offsets, in order.

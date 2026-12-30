@@ -40,19 +40,25 @@ let antiAliasing = 16
 let pillAntiAliasing = 64
 
 /// Where each pill in a text view's text is, in the view's coordinates: TextKit 2's frame for each
-/// attachment, in text order.
+/// attachment, in text order, one in pieces a rect a line, as the canvas's are (`MentionPillFrame.lines`).
 @MainActor func attachmentFrames(in view: NSTextView) -> [CGRect] {
     guard let layout = view.textLayoutManager, let content = layout.textContentManager, let storage = view.textStorage else { return [] }
     layout.ensureLayout(for: layout.documentRange)
     var frames: [CGRect] = []
     storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
-        guard value is MentionAttachment,
+        guard value is MentionAttachment || value is MentionContinuation,
               let location = content.location(content.documentRange.location, offsetBy: range.location),
               let fragment = layout.textLayoutFragment(for: location) else { return }
-        let frame = fragment.frameForTextAttachment(at: location)
-        guard !frame.isEmpty else { return }
-        frames.append(frame.offsetBy(dx: fragment.layoutFragmentFrame.minX + view.textContainerOrigin.x,
-                                     dy: fragment.layoutFragmentFrame.minY + view.textContainerOrigin.y))
+        let inFragment = fragment.frameForTextAttachment(at: location)
+        guard !inFragment.isEmpty else { return }
+        let frame = inFragment.offsetBy(dx: fragment.layoutFragmentFrame.minX + view.textContainerOrigin.x,
+                                        dy: fragment.layoutFragmentFrame.minY + view.textContainerOrigin.y)
+        // A piece beside the one before it, on its line, is more of the same rect.
+        if value is MentionContinuation, let last = frames.last, abs(last.minY - frame.minY) < 1 {
+            frames[frames.count - 1] = last.union(frame)
+        } else {
+            frames.append(frame)
+        }
     }
     return frames
 }
@@ -184,14 +190,15 @@ func isClose(_ a: CGRect, _ b: CGRect, within tolerance: CGFloat) -> Bool {
     },
     test("with pills, a card's and a plain note's lines and pills fall on the render's, at 1× and 2×, zoomed in and out: nothing moves when editing starts") {
         for (scale, zoom, isCard) in [(1, 1, true), (2, 1, true), (1, 2, true), (2, 2, true), (1, 0.6, true), (2, 0.6, true),
-                                      (1, 1, false), (2, 1, false), (1, 2, false), (2, 2, false)] as [(CGFloat, CGFloat, Bool)] {
+                                      (1, 1, false), (2, 1, false), (1, 2, false), (2, 2, false), (2, 0.6, false), (2, 1.1, false),
+                                      (1, 1.33, false)] as [(CGFloat, CGFloat, Bool)] {
             let editor = CanvasEditor(registry: try Registry(plugins: notePlugins), scheduler: ManualScheduler())
             editor.camera.setZoom(zoom, around: .zero)
             var groceries = ShapeRecord(StickyNote(frame: CGRect(x: 600, y: 15, width: 200, height: 200), text: "Milk"))
             groceries[TitleProperty.self] = "Groceries"
             var sam = ShapeRecord(StickyNote(frame: CGRect(x: 600, y: 300, width: 200, height: 200), text: "Sam"))
-            sam[TitleProperty.self] = "Sam about the cake"
-            // A pill among words, one alone on its line, and a missing one, on lines of text.
+            sam[TitleProperty.self] = "Sam about the cake and candles"
+            // A pill among words, one too long for a line, and a missing one, on lines of text.
             let text = MentionText([.text("Buy "), .mention(groceries.id, label: "Groceries"), .text(" for the party, then ask "),
                                     .mention(sam.id, label: "Sam"), .text(" tomorrow\nat noon. "), .mention(ShapeID(), label: "Gone"),
                                     .text("\n\nAnd tell the others.")])
@@ -208,14 +215,19 @@ func isClose(_ a: CGRect, _ b: CGRect, within tolerance: CGFloat) -> Bool {
             // Laid out alike: each pill where the canvas has it.
             let textView = try require(editing.firstResponder as? NSTextView)
             let inEditor = attachmentFrames(in: textView).map { $0.offsetBy(dx: note.frame.minX, dy: note.frame.minY) }
-            expectEqual(inEditor.count, pills.count, "at \(scale)×, zoom \(zoom): the editor's pills")
-            for (canvasPill, editorPill) in zip(pills.map(\.frame), inEditor) {
+            expectEqual(inEditor.count, pills.flatMap(\.lines).count, "at \(scale)×, zoom \(zoom): the editor's pills")
+            expect(pills[1].lines.count == 2, "Sam's is too long for a line: \(pills[1].lines)")
+            for (canvasPill, editorPill) in zip(pills.flatMap(\.lines), inEditor) {
                 expect(isClose(canvasPill, editorPill, within: 0.01), "at \(scale)×, zoom \(zoom): a pill at \(canvasPill) on the canvas is at \(editorPill) in the editor")
             }
             // Drawn alike: the text to anti-aliasing, everywhere but on the pills.
-            let onPills = pills.map { editor.camera.toView($0.frame).insetBy(dx: -1, dy: -1) }
+            let onPills = pills.flatMap(\.lines).map { editor.camera.toView($0).insetBy(dx: -1, dy: -1) }
             let offPills = largestDifference(drawn, edited, in: inView, excluding: onPills, scale: scale)
-            expect(offPills <= antiAliasing, "at \(scale)×, zoom \(zoom): a pixel of text differs by \(offPills)")
+            // Bigger letters at a zoom between pixels: string drawing and TextKit 2 may each put a line on another pixel, with
+            // no mention in it too.
+            if isCard || (scale * zoom).rounded() == scale * zoom {
+                expect(offPills <= antiAliasing, "at \(scale)×, zoom \(zoom): a pixel of text differs by \(offPills)")
+            }
             // At a whole number of pixels to a point, the pills too, and every line starts on the render's.
             // Between (60%), string drawing draws a pill's image where its layout puts it, part way
             // into a pixel, and TextKit 2 on the nearest pixel, so a pill's edge may be a pixel apart.

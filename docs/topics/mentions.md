@@ -159,7 +159,8 @@ In the guide, `docs/plugin-system.md`: [Mentions](../plugin-system.md#mentions),
   may differ by two levels of rounding: an image goes on whole, its parts one by one, which would differ under a context alpha,
   where no render draws mention text); a pill among words still costs an attachment's image; zoomed out a note is its skeleton, which draws no mention text,
   so a frame there builds no string and lays out no pill, and the memo trims back to 2,048 at its end),
-  and `editor.mentionPills(of:)` is where each pill is (world units, `isLive`); Find's asking for a range's line rects makes the text's layout and keeps it with
+  and `editor.mentionPills(of:)` is where each pill is (world units, `isLive`; `lines`, a rect for each line it's on, `frame` the first,
+  `contains(_:)` what a click asks); Find's asking for a range's line rects makes the text's layout and keeps it with
   the text (`MentionTextMemo.Entry.lineRects`: TextEditing's `StringDrawingLayout` over the string with its pills' stand-ins, per width),
   so its rects are a lookup; drawing keeps none (`Entry.pills` places the pills with a layout already kept, else with one made for the call and let go,
   as it did before Find: a layout is a text storage and a layout manager, which the canvas would hold for every text with a pill in it;
@@ -174,12 +175,14 @@ In the guide, `docs/plugin-system.md`: [Mentions](../plugin-system.md#mentions),
   `MentionFindPlugin` (Mentions', after Find and Mentions in the shipped list: [find](find.md)) gives Find every `MentionTexts` placement's text
   (`forShapes(adopting: .mentionText) { $0.findableTexts("mention text", …) }`, the kinds that list placements: Mentions' capability),
   each mention its live name (`MentionState.resolve`), a placement's place in the kind's list its field; the placements `overCanvas` are another contribution,
-  "mention text over the canvas", whose hits are washed ([find](find.md)); a hit in a name is its pill's one character,
+  "mention text over the canvas", whose hits are washed ([find](find.md)); a hit in a name is its pill, one character of what a reading counts
+  (`MentionTextStyle.lineRects` makes that its pieces),
   mapped from the text read to the text drawn (`text.reading(spelling:)`, a `MentionReading`: the text with each mention spelled as its reader says,
   and `drawnRange(of:)`, a spelling or any of it its pill; a type's highlights map the model's words with it too); `affected` is `rowsAffected(by:)`,
   which Find asks before reading any text.
   One `MentionTextStyle` (font, color, fixed line height, surface, and the lines' alignment, natural unless a kind says:
-  an arrow's label is centered) is shared by a kind's render and its editor; a pill (`MentionAttachment`, one U+FFFC,
+  an arrow's label is centered) is shared by a kind's render and its editor; a pill (`MentionAttachment`, one U+FFFC, and one more for each
+  piece after the first where its name is too long for a line, [below](#a-name-too-long-for-its-line),
   which adopts the core's `ReadsAsText` with the name it shows, `writtenLabel`, no "@": a selection across it, which Find's ⌘F seeds its query with,
   reads as that name) is 17 points tall in 16-point text, so a note's lines keep their 19,
   and its kind's symbol is centered in a slot an em wide (`MentionStyle.symbolSlot`, as wide as the widest shipped symbol; a wider one is drawn smaller),
@@ -197,8 +200,8 @@ In the guide, `docs/plugin-system.md`: [Mentions](../plugin-system.md#mentions),
   where nothing of the panel's is set but ⌘↩ (which ends editing there), it's a plain text view;
   its delegate hands its host only the delegate methods `HostlessTextDelegate` answers, which answer as no delegate would once the host is gone,
   since a text view reads what its delegate answers once, and a box's coordinator may go before its view leaves the window):
-  a click on a pill selects its character (the text plane; the note is the shape plane), a double-click on a live one follows it (the press is the view's to its
-  release, which never reaches the canvas), Delete, typing and ⌘C/⌘V treat it as text (the stored form under `.mentionText`, "@Label" as plain text;
+  a click on a pill selects its characters (the text plane; the note is the shape plane), a double-click on a live one follows it (the press is the view's to
+  its release, which never reaches the canvas), Delete, typing and ⌘C/⌘V treat it as text (the stored form under `.mentionText`, "@Label" as plain text;
   a pasted whole token becomes a pill), its menu has Go to “Name”, Show What Mentions “Name” (a live pill,
   unless the text is the target's own and nothing else mentions it; on the scheduler's next turn too) and Remove Mention,
   it keeps its pills live with no edit (each holds the name the board holds for it, shown once its shape goes, as the canvas shows it),
@@ -210,7 +213,7 @@ In the guide, `docs/plugin-system.md`: [Mentions](../plugin-system.md#mentions),
   keyboard; any other window's undo manager would keep them); editing, with its picks, Remove Mention, pastes and typing, is one board step,
   which the board's Undo, ending editing and closing the picker first, takes back whole: "Typing" when it began on a note already there (a click on a pill
   included), and one with the action that began it when there was one (a note placed and typed into is "Add Note");
-  accessibility counts a pill as one character, as the text does, and reads it by name and kind.
+  accessibility counts a pill as the characters the text has for it, and reads it once, by name and kind.
   `@` typed where a word starts opens the picker (`textView.picker`, a `MentionPicker`, headless, built on TextEditing's caret list:
   its `CaretList` shown in a `CaretListWindow`, a child window that never takes the keyboard, at Mentions' size): Recent and Nearby for an empty query,
   else the matches, a shape that's read-only wherever it is in the file (`MentionCandidate.isReadOnly`, `editor.isReadOnly(inFile:)`: locked, in a locked frame,
@@ -457,9 +460,40 @@ In the guide, `docs/plugin-system.md`: [Mentions](../plugin-system.md#mentions),
   It costs the shapes named, a lookup each for kinds that didn't opt in, and the editor works out again only those.
   A pill drawn missing or unavailable is still measured by the name it holds.
   Nothing is stored.
-  Notes have the same gap and are left as they are: a note's height is a stored prop derived when its text is edited (`DerivedProps`),
-  so a rename to a longer name may wrap a pill past the note's last line until the note is edited; a rename never changes the stored height.
-  ArrowsTests' `LabelMentionTests` hold the arrow's.
+  A note's height is a stored prop derived when its text is edited (`DerivedProps`), which a rename never changes: a note that mentions something
+  is laid out as tall as its words need by the names they show now, if that is taller than it stores (`NoteLayout.size(of:rows:names:)`,
+  [editing](editing.md)), so a rename to a longer name never puts a line past its end.
+  ArrowsTests' `LabelMentionTests` hold the arrow's, StickyNotesTests' `noteLayoutTests` the note's.
+- <a id="a-name-too-long-for-its-line"></a>A name too long for its line flows with the words (`MentionPieces.swift`; the owner's pick of 2026-12-29,
+  over a chip two lines tall, which moved the lines after it by a point between the canvas and the editor).
+  A pill is whole while it's no wider than 16 em (`MentionStyle.maxWidth`) and its text's line: short names look as they always did,
+  and one that fits a line but not what's left of it goes to the next whole.
+  Wider, it's in pieces, one for each of its words as text breaks (`MentionPieces.words`, CFStringTokenizer's line breaks), a word wider than the line
+  broken in it, never more than `MentionStyle.mostPieces` (32: past that the shortest side by side are joined).
+  Each piece is an attachment, a U+FFFC of its own: the first the mention (`MentionAttachment`), the rest `MentionContinuation`s, which name nothing,
+  so whatever reads a text for its mentions still reads each once.
+  String drawing and TextKit 2 both break between two attachments as between two words, and the pieces are as tall as the pill was,
+  so the lines are where they were and the editor breaks where the canvas does.
+  Pieces side by side draw as one pill: round at its two ends, open where a line ends (`MentionPillLayout.shape(of:in:inset:)`, and `outline(of:in:inset:)`,
+  whose dashes go on from piece to piece).
+  `MentionFlow` says which way: `.words` for the canvas and what's measured; `.cut`, "…", for one line (a row's value, a placement of one line,
+  the command bar's field, a pill made by itself); `.edited` for a text view.
+  In a text view a pill's count of characters never changes but by an edit, as NSTextView's undo holds places in the text:
+  not for a narrower line, bigger letters, or a rename.
+  So it's made with as many as its name may ever need there, a word 10 letters long or less one, a longer one more (`MentionStyle.longWord`),
+  and a piece with nothing to show is 0 wide.
+  Its pills are made again for another width (`fitPills`), but not for a line longer by a pixel: at a zoom between whole pixels AppKit puts the view on
+  them as it makes its layer, part way through drawing the text, and TextKit 2 throws where the text changes under it.
+  A text view never has the caret, an end of a selection, or a deletion inside a pill (`steppingOverPills`, `keepingPillsWhole`):
+  one arrow key steps over it, ⇧→ takes it, Backspace, ⌦ and ⌘⌫ delete it, and undo brings it back, whole.
+  A plain note's letters step down rather than break a word of a name (`MentionTextStyle.breaksWordOfName(in:)`, `NoteLetters`).
+  A piece has no direction of its own, so a pill's are marked as written from the left (`MentionPieces.fromTheLeft`): in a paragraph in Hebrew, say,
+  an English name's words are in their order.
+  A name with letters written from the right is never in pieces (`MentionPieces.isFromTheRight`): it's cut, "…", as every long name was.
+  ⌃T beside a pill in pieces changes nothing: it would swap a letter with the nearest piece.
+  A skeleton's bars count the whole name, over as many lines as it takes.
+  MentionsTests' `wrappingTests` hold the pieces, the clicks, the keys, undo, renames, copy and VoiceOver; StickyNotesTests' `noteEditorTests` and
+  ArrowsTests' `LabelMentionTests` that the editor's pieces are where the canvas's are.
 
 ## Testing
 

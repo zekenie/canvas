@@ -132,9 +132,14 @@ private func live(_ label: String, symbol: String = "rectangle.fill", tint: NSCo
             let missing = style.attributedString(text, width: 200) { _ in .missing }
             expect(zip(pills(in: missing), pills(in: measured)).allSatisfy { $0.bounds.width < $1.bounds.width }, "no symbol")
         }
-        // A long name is cut where a drawn one is: at the text's width.
-        let long = MentionText([.mention(idA, label: String(repeating: "Very long name ", count: 10))])
-        expectEqual(pills(in: note.measuredString(long, width: 100)).first?.bounds.width, 100)
+        // A long name breaks where a drawn one does.
+        let name = String(repeating: "Very long name ", count: 5), long = MentionText([.mention(idA, label: name)])
+        for width: CGFloat? in [100, 168, nil] {
+            let measured = note.measuredString(long, width: width), drawn = note.attributedString(long, width: width) { _ in live(name) }
+            expectEqual(measured.string, drawn.string)
+            expect(measured.length > 1, "in pieces")
+            expectEqual(ceil(drawnHeight(measured, width: width ?? 10_000)), ceil(drawnHeight(drawn, width: width ?? 10_000)))
+        }
         // So a text of many mentions is as tall measured as drawn, where measuring each as missing
         // (as notes made by draw were) left lines out.
         let many = MentionText((0..<24).flatMap { [MentionRun.text($0 == 0 ? "See " : " and "), .mention($0 % 2 == 0 ? idA : idB, label: "Milk")] })

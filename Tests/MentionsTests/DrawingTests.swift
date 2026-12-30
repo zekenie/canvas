@@ -389,10 +389,10 @@ private func draw(_ string: NSAttributedString, in box: CGRect) {
         #endif
         board.editor.rename(idA, "Groceries for the whole week")
         let after = renderBitmap(board.editor, size: pictureSize, scale: 2)
-        let renamed = try require(board.editor.mentionPills(of: id).first).frame
+        let pill = try require(board.editor.mentionPills(of: id).first), renamed = pill.frame
         expect(changed(before, after, in: frame.union(renamed)) > 0)
         expect(renamed.width > frame.width, "\(renamed.width) after \(frame.width)")
-        expect(renamed.minY > frame.minY, "too long for the rest of the first line, so on the second: \(renamed)")
+        expect(renamed.minY == frame.minY && pill.lines.count > 1, "too long for a line, so on from the first: \(pill.lines)")
         #if DEBUG
         expectEqual(MentionDrawingCounts.stringsBuilt, built + 1, "built once, for the new name")
         #endif

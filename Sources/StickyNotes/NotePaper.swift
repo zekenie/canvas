@@ -53,8 +53,8 @@ struct NoteLetters {
     }
     private static var kept: [Key: Int] = [:]
 
-    /// The biggest letters `text` fits a box this size in with no word broken, else the smallest; kept by what it says
-    /// and the box, since every frame asks. An empty note's are the biggest: what is typed starts big.
+    /// The biggest letters `text` fits a box this size in with no word broken, nor one of a mention's name, else the smallest;
+    /// kept by what it says and the box, since every frame asks. An empty note's are the biggest: what is typed starts big.
     static func fitting(_ text: MentionText, names: [String]? = nil, in box: CGSize) -> NoteLetters {
         guard !text.stored.isEmpty, box.width > 0, box.height > 0 else { return steps[0] }
         let key = Key(text: text.stored, names: names, width: box.width, height: box.height)
@@ -70,7 +70,7 @@ struct NoteLetters {
         // More letters than the box has room for, however narrow: nothing to measure (a pasted log).
         guard CGFloat(Self.leastLetters(of: text)) * 0.2 * size * line <= box.width * room else { return false }
         let string = self.text.measuredString(text, width: box.width, names: names)
-        guard NoteStyle.linesHeight(of: string, inner: box.width) <= room else { return false }
+        guard NoteStyle.linesHeight(of: string, inner: box.width) <= room, !MentionTextStyle.breaksWordOfName(in: string) else { return false }
         // What a line can't break in, a word with the marks that hold to it, is broken across two if it's wider than one.
         let words = string.string as NSString
         let pieces = CFStringTokenizerCreate(nil, words, CFRange(location: 0, length: words.length), kCFStringTokenizerUnitLineBreak, nil)
@@ -107,10 +107,17 @@ struct NoteLetters {
             let most = (box.height * step.fill / step.skeleton.lineHeight).rounded(.down)
             var lines: CGFloat = 1, inLine: CGFloat = 0
             func isFull(adding width: CGFloat) -> Bool {
+                // Wider than a line, a name too long for one: it goes on from where it is, over as many as it needs.
+                if width > columns {
+                    let all = inLine + width, filled = (all / columns).rounded(.up) - 1
+                    lines += filled
+                    inLine = all - filled * columns
+                    return lines > most
+                }
                 inLine += width
                 if inLine > columns {
                     lines += 1
-                    inLine = min(width, columns)
+                    inLine = width
                 }
                 return lines > most
             }
@@ -118,7 +125,7 @@ struct NoteLetters {
                 switch run {
                 case .mention(_, let label):
                     // As wide as its pill, about: its symbol and padding, and its name in smaller letters.
-                    if isFull(adding: min(columns, 3 + 0.75 * CGFloat(label.utf16.count))) { return false }
+                    if isFull(adding: 3 + 0.75 * CGFloat(label.utf16.count)) { return false }
                 case .text(let words):
                     for byte in words.utf8 {
                         if byte == 10 {

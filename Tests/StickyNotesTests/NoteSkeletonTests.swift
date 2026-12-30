@@ -192,8 +192,7 @@ private func isBridged(_ text: String) -> Bool { text.utf8.withContiguousStorage
         let (plain, fullNoText) = try drawn("")
         expectEqual(runs(full, over: fullNoText, threshold: 64).count, 2, "it wraps")
         expectEqual(runs(skeleton, over: plain, threshold: 16).count, 2, "and so do its bars")
-        // "a " is 2 columns, and a pill 3 (its symbol and padding) and 0.75 a column of its name,
-        // 30 at most: Sam's 5.25, where "Sam" as text would be 3; a name in Japanese is two
+        // "a " is 2 columns, and a pill 3 (its symbol and padding) and 0.75 a column of its name: Sam's 5.25, where "Sam" as text would be 3; a name in Japanese is two
         // columns a character, as text is.
         for (label, columns) in [("Sam", 7.25), ("東京", 8)] as [(String, CGFloat)] {
             let one = try bars(MentionText([.text("a "), .mention(sam, label: label)]))
@@ -201,8 +200,8 @@ private func isBridged(_ text: String) -> Bool { text.utf8.withContiguousStorage
             expect(abs((one.first?.right ?? 0) - columns * column) < 3, "\(label): \(columns) columns, \(one)")
         }
         let long = try bars(MentionText([.text("a "), .mention(sam, label: String(repeating: "x", count: 60))]))
-        expectEqual(long.count, 2, "32 columns: a line and what's left")
-        expect(abs((long.last?.right ?? 0) - (32 * column - textBox.width)) < 3, "\(long)")
+        expectEqual(long.count, 3, "50 columns: two lines and what's left, as the name goes on")
+        expect(abs((long.last?.right ?? 0) - (50 * column - 2 * textBox.width)) < 3, "\(long)")
     },
     test("a line's bar is as long as its columns, as SkeletonText counts them: a CJK character or an emoji two, a mark none, a joined emoji one") {
         for (text, columns) in [("Groceries", 9), ("東京の会議", 10), ("👨‍👩‍👧‍👦 and 🎉", 9), ("cafe\u{301} cafe\u{301}", 9), ("ｆｕｌｌ １２", 13)] {
