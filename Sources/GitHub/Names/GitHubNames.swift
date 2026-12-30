@@ -198,7 +198,7 @@ public enum GitHubLink: Hashable, Sendable {
     /// First parts of github.com's own pages, which are nobody's name.
     static let reserved: Set<String> = [
         "about", "account", "apps", "codespaces", "collections", "contact", "customer-stories", "dashboard", "enterprise", "enterprises", "events",
-        "explore", "features", "join", "login", "logout", "marketplace", "new", "notifications", "organizations", "orgs", "pricing", "readme",
-        "search", "security", "sessions", "settings", "site", "sponsors", "stars", "team", "topics", "trending", "users",
+        "explore", "features", "issues", "join", "login", "logout", "marketplace", "new", "notifications", "organizations", "orgs", "pricing", "pulls",
+        "readme", "search", "security", "sessions", "settings", "site", "sponsors", "stars", "team", "topics", "trending", "users",
     ]
 }

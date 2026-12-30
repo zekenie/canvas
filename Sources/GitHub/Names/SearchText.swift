@@ -80,8 +80,11 @@ extension SearchText {
             }
             word = Word()
         }
+        var last: Character?
         for character in text {
-            if character == "\"" { isQuoted.toggle() }
+            // One after a backslash is a letter of what's quoted.
+            if character == "\"", last != "\\" { isQuoted.toggle() }
+            last = character
             switch character {
             case _ where isQuoted: word.text.append(character)
             case "(", ")":
@@ -124,14 +127,6 @@ extension SearchText {
         asked.contains { ["is:pr", "is:pull-request", "type:pr", "is:issue", "type:issue"].contains($0.text.lowercased()) }
     }
 
-    private static let joiners: Set<String> = ["OR", "AND", "NOT"]
-
-    /// Whether it uses `OR`, `AND`, `NOT` or parentheses.
-    private var isJoined: Bool {
-        let (words, isGrouped) = Self.words(of: text)
-        return isGrouped || words.contains { Self.joiners.contains($0.text) }
-    }
-
     /// Whether an `OR` parts the whole of it, so that nothing beside it holds for all it finds.
     private var isParted: Bool { words.contains { !$0.isNested && $0.text == "OR" } }
 
@@ -146,36 +141,78 @@ extension SearchText {
     private func adding(_ words: [String]) -> SearchText? {
         words.isEmpty ? self : SearchText((words + [isParted ? "(\(text))" : text]).joined(separator: " "))
     }
+
+    /// Qualifiers the search page finds any of where one is said again, a set of them together: `repo:acme/shop org:beta` is both's.
+    private static let foundByAny = [["repo", "org", "user", "owner"], ["author"], ["assignee"], ["commenter"], ["involves"], ["mentions"],
+                                     ["language"], ["state"], ["status"]]
+
+    /// What the search page finds for it, in the whole syntax, which wants all of what's said again to hold at once, as no pull request is in two
+    /// repositories. Itself where it says nothing twice, or uses `OR`, `AND` or parentheses, which that page takes for words.
+    private var fromSearchPage: SearchText? {
+        let (words, isGrouped) = Self.words(of: text)
+        guard !isGrouped, !words.contains(where: { $0.text == "OR" || $0.text == "AND" }) else { return self }
+        var parts: [String?] = words.map(\.text)
+        for names in Self.foundByAny {
+            let said = words.indices.filter { index in
+                !words[index].isLeftOut && names.contains { words[index].text.lowercased().hasPrefix("\($0):") }
+            }
+            guard said.count > 1 else { continue }
+            parts[said[0]] = "(\(said.map { words[$0].text }.joined(separator: " OR ")))"
+            for index in said.dropFirst() { parts[index] = nil }
+        }
+        return SearchText(parts.compactMap(\.self).joined(separator: " "))
+    }
+}
+
+// MARK: Its days
+
+extension SearchText {
+    /// The words GitHub is asked: these, with the day each `@today` or `@today-7d` after a qualifier means at `now` in its place. github.com's lists
+    /// take those, and its API finds nothing for them, with no error. One that isn't as the lists take it (no unit, another case) stays, and so
+    /// does what's in quotes.
+    func asked(at now: Date, in timeZone: TimeZone) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return text.replacing(Self.quotedOrDay) { found in
+            guard let before = found.output.1 else { return String(found.output.0) }
+            let count = found.output.2.flatMap { Int($0) } ?? 0
+            let unit: Calendar.Component = switch found.output.3 {
+            case "w": .weekOfYear
+            case "m": .month
+            case "y": .year
+            default: .day
+            }
+            guard let day = calendar.date(byAdding: unit, value: count, to: now) else { return String(found.output.0) }
+            let parts = calendar.dateComponents([.year, .month, .day], from: day)
+            return "\(before)\(String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0))"
+        }
+    }
+
+    /// A quoted run whole, so that nothing in it is a day; or what's before a day (a qualifier's `:` and how it compares, or the other end of a
+    /// range), and how far from today it is.
+    private static var quotedOrDay: Regex<(Substring, Substring?, Substring?, Substring?)> { #/"(?:\\.|[^"\\])*(?:"|$)|(:[<>]?=?|\.\.)@today(?:([+-]\d{1,4})([dwmy]))?(?=\s|\)|\.\.|$)/# }
 }
 
 // MARK: Its page
 
 extension SearchText {
-    /// Where github.com shows what it finds. Its search page takes no `OR` and lists one kind at a time, so it's asked only what it answers;
-    /// a repository's own lists, and the person's, take the whole syntax.
+    /// Where github.com shows what it finds: a repository's own list, or the person's, which take the whole syntax. Its search page takes no `OR`
+    /// and no `@today`, and `/pulls` alone shows the person's own in place of what's asked. A list of issues has pull requests too.
     public var url: URL {
         let list = kind == .pulls ? "pulls" : "issues"
         var parts = URLComponents()
         parts.scheme = "https"
         parts.host = "github.com"
-        var query = ["q": text]
-        if let repo {
-            parts.path = "/\(repo.text)/\(list)"
-        } else if !isJoined, let kind {
-            parts.path = "/search"
-            query["type"] = kind == .pulls ? "pullrequests" : "issues"
-        } else {
-            parts.path = "/\(list)"
-        }
+        parts.path = repo.map { "/\($0.text)/\(list)" } ?? "/\(list)/search"
         // A "+" means a space there, and "&" and "=" part it: all but letters, digits and these is written as its number.
         let plain = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
-        parts.percentEncodedQuery = query.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: plain) ?? "")" }
-            .joined(separator: "&")
+        parts.percentEncodedQuery = "q=\(text.addingPercentEncoding(withAllowedCharacters: plain) ?? "")"
         return parts.url!
     }
 
     /// The search a page of github.com shows, from its path and what's after its `?`: the search page for pull requests or issues, a repository's
-    /// list with a search in its box, and the person's own lists with one. Nil for any other page, and one with nothing searched.
+    /// list with a search in its box, and the person's own lists with one, or that are one (`/pulls/authored`). Nil for any other page, and one with
+    /// nothing searched.
     init?(path: [String], query: Substring) {
         var asked: [String: String] = [:]
         for part in query.split(separator: "&") {
@@ -183,15 +220,20 @@ extension SearchText {
             guard pair.count == 2, let value = pair[1].replacing("+", with: " ").removingPercentEncoding else { continue }
             asked[pair[0].lowercased()] = value
         }
-        guard let search = asked["q"].flatMap({ SearchText($0) }) else { return nil }
         let first = path.first?.lowercased() ?? ""
+        if asked["q"] == nil, path.count == 2, first == Self.pulls { asked["q"] = Self.views[path[1].lowercased()] }
+        guard var search = asked["q"].flatMap({ SearchText($0) }) else { return nil }
         var words: [String] = []
-        if path.count == 3, !GitHubLink.reserved.contains(first), let repo = RepoName("\(path[0])/\(path[1])"), let word = Self.lists[path[2].lowercased()] {
-            if search.repo != repo { words.append("repo:\(repo.text)") }
-            if !search.namesKind { words.append(word) }
-        } else if path.count == 1, let word = Self.lists[first] {
-            if !search.namesKind { words.append(word) }
+        let owned = path.count == 3 && !GitHubLink.reserved.contains(first) ? RepoName("\(path[0])/\(path[1])") : nil
+        let list = owned == nil ? first : path[2].lowercased()
+        if list == Self.pulls || list == Self.issues {
+            // Of the person's own, whichever it is: what's in its box is all of it.
+            if let owned, search.repo != owned { words.append("repo:\(owned.text)") }
+            // A list of pull requests has nothing else in it; one of issues has both, unless the search says which.
+            if list == Self.pulls, !search.namesKind { words.append("is:pr") }
         } else if path.count == 1, first == "search" {
+            guard let whole = search.fromSearchPage else { return nil }
+            search = whole
             switch asked["type"]?.lowercased() {
             case "pullrequests": if !search.namesKind { words.append("is:pr") }
             case "issues": if !search.namesKind { words.append("is:issue") }
@@ -205,8 +247,11 @@ extension SearchText {
         self = whole
     }
 
-    /// The lists of github.com that are searched, and what each is of.
-    private static let lists = ["pulls": "is:pr", "issues": "is:issue"]
+    private static let pulls = "pulls", issues = "issues"
+
+    /// What's in the box of each of the person's own lists of pull requests as it's opened, when its link says nothing of it.
+    private static let views = ["authored": "author:@me", "assigned": "assignee:@me", "involves": "involves:@me", "reviews": "review-requested:@me"]
+        .mapValues { "is:pr \($0) state:open archived:false sort:updated-desc" }
 }
 
 /// What a search finds: a pull request or an issue. GitHub numbers both alike, so either is called as a pull request is, `acme/shop#460`.

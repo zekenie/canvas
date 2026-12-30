@@ -5,11 +5,14 @@ import Foundation
 public actor GHClient: GitHubClient {
     private let transport: any GitHubTransport
     private let clock: @Sendable () -> Date
+    private let timeZone: TimeZone
     public private(set) var allowance: GitHubAllowance?
 
-    public init(transport: any GitHubTransport = GHTransport(), clock: @escaping @Sendable () -> Date = { Date() }) {
+    /// `timeZone` is the person's, for what day a search's `@today` is.
+    public init(transport: any GitHubTransport = GHTransport(), clock: @escaping @Sendable () -> Date = { Date() }, timeZone: TimeZone = .autoupdatingCurrent) {
         self.transport = transport
         self.clock = clock
+        self.timeZone = timeZone
     }
 
     /// The most open pull requests a repository's are listed for, the latest to change.
@@ -141,7 +144,7 @@ public actor GHClient: GitHubClient {
     }
 
     public func search(_ text: SearchText) async throws(GitHubTrouble) -> SearchFacts {
-        let answer: GHAnswer.Search = try await ask(GHQueries.search, ["search": .string(text.text), "most": .number(Double(SearchFacts.most))])
+        let answer: GHAnswer.Search = try await ask(GHQueries.search, ["search": .string(text.asked(at: clock(), in: timeZone)), "most": .number(Double(SearchFacts.most))])
         return answer.search.facts
     }
 

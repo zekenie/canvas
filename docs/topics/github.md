@@ -201,22 +201,35 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
   It's never bright: what a search finds is nobody's turn, which `TurnRule` alone says.
 - **`SearchText`** is the search as it's typed on github.com, one line of 512 letters at most, never blank (GitHub answers a blank one with everything).
   Two are the same only letter for letter, as `OR` joins and `or` is a word, in a script and a paste too (Titles' `keepsCase`).
-  The kit knows only what it takes to ask and to say it as a link (`repo:`, `is:pr` and `is:issue`, `OR`, parentheses, quotes),
-  and no other qualifier: GitHub has more than the kit would keep up with.
+  The kit knows only what it takes to ask and to say it as a link (`repo:`, `is:pr` and `is:issue`, `OR`, parentheses, quotes, `@today`,
+  and what the search page finds any of), and no other qualifier: GitHub has more than the kit would keep up with.
+- **GitHub has two syntaxes**, and its API is neither (all tried on it, 2026-12-30).
+  Its lists (`/pulls`, `/issues`, a repository's) take `OR`, parentheses and `@today`, and want all of what's said at once: two `repo:` find nothing.
+  Its search page (`/search`) takes neither `OR` nor `@today`, and finds any of several `repo:`, `org:`, `user:`, `owner:`, `author:`, `assignee:`,
+  `commenter:`, `involves:`, `mentions:`, `language:`, `state:` or `status:`.
+  `ISSUE_ADVANCED` is as the lists are, but for `@today`: no type of GraphQL's takes it, nor does REST, and each finds nothing for it, with no error.
+- **`@today`** (`updated:>@today-7d`; `d`, `w`, `m`, `y`; an end of a range) is asked for as the day it means (`SearchText.asked(at:in:)`):
+  each time it's asked, by the calendar, where the person is.
+  The card and the file keep the words, so the search stays the last seven days.
+  One the lists refuse (`@today-7`, `@Today`) is asked as it's typed, and finds nothing here too.
 - **Asked** as `ISSUE_ADVANCED`, GraphQL's type that takes `OR` and parentheses; `ISSUE` takes them for words and finds nothing.
   One question a search, the first 50 in GitHub's order (`sort:` in the search is GitHub's own), every five minutes (`Pace.repositories`), after everything
   else of a round, once it's settled that GitHub answers: a few it fails on in a row stop only the searches left.
   GitHub never says a search is wrong: one it can't read finds nothing, and so does the card ("Nothing found").
   One that GitHub fails on, with a server's error too, is that card's own trouble and stops no round (`HubRounds.askSearches`).
   What's found isn't asked about by itself: a row says what the search's answer did.
-- **Its page** (`SearchText.url`): a repository's own list where all of the search is about one, as it takes the whole syntax;
-  the search page for one kind with no `OR` or parentheses, which that page finds nothing for; else the person's own list, `/pulls` or `/issues`.
+- **Its page** (`SearchText.url`): a repository's own list where all of the search is about one, else the person's, `/pulls/search` or
+  `/issues/search`, which has both kinds.
+  Never `/pulls?q=`, which shows the person's own in place of what's asked, nor the search page, which finds nothing for an `OR` or an `@today`.
   What a `NOT` leaves out (`NOT repo:acme/shop`, `NOT (is:pr label:a)`) says neither the repository nor the kind.
 - **Links** with a search on them read as one (`SearchText.init?(path:query:)`): the search page, of pull requests or issues;
-  a repository's list with a search in its box; the person's own lists.
+  a repository's list with a search in its box; the person's own lists, any page under `/pulls` or `/issues`, with one.
+  `/pulls/authored`, `assigned`, `involves` and `reviews` are searches with nothing after them: what's in the box as each opens (`SearchText.views`).
+  A search page's is put in the whole syntax (`(repo:acme/shop OR repo:acme/web)`), so that it finds what that page did.
   What the page adds is put in the words (`repo:acme/shop`, `is:pr`), before parentheses round the rest where an `OR` would take in more than the page did.
   A link with a space in it is none: a browser writes one as a number, so words follow the link.
-  A list with nothing searched (`/pulls` alone) stays a text, and so does a search of code; a link's choice of order (`s=`, `o=`) isn't carried.
+  A list of issues adds no `is:issue`, as it has pull requests too.
+  A list with nothing searched (`/pulls` alone, `/pulls/inbox`) stays a text, and so does a search of code; a link's choice of order (`s=`, `o=`) isn't carried.
 - **`SearchForm`** says which rows show and where, for the drawing, the bars and the items alike.
   The last row is the foot while there are more than it shows ("+14 ›", those GitHub only counted among them) or what's shown is old ("as of 18:10").
   It's made with room for six rows, before anything is known, and resized by hand, no smaller than a row and the foot.

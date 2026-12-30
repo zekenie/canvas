@@ -141,6 +141,8 @@ private func row(_ index: Int) -> CGRect { CGRect(x: 135, y: 110 + CGFloat(index
         expectEqual(h.searches.count, 1, "it's here already")
         desk.paste("https://github.com/acme/shop/pulls", in: h)
         expectEqual(h.searches.count, 1)
+        desk.paste("https://github.com/pulls/reviews", in: h)
+        expectEqual(h.searches.last?.props.query?.text, "is:pr review-requested:@me state:open archived:false sort:updated-desc", "one of the person's own lists")
         for words in ["a+or+b", "a+OR+b"] { desk.paste("https://github.com/pulls?q=is%3Apr+(\(words))", in: h) }
         expectEqual(h.searches.suffix(2).map { $0.props.query?.text }, ["is:pr (a or b)", "is:pr (a OR b)"], "another case is another search")
     },
