@@ -145,6 +145,53 @@ private let events = [meeting("Webhooks design", monday, 14, place: "Room 4"), m
             expectEqual(desk.editor.file.record(pull.id)?[SlotProperty.self], nil, "and null takes it off")
         }
     },
+    test("[on-calendar] finds what the person put on their calendar, and a script that changes one changes its event, as the skill warns") {
+        let desk = try CalendarDesk("This Week", events), editor = desk.editor
+        @MainActor func made() -> [CalendarEvent] { desk.source.events.filter { $0.key.text.hasPrefix("made") } }
+        @MainActor func event(_ until: (CalendarEvent?) -> Bool, _ what: String) {
+            desk.settle { !desk.hub.isAtWork && until(made().first) && made().count < 2 }
+            expect(until(made().first) && made().count < 2, "\(what): \(made())")
+        }
+        @MainActor func hour(_ event: CalendarEvent?) -> Double? { event.map { $0.start.timeIntervalSince(monday.start(in: zone)) / 3600 } }
+        for name in ["Reviews", "Loose"] { _ = try drawnInProcess(#"subboard "\#(name)" in "Mon 28 Dec" time-slot: "16:00-17:00""#, on: editor) }
+        let day = BoardID(owner: CalendarID.day(monday))
+        let block = try require(editor.file[day].shapes.first { editor.registry.title(of: $0) == "Reviews" }).id
+        editor.calendar!.putOn(try require(desk.source.calendars.first), [block])
+        event({ hour($0) == 16 }, "put on by hand")
+        let rows = try require(try desk.run("query", ["query": "[on-calendar]"])["rows"]?.arrayValue)
+        expectEqual(rows.map { $0["title"]?.stringValue }, ["Reviews"])
+        expectEqual(rows.first?["properties"]?["on-calendar"]?["name"], "Work")
+
+        // What the person wrote in the event itself stays through a new time and a new name.
+        @MainActor func write(_ change: (inout CalendarEvent) -> Void) throws {
+            var all = desk.source.events
+            change(&all[try require(all.firstIndex { $0.key.text.hasPrefix("made") })])
+            desk.source.events = all
+        }
+        try write { $0.notes = "Bring the list" }
+        _ = try drawnInProcess(#"subboard "Reviews" in "Mon 28 Dec" time-slot: "11:00-12:00""#, on: editor)
+        event({ hour($0) == 11 && $0?.notes != nil }, "a new time")
+        _ = try drawnInProcess(#"subboard "Reviews" in "Mon 28 Dec" title: "Reading""#, on: editor)
+        event({ $0?.title == "Reading" && $0?.notes != nil }, "a new name")
+
+        // Each of these takes the event away, and an undo makes another, without what was in the first.
+        for script in ["delete #\(block)", "subboard #\(block) time-slot: null", #"subboard #\#(block) right of "Webhooks design""#] {
+            if made().first?.notes == nil { try write { $0.notes = "Bring the list" } }
+            event({ $0?.notes != nil }, "before \(script)")
+            _ = try drawnInProcess(script, on: editor)
+            event({ $0 == nil }, script)
+            _ = try desk.run("undo", [:])
+            event({ $0?.title == "Reading" && $0?.notes == nil }, "undone: \(script)")
+        }
+        expectEqual(try refusedInProcess(#"subboard #\#(block) in "Tue 29 Dec""#, on: editor).reason, "several_boards", "no script moves one to another day")
+
+        try write { $0.people = [EventPerson(name: "Ana", answer: .waiting)] }
+        desk.settle { editor.file.record(block)?.onCalendar?.hasGuests == true }
+        for script in ["delete #\(block)", #"subboard #\#(block) time-slot: "09:00-10:00""#] {
+            expectEqual(try refusedInProcess(script, on: editor).reason, "read_only", "somebody is asked to it: \(script)")
+        }
+        expectEqual(try drawnInProcess(#"sticky-note "Ask Ben" in "Reading""#, on: editor)["on"]?["title"], "Reading", "its board is anybody's")
+    },
     test("a time-slot written on a board with no hours is said as dropped, and the row is the card's own size") {
         let desk = try CalendarDesk("This Week", events)
         let answer = try drawnInProcess(#"pull-request "acme/shop#431" time-slot: "14:30-15:00""#, on: desk.editor)
