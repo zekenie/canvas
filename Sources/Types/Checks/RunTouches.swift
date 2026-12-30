@@ -27,6 +27,8 @@ enum RunTouches {
         // Whether the writes asked of are any that a relationship type is compiled from (a type, or an arrow at one): only then
         // can a type the run compiled again be theirs. A statement that writes neither reaches nothing through it, so asked
         // of each statement alone, as a run finds the line of a warning, the whole run's compiling is not walked for each.
+        // Nor is it worked out for a run that compiled none: it is most of what an arrow that is no relationship costs.
+        let compiled = live ? relationships.relationshipTypesCompiled(in: reading) : []
         var compiles = false
 
         func isType(_ record: AnyShapeRecord?) -> Bool {
@@ -70,7 +72,7 @@ enum RunTouches {
 
             if registry.relates(kind) {
                 guard live else { return }
-                if !compiles, runsToType(was) || runsToType(now) { compiles = true }
+                if !compiled.isEmpty, !compiles, runsToType(was) || runsToType(now) { compiles = true }
                 // A relationship drawn, deleted, re-aimed or retyped: the notes at its ends, as they were and as they are.
                 // An end's own change is the run's graph's (below).
                 if let was, list(was).contains(where: before.types.relationshipTypes.contains) {
@@ -149,8 +151,8 @@ enum RunTouches {
         // The relationship types the run compiled again: where the ruled rows of an end type's notes differ, its notes,
         // near and far; where the types at its ends or its mark differ, its arrows, and for the mark the notes at their ends
         // (a relationship is an arrow of a marked type).
-        if live && compiles {
-            for type in relationships.relationshipTypesCompiled(in: reading) {
+        if compiles {
+            for type in compiled {
                 let old = before.ends.sides[type], new = after.ends.sides[type]
                 let ends = Set((old?.from ?? []).map(\.type) + (old?.to ?? []).map(\.type) + (new?.from ?? []).map(\.type) + (new?.to ?? []).map(\.type))
                 for end in ends where before.ends.rows[end] != after.ends.rows[end] {

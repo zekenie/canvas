@@ -100,9 +100,12 @@ extension FuzzyMatcher {
             let isEnd = p == label.count
             if !isEnd, label[p] & FuzzyMatcher.wordStart != 0 {
                 // Between two words of the label: the next one, or a later one.
+                // A plain loop: a range's iterator is most of what a step costs in a debug build.
                 let opening = FuzzyMatcher.wordStart | word[i]
-                for next in p..<label.count where label[next] == opening {
-                    if goes(on: word, i + 1, at: letter(from: next + 1), typos: typos) { return take(next..<next + 1) }
+                var next = p
+                while next < label.count {
+                    if label[next] == opening, goes(on: word, i + 1, at: letter(from: next + 1), typos: typos) { return take(next..<next + 1) }
+                    next += 1
                 }
                 if label[p] == opening { return false }
             }

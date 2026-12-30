@@ -253,7 +253,8 @@ In the guide, `docs/plugin-system.md`: [Types](../plugin-system.md#types-shapes-
   - **An end** drawn, deleted, renamed or given a rule, **a mark** that comes or goes, and **a type at an end** that comes or goes:
     the run's graph has compiled its relationship type again (`RunGraph.recompiled`, `relationshipTypesCompiled(in:)`;
     walked only when the writes asked of include a type or an arrow bound to one, so a statement beside an end given a rule, asked alone for its line,
-    names nothing of it); for each such type, the notes near and far of every end type whose rows differ between the committed graph and the run's
+    names nothing of it, and in a run that compiled none no arrow is asked whether it is bound to one, most of what an arrow would cost);
+    for each such type, the notes near and far of every end type whose rows differ between the committed graph and the run's
     (`TypeIndex.affected(by:)`, less the types: a rename is a difference, since an Only one issue says the row's name),
     its arrows where the types at its ends or its mark differ, and for a mark the shapes at those arrows' ends and the arrows drawn at the type (its loose
     ends).
@@ -285,8 +286,8 @@ In the guide, `docs/plugin-system.md`: [Types](../plugin-system.md#types-shapes-
   a relationship into a pill for a note on another board, a pill re-pointed, and the note behind two pills made private (each arrow into one warned of,
   as the board then says); a type deleted that another refers to; a loose end said in a run and reached by a mark;
   a rule set at a type with 1,000 instances (twenty said, 980 counted: the whole run 120 ms of the test thread's CPU in a debug build, held to 600);
-  and 2,500 arrows that are no relationship naming nothing, with a relationship type in the file and with none (the question alone 4.1 ms and 2.7 ms,
-  held to 60 and 40).
+  and 2,500 arrows that are no relationship naming nothing, with a relationship type in the file and with none (the question alone about 10 ms and
+  7 ms, held to 60 and 40).
   Unit tests, not benchmarks: measured on a busy machine, and nothing here is in `./build.sh bench`.
   The seeded `relationshipAgreementTests` hold the same after every step of their typed runs (below), and,
   for the shapes Validation keeps an issue of the third level for, that they are exactly the shapes the fresh check calls incomplete,
