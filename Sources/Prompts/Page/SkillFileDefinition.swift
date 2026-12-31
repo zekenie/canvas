@@ -1,12 +1,16 @@
 import AppKit
 import Canvas
 import DetailPanel
+import Formulas
 import FullPage
+import Geometry
 import Mentions
+import Queries
 import Selection
 import SwiftUI
 import TableOfContents
 import Titles
+import Topology
 
 /// A file of a skill, as a card: its page, or what it shows of an asset, under its path in a pill.
 @MainActor
@@ -28,12 +32,39 @@ extension SkillFileDefinition: ShapeDefinition {
     }
 
     func indicatorPath(of shape: ShapeRecord<SkillFile>, in context: ShapeContext) -> CGPath { PromptStyle.path(context.frame(of: shape)) }
+
+    /// Its box, and where on it each place a hover tells apart is.
+    func geometry(of shape: ShapeRecord<SkillFile>, in context: ShapeContext) -> ShapeGeometry {
+        let frame = context.frame(of: shape)
+        let sheet = PageSheet.of(shape, reading: context.layoutInput(PageReading.key, of: shape), looks: context.service(PageLooks.self))
+        let places = sheet.pointed(in: shape.props).map { PartFrame(id: $0.id, rect: $0.rect.offsetBy(dx: frame.minX, dy: frame.minY), under: $0.under, isConnectable: false) }
+        return ShapeGeometry(outline: frame.polygon, bounds: frame, parts: PartFrames(places))
+    }
+}
+
+extension SkillFileDefinition: PointedShape {
+    func pointedRows(of shape: ShapeRecord<SkillFile>) -> [PartName] {
+        guard shape.props.isPage else { return [] }
+        return PageSheet.rows(of: shape.props.text).rows.map { row in
+            PartName(id: row.id, name: row.name, kindWord: row.heading == nil ? SkillFileStyle.lineWord : SkillFileStyle.sectionWord, standsAlone: true,
+                     isReadWithShape: true, isConnectable: false)
+        }
+    }
 }
 
 extension SkillFileDefinition: PromptKitCard {
     func laidOutSize(of shape: ShapeRecord<SkillFile>, in context: ShapeContext) -> CGSize {
         let sheet = PageSheet.of(shape, reading: context.layoutInput(PageReading.key, of: shape), looks: context.service(PageLooks.self))
         return CGSize(width: shape.frame.width, height: sheet.height)
+    }
+
+    /// Its sections and its description, and the card itself where it's a line that opens.
+    func opened(_ shape: ShapeRecord<SkillFile>) -> Set<String> {
+        switch shape.props.fold {
+        case .line: []
+        case .card: Set(shape.props.open)
+        case .opened: Set(shape.props.open).union(["@card"])
+        }
     }
 }
 
@@ -138,9 +169,11 @@ private enum PagePresses {
             })
         }
         let headings = sheet.headings.map { heading in
-            CardPress(PageFace.heading(heading.anchor), heading.spoken, rect: heading.rect) {
+            var press = CardPress(PageFace.heading(heading.anchor), heading.spoken, rect: heading.rect) {
                 $0.service(PageHooks.self)?.turn(heading.anchor, of: id)
             }
+            press.row = PageRows.id(heading: heading.anchor)
+            return press
         }
         let pills = sheet.pills.map { pill in
             var press = CardPress(PageFace.pill(pill.pill), pill.pill.isMissing ? "\(pill.pill.label), missing" : pill.pill.label, rect: pill.rect, lights: pill.pill.target) {
@@ -187,6 +220,19 @@ extension PluginRegistrar {
             file.resizable(minimumSize: CGSize(width: SkillFileStyle.minimumWidth, height: PromptStyle.lineHeight))
             file.contentsRow { _, _ in ContentsLabel("", placeholder: SkillFileStyle.placeholder, systemImage: SkillFileStyle.symbol) }
             file.details(header: { $file in TitleHeader($file, placeholder: SkillFileStyle.placeholder, systemImage: SkillFileStyle.symbol) }) {}
+        }
+        // What the words link to and pull, each said of the section and the line it is in: what a hover lights by (Neighbors), and
+        // what a query goes along (`:edge-from(…, page-link)`).
+        edges(SkillFile.self) { record, _, sink in
+            guard let file = record.typed(as: SkillFile.self) else { return }
+            PageRows.emit(file, formulas: record[FormulasProperty.self], into: &sink)
+        }
+        // Every place of a page stands alone: what's said of one is said of it, not of the file. A link to a heading the page hasn't
+        // got, or to its title, is to none of them, so to the file.
+        queryPartNames(of: SkillFile.kind, standAlone: { record, part in
+            record.typed(as: SkillFile.self).map { $0.props.isPage && PageRows.has(part, in: $0.props.text) } == true
+        }) { record, part in
+            record.typed(as: SkillFile.self).flatMap { PageRows(PageText($0.props.text)).rows.first { $0.id == part }?.name }
         }
         cardPresses(on: SkillFile.self, named: "headings and links") { editor, shape in PagePresses.of(shape, in: editor) }
     }

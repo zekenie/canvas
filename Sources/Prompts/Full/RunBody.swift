@@ -34,6 +34,12 @@ final class RunBody: ScrolledBody, PageBody, AnswerPage {
         let isReadOnly: Bool
     }
 
+    /// An answer that's typed in on the page: which of its turn's, as it's typed.
+    private struct Typed: Equatable {
+        let run: Int
+        let words: LaidTurn.Spelled
+    }
+
     private struct TurnSource: Equatable {
         let turn: RunReading.Turn
         let column: Column
@@ -42,6 +48,7 @@ final class RunBody: ScrolledBody, PageBody, AnswerPage {
         let old: Set<Int>
         let clocks: [Int]
         let editing: Editing?
+        let typed: Typed?
     }
 
     private struct SectionSource<Of: Equatable>: Equatable {
@@ -69,6 +76,8 @@ final class RunBody: ScrolledBody, PageBody, AnswerPage {
     /// What types in them, while they're open.
     private var turnSurface: RunSurface?
     private var turnEditor: PromptEditor?
+    /// The answer that's typed in here, and what types in it.
+    private var answering: (surface: PageAnswerSurface, view: PageEditorView)?
     private var query = ""
     private var isArranging = false
     /// What it was last arranged at, and whether it's to be again at the same: a layout that changes neither does nothing.
@@ -90,7 +99,11 @@ final class RunBody: ScrolledBody, PageBody, AnswerPage {
             guard let self, let words = typed?.textView else { return }
             walk(from: words, forward: forward)
         }
-        keyboardLeft = { [weak editor] in editor?.undoHistory.seal() }
+        keyboardLeft = { [weak self, weak editor] in
+            // Words that are typed in from now on take the place of what had the keys, which leaves them nowhere for a moment.
+            if let self, !isArranging { endAnswering() }
+            editor?.undoHistory.seal()
+        }
         keyboardMoved = { [weak self] in self?.keysMoved() }
         foot.leave = surface.left
         foot.walk = { [weak self] view, forward in self?.walk(from: view, forward: forward) }
@@ -122,7 +135,9 @@ final class RunBody: ScrolledBody, PageBody, AnswerPage {
 
     override func viewWillMove(toWindow window: NSWindow?) {
         super.viewWillMove(toWindow: window)
-        if window == nil, editing != nil { endTyping() }
+        guard window == nil else { return }
+        if editing != nil { endTyping() }
+        endAnswering()
     }
 
     /// Its column: the one column words are read at, or, where two stand side by side, the near edge of the first.
@@ -157,13 +172,18 @@ final class RunBody: ScrolledBody, PageBody, AnswerPage {
 
         // A turn open to be typed in, or else the first with words typed over it that haven't been asked.
         if let editing, reading.turn(editing) == nil { endTyping() }
+        // An answer that's gone, or gone to Before as it was asked again, or can't be typed in any more, is only read.
+        if let typing = answering?.surface, !editor.canType(in: typing.answer) || reading.before.contains(where: { $0.id == typing.answer.turn }) != typing.isBefore {
+            typing.isOver = true
+            answering = nil
+        }
         let open = editing ?? reading.card.turns.first { reading.card.edit(of: $0.id) != nil }?.id
         var order: [BlockKey] = [], y: CGFloat = 0
         var top: CGFloat?
         func turn(_ turn: RunReading.Turn, in column: Column, at y: CGFloat, skipsWords: Bool = false) -> CGFloat {
             let key = BlockKey.turn(turn.id, isBefore: column.isBefore)
             let source = TurnSource(turn: turn, column: column, skipsWords: skipsWords, old: reading.old[turn.id] ?? [], clocks: turn.runs.map(\.clock),
-                                    editing: turn.id == open && !skipsWords ? editingSource(turn.id) : nil)
+                                    editing: turn.id == open && !skipsWords ? editingSource(turn.id) : nil, typed: typed(in: turn.id))
             order.append(key)
             return put(key, x: column.blockX, width: column.blockWidth, at: y, source) { lay(source, in: $0) }
         }
@@ -176,7 +196,7 @@ final class RunBody: ScrolledBody, PageBody, AnswerPage {
                 let key = BlockKey.words(now.id)
                 let across = Column(blockX: 0, blockWidth: width, x: start + inset, width: region - inset * 2)
                 let source = TurnSource(turn: now, column: across, skipsWords: false, old: [], clocks: [],
-                                        editing: now.id == open ? editingSource(now.id) : nil)
+                                        editing: now.id == open ? editingSource(now.id) : nil, typed: nil)
                 order.append(key)
                 y = put(key, x: 0, width: width, at: y, source) { block in
                     var y: CGFloat = 0
@@ -330,9 +350,12 @@ final class RunBody: ScrolledBody, PageBody, AnswerPage {
                 block.stops += view.buttons.map { ($0, part) }
                 y = view.frame.maxY
             }
-            if !run.text.isEmpty {
+            if source.typed?.run == index, let answering {
+                y = place(answering.surface, answering.view, .typed(index), of: part, in: block, column: column, at: y + ThreadStyle.answerTop)
+            } else if !run.text.isEmpty {
                 let answer = text(.answer(index), of: part, in: block, name + before)
                 (answer.turn, answer.act, answer.offer) = actions(ReadText.Turn(id: turn.id, isBefore: column.isBefore, run: index))
+                answer.pressed = { [weak self, weak answer] event in answer.map { self?.type(in: $0, with: event) == true } ?? false }
                 y = show(run.text, in: answer, of: block, column: column, isFaint: column.isBefore || turn.isReplaced, at: y + ThreadStyle.answerTop)
             }
             let view = piece(.status(index), of: part, in: block)
@@ -355,7 +378,7 @@ final class RunBody: ScrolledBody, PageBody, AnswerPage {
     private func show(_ words: String, in text: ReadText, of block: RunBlock, column: Column, isFaint: Bool, at y: CGFloat) -> CGFloat {
         let width = column.width + PageStyle.side * 2
         let sheet: PageSheet
-        if let kept = text.answer, kept.words == words, kept.width == width {
+        if let kept = text.answer, PageSheet.isSameBytes(kept.words, words), kept.width == width {
             sheet = kept.sheet
         } else {
             sheet = PageSheet(whole: words, width: width)
@@ -371,6 +394,20 @@ final class RunBody: ScrolledBody, PageBody, AnswerPage {
             _ = text.lay(CGPoint(x: origin.x + slot.rect.minX, y: origin.y + slot.rect.minY), width: slot.rect.width)
             block.rings[ObjectIdentifier(text)] = text.frame.insetBy(dx: -8, dy: -5)
         }
+        return origin.y + sheet.height - PageStyle.bottom
+    }
+
+    /// An answer as it's typed in: over the same sheet, at the same place.
+    private func place(_ surface: PageAnswerSurface, _ view: PageEditorView, _ role: RunBlock.Role, of part: RunPart, in block: RunBlock, column: Column, at y: CGFloat) -> CGFloat {
+        let width = column.width + PageStyle.side * 2, isNarrower = surface.width != width
+        surface.width = width
+        guard let shape = surface.shape else { return y }
+        let sheet = surface.sheet(of: shape), origin = CGPoint(x: column.x - PageStyle.side, y: y - PageStyle.top)
+        block.sheets.append((origin, sheet))
+        if block.view(role, make: { view }) !== view { block.addSubview(view) }
+        view.frame = CGRect(origin: origin, size: CGSize(width: width, height: sheet.height))
+        if isNarrower { view.recompose() }
+        if let words = view.body { block.stops.append((words, part)) }
         return origin.y + sheet.height - PageStyle.bottom
     }
 
@@ -581,9 +618,63 @@ final class RunBody: ScrolledBody, PageBody, AnswerPage {
     /// The keys went elsewhere: the ring round a turn's words follows, and a turn opened and left as it was closes.
     private func keysMoved() {
         for block in shown { block.needsDisplay = true }
+        if !isArranging, let typing = answering?.view, let now = window?.firstResponder as? NSView, !now.isDescendant(of: typing) { endAnswering() }
         guard !isArranging, let editing, reading?.card.edit(of: editing) == nil, let typing = turnEditor, let block = typing.superview else { return }
         guard let now = window?.firstResponder as? NSView, !now.isDescendant(of: block) else { return }
         endTyping()
+        (isStale, needsLayout) = (true, true)
+    }
+
+    // MARK: An answer typed in
+
+    private func typed(in turn: PartID) -> Typed? {
+        guard let surface = answering?.surface, surface.answer.turn == turn, let words = surface.shape?.props.text else { return nil }
+        return Typed(run: surface.answer.run, words: LaidTurn.Spelled(words: words))
+    }
+
+    /// An answer's words are typed in from where they're pressed, or from their end; false where they're only read.
+    private func type(in text: ReadText, with event: NSEvent? = nil) -> Bool {
+        guard let turn = text.turn, let run = turn.run, let width = text.answer?.width else { return false }
+        let place = AnswerPlace(prompt: prompt, turn: turn.id, run: run)
+        guard editor.canType(in: place) else { return false }
+        if answering != nil {
+            endAnswering()
+            reread()
+        }
+        let surface = PageAnswerSurface(place, width: width, isQuiet: turn.isBefore || reading?.turn(turn.id)?.isReplaced == true, in: editor)
+        surface.isBefore = turn.isBefore
+        surface.label = text.accessibilityLabel() ?? surface.label
+        let view = PageEditorView(surface: surface)
+        surface.left = { [weak self] in self?.leaveAnswer(turn) }
+        surface.walked = { [weak self, weak view] forward in if let words = view?.body { self?.walk(from: words, forward: forward) } }
+        surface.ran = { [weak self] in self?.run(from: turn.id) }
+        answering = (surface, view)
+        reread()
+        guard let words = view.body, words.window != nil else { return true }
+        window?.makeFirstResponder(words)
+        if let event { words.mouseDown(with: event) } else { words.scrollRangeToVisible(words.selectedRange()) }
+        return true
+    }
+
+    /// Escape: the keys are on the answer again, as it reads.
+    private func leaveAnswer(_ turn: ReadText.Turn) {
+        // What it was typed in goes as it's read again.
+        window?.makeFirstResponder(nil)
+        endAnswering()
+        reread()
+        if let words = text(of: turn) { enter(words) }
+    }
+
+    private func text(of turn: ReadText.Turn) -> ReadText? { shown.lazy.flatMap(\.texts).first { $0.turn == turn } }
+
+    /// The step of what was typed closes.
+    private func endAnswering() {
+        guard let typing = answering else { return }
+        typing.surface.isOver = true
+        answering = nil
+        editor.undoHistory.seal()
+        // Whatever closed the step the typing was in before it was over.
+        editor.service(PromptState.self)?.stopAnswering(on: prompt)
         (isStale, needsLayout) = (true, true)
     }
 
@@ -603,6 +694,7 @@ final class RunBody: ScrolledBody, PageBody, AnswerPage {
     /// Asks a turn anew, and what came after it goes to Before.
     private func run(from turn: PartID) {
         guard editor.service(PromptState.self)?.isRunning(prompt) == false else { return }
+        endAnswering()
         editor.promptParts?.runs?.run(prompt, from: turn)
     }
 
@@ -616,6 +708,11 @@ final class RunBody: ScrolledBody, PageBody, AnswerPage {
     /// The answer of that half, or the one its card would take for the turn where it's your words that are meant.
     private func answer(of half: ReadText.Turn) -> String? {
         half.run != nil ? words(of: half) : editor.promptRunner?.answer(of: prompt, to: half.id)?.text
+    }
+
+    /// The one answer that half is about; nil for your words where there are several.
+    private func answerPlace(of half: ReadText.Turn) -> AnswerPlace? {
+        (half.run ?? (reading?.turn(half.id)?.runs.count == 1 ? 0 : nil)).map { AnswerPlace(prompt: prompt, turn: half.id, run: $0) }
     }
 
     private func copy(_ words: String?) {
@@ -636,6 +733,8 @@ final class RunBody: ScrolledBody, PageBody, AnswerPage {
         return switch act {
         case .runAgain: editor.service(PromptState.self)?.isRunning(prompt) == false
         case .edit, .delete: !editor.isReadOnly(prompt)
+        case .type: answerPlace(of: turn).map(editor.canType) == true
+        case .revert: !editor.isReadOnly(prompt) && answerPlace(of: turn).map(editor.canRevert) == true
         case .continueOn: editor.canInsert(ToolID(placing: PromptCard.kind))
         case .keepAnswer: runner?.canKeepAsNote(prompt, turn.id) == true && answer(of: turn) != nil
         case .keepThread: runner?.canKeepAsNote(prompt, nil) == true
@@ -645,11 +744,13 @@ final class RunBody: ScrolledBody, PageBody, AnswerPage {
     }
 
     private func perform(_ act: TurnAct, on turn: ReadText.Turn) {
-        if act == .edit || act == .delete, editor.isReadOnly(prompt) { return editor.refuseChanges(to: [prompt]) }
+        if act == .edit || act == .type || act == .delete, editor.isReadOnly(prompt) { return editor.refuseChanges(to: [prompt]) }
         guard can(act, on: turn) else { return }
         switch act {
         case .runAgain: run(from: turn.id)
         case .edit: edit(turn.id)
+        case .type: if let words = text(of: turn) { _ = type(in: words) }
+        case .revert: answerPlace(of: turn).map(editor.revert)
         case .delete: onSide(turn.isBefore) { editor.service(PromptPicks.self)?.delete(from: turn.id, of: prompt) }
         case .continueOn:
             var made: ShapeID?
@@ -689,7 +790,7 @@ final class RunBody: ScrolledBody, PageBody, AnswerPage {
             let item = NSMenuItem(title: FullStyle.copy, action: #selector(NSText.copy(_:)), keyEquivalent: "c")
             menu.addItem(item)
         }
-        group([(.runAgain, PromptStyle.runAgain, "\r", .command), (.edit, ThreadStyle.edit, "\r", []), (.continueOn, PromptCommandStyle.continueOnNew, "\r", .shift)])
+        group([(.runAgain, PromptStyle.runAgain, "\r", .command), (.edit, ThreadStyle.edit, "\r", []), (.revert, ThreadStyle.revert, "", []), (.continueOn, PromptCommandStyle.continueOnNew, "\r", .shift)])
         group([(.keepAnswer, AnswerStyle.keepAsNote, "", []), (.keepThread, AnswerStyle.keepThreadAsNote, "", []), (.copyAnswer, AnswerStyle.copyAnswer, "", [])])
         group([(.delete, PromptCommandStyle.deleteFrom, "\u{8}", [])])
         return menu
@@ -721,7 +822,7 @@ final class RunBody: ScrolledBody, PageBody, AnswerPage {
         guard let responder = window?.firstResponder as? NSView, responder.isDescendant(of: self),
               event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command else { return super.performKeyEquivalent(with: event) }
         let half = (responder as? ReadText)?.turn
-        let typedIn = turnEditor.flatMap { responder === $0.textView ? turnSurface?.turn : nil }
+        let typedIn = turnEditor.flatMap { responder === $0.textView ? turnSurface?.turn : nil } ?? answering.flatMap { responder.isDescendant(of: $0.view) ? $0.surface.answer.turn : nil }
         switch event.keyCode {
         case 36, 76:
             if let turn = half?.id ?? typedIn { run(from: turn) } else { editor.promptParts?.runs?.run([prompt]) }
@@ -812,7 +913,7 @@ final class RunBody: ScrolledBody, PageBody, AnswerPage {
 
 /// What a turn's keys and menu do.
 enum TurnAct {
-    case runAgain, edit, continueOn, keepAnswer, keepThread, copyAnswer, copy, delete
+    case runAgain, edit, type, revert, continueOn, keepAnswer, keepThread, copyAnswer, copy, delete
 }
 
 /// A prompt's words typed in on its full page: those being written, or a turn's to be asked anew.

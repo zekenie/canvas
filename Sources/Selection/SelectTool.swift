@@ -184,14 +184,14 @@ extension SelectTool: Tool {
         }
         editor.selectionState?.clearItems()
         // A click on the only selected shape edits it, if its kind is edited in place and it can
-        // be (a locked one is only selected: a click isn't a try), on its label if it has one
+        // be (a locked one is only selected: a click isn't a try, unless it's on words that are read there), on its label if it has one
         // (tldraw's: a click on an arrow's body only selects it); a drag past the threshold moves it.
         // Not a click on what's drawn for it outside it (a title's pill), which isn't in its text,
         // nor the click that brings the window forward (as Finder's click-to-rename ignores it), nor one on a
         // kind whose double-click goes elsewhere: it may be the first half of one, and the second would land in the text.
         if isPlain, pointer.clickCount == 1, hit.isOnShape, !pointer.activatesWindow, wasOnlySelection, (definition as? any Editable)?.opensByEditing == true,
            editor.selectionState?.goings[record.kind] == nil,
-           onLabel || !(definition is any LabeledShape), !editor.isReadOnly(id) {
+           onLabel || !(definition is any LabeledShape), !editor.isReadOnly(id) || editor.opensToRead(id, at: pointer.world) {
             editor.session = PointingShapeSession(shapeID: id, press: pointer.view, didSelectOnPress: false,
                                                   brushesOnDrag: false, editsOnClick: true, onLabel: onLabel)
             return

@@ -57,9 +57,12 @@ public struct NeighborLight: Sendable {
     /// is the selector its query is given), or both. Shapes, by default. Hovering asks only those that serve shapes, of a shape or of
     /// the row of it under the pointer, and a row's list only those that serve rows.
     public var serves: NeighborSubjects
+    /// Whether the panel lists its matches under its title. False for one another light lists already, shown by other keys; such a
+    /// light stands after the listed ones in the registry, so a listed one's place in it is the same with it or without.
+    public var isListed: Bool
 
     public init(_ title: String, color: NSColor, keys: Modifiers = [], direction: NeighborDirection? = nil, serves: NeighborSubjects = .shapes,
-                query: @escaping @Sendable (String) -> String, between: (@Sendable (String) -> String)? = nil,
+                isListed: Bool = true, query: @escaping @Sendable (String) -> String, between: (@Sendable (String) -> String)? = nil,
                 caption: (@MainActor @Sendable (_ editor: CanvasEditor, _ subject: PartAddress, _ neighbor: ShapeID) -> String?)? = nil,
                 hops: (@Sendable (String) -> String)? = nil) {
         self.title = title
@@ -67,6 +70,7 @@ public struct NeighborLight: Sendable {
         self.keys = keys
         self.direction = direction
         self.serves = serves
+        self.isListed = isListed
         self.query = query
         self.between = between
         self.caption = caption
@@ -123,7 +127,7 @@ extension NeighborLights: ExtensionPoint {
     /// One light of those that serve shapes for each way: a told light has one color each way.
     public static func check(_ registry: Registry) throws(RegistryError) {
         var claimed: [NeighborDirection: String] = [:]
-        for light in registry.neighborLights where light.serves != .rows {
+        for light in registry.neighborLights where light.serves != .rows && light.isListed {
             guard let direction = light.direction else { continue }
             if let other = claimed.updateValue(light.title, forKey: direction) {
                 throw .invalid(point: "NeighborLights", reason: "\(other) and \(light.title) both run \(direction)")
@@ -142,26 +146,31 @@ extension PluginRegistrar {
     /// with `registrar.keyHint(…, while: .pointer)`, once for its keys, for the Keyboard Shortcuts
     /// window.
     ///
-    /// `direction` says which way it runs from its subject (`NeighborLight.direction`), for a told light.
+    /// `direction` says which way it runs from its subject (`NeighborLight.direction`), for a told light and for the lines a plugin
+    /// draws itself (`CanvasEditor.lineTint`). `isListed` false leaves it out of the panel's lists and a told light.
     ///
     /// `serves` says whether a shape, a row (a row selected: its panel's Connections tab), or both are what it's asked about: a light
     /// for rows is given `#S::part(R)`, and hovering never asks it. `hops`: the query of the shapes ⌘'s numbers go to (`NeighborLight.hops`),
     /// in this light's color; nil for a light they don't follow.
     public mutating func neighborLight(
         _ title: String, color: NSColor, keys: Modifiers = [], direction: NeighborDirection? = nil, serves: NeighborSubjects = .shapes,
+        isListed: Bool = true,
         query: @escaping @Sendable (String) -> String,
         between: (@Sendable (String) -> String)? = nil,
         caption: (@MainActor @Sendable (_ editor: CanvasEditor, _ subject: PartAddress, _ neighbor: ShapeID) -> String?)? = nil,
         hops: (@Sendable (String) -> String)? = nil
     ) {
-        contribute(NeighborLight(title, color: color, keys: keys, direction: direction, serves: serves, query: query, between: between, caption: caption, hops: hops),
+        contribute(NeighborLight(title, color: color, keys: keys, direction: direction, serves: serves, isListed: isListed, query: query, between: between, caption: caption, hops: hops),
                    to: NeighborLights.self)
     }
 }
 
 extension Registry {
     /// The lights plugins gave, in order.
-    public var neighborLights: [NeighborLight] { contributions(to: NeighborLights.self).map(\.value) }
+    public var neighborLights: [NeighborLight] {
+        let all = contributions(to: NeighborLights.self).map(\.value)
+        return all.filter(\.isListed) + all.filter { !$0.isListed }
+    }
 }
 
 /// The plugin: a service that follows what's hovered and asks the engine (`ReachState`), another that numbers what's beside the

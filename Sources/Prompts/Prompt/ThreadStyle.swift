@@ -77,7 +77,9 @@ enum ThreadStyle {
     static let before = "Before", now = "Now", changed = "changed", fromBefore = "from before your change"
     static let notSignedIn = "Not signed in to Claude", notSignedInID = CardNotice.settings
     static let turnOver = "Turn Over"
+    /// An answer the person wrote over: under it, its step, and the item that puts what came back.
+    static let edited = "edited", editAnswer = "Edit Answer", revert = "Revert to Original", answer = "Answer"
     /// The steps that make room for how a card is looked at.
-    static let showBefore = "Show Before", showNow = "Show Now", open = "Open", makeRoom = "Make Room"
+    static let showBefore = "Show Before", showNow = "Show Now", open = "Open", close = "Close", makeRoom = "Make Room"
     static func earlier(_ count: Int) -> String { "\(count) earlier turn\(count == 1 ? "" : "s")" }
 }

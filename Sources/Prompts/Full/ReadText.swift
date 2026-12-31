@@ -2,8 +2,8 @@ import AppKit
 import Canvas
 import Mentions
 
-/// Words on a full page that are selected and copied and not typed in. Escape, ⌘↑ and Tab leave it as its page says; where they're a turn's,
-/// the turn's keys and menu are on them.
+/// Words on a full page that are selected and copied; an answer's are typed in where they're pressed (`PageAnswerSurface`). Escape, ⌘↑ and Tab leave
+/// it as its page says; where they're a turn's, the turn's keys and menu are on them.
 final class ReadText: NSTextView {
     /// The half of a turn these words are: yours, or the answer of one of its runs.
     struct Turn: Equatable {
@@ -20,11 +20,14 @@ final class ReadText: NSTextView {
     var act: (@MainActor (Turn, TurnAct) -> Void)?
     /// The turn's menu; `selected` where some of the words are, which Copy is of.
     var offer: (@MainActor (Turn, _ selected: Bool) -> NSMenu?)?
+    /// A press on them that something else takes, there: typing in an answer starts with it.
+    var pressed: (@MainActor (NSEvent) -> Bool)?
     /// The answer these words were last laid from, so it isn't laid again while it says the same.
     var answer: (words: String, width: CGFloat, sheet: PageSheet)?
 
     convenience init() {
         self.init(frame: .zero)
+        textContainer?.replaceLayoutManager(CodeGrounds(PageStyle.codeFill))
         isEditable = false
         isSelectable = true
         isRichText = false
@@ -132,6 +135,7 @@ final class ReadText: NSTextView {
     private var isPointing = false
 
     override func mouseDown(with event: NSEvent) {
+        if pressed?(event) == true { return }
         isPointing = true
         defer { isPointing = false }
         super.mouseDown(with: event)
@@ -150,15 +154,24 @@ final class ReadText: NSTextView {
         return offered
     }
 
+    /// Shows words that may have grown: what's selected stays selected where the words before its end are as they were.
+    private func showKeepingSelection(_ text: NSAttributedString) {
+        let old = string as NSString, selected = selectedRange()
+        textStorage?.setAttributedString(text)
+        let end = NSMaxRange(selected), new = string as NSString
+        let isSame = end <= min(old.length, new.length) && old.substring(to: end) == new.substring(to: end)
+        setSelectedRange(isSame ? selected : NSRange())
+    }
+
     override func cancelOperation(_: Any?) { leave?() }
     override func insertTab(_: Any?) { walk?(true) }
     override func insertBacktab(_: Any?) { walk?(false) }
     override func keyDown(with event: NSEvent) {
         let held = event.modifierFlags.intersection([.command, .shift, .option, .control])
         if let turn, let act {
-            // ↩ on your words edits them; an answer's are selected already.
+            // ↩ types in them: yours to be asked again, an answer's as they stand.
             switch (event.keyCode, held) {
-            case (36, []), (76, []): if turn.run == nil { return act(turn, .edit) }
+            case (36, []), (76, []): return act(turn, turn.run == nil ? .edit : .type)
             case (36, .shift), (76, .shift): return act(turn, .continueOn)
             case (51, []), (117, []): return act(turn, .delete)
             default: break
@@ -170,6 +183,47 @@ final class ReadText: NSTextView {
         case 53: leave?()
         case 126 where held.contains(.command): leave?()
         default: super.keyDown(with: event)
+        }
+    }
+}
+
+/// Fills behind code as a card does, and what types in it: as tall as its letters and no wider, where a layout manager's own fill is the whole line's.
+private final class CodeGrounds: NSLayoutManager {
+    private let fill: NSColor
+    private var origin = CGPoint.zero
+
+    init(_ fill: NSColor) {
+        self.fill = fill
+        super.init()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func drawBackground(forGlyphRange glyphs: NSRange, at origin: NSPoint) {
+        self.origin = origin
+        super.drawBackground(forGlyphRange: glyphs, at: origin)
+    }
+
+    override func fillBackgroundRectArray(_ rects: UnsafePointer<NSRect>, count: Int, forCharacterRange characters: NSRange, color: NSColor) {
+        guard color == fill, let storage = textStorage, let drawn = NSGraphicsContext.current?.cgContext else {
+            return super.fillBackgroundRectArray(rects, count: count, forCharacterRange: characters, color: color)
+        }
+        // To the part of a pixel, as a card's is: the layout manager's own takes in whole ones.
+        drawn.saveGState()
+        defer { drawn.restoreGState() }
+        drawn.setShouldAntialias(true)
+        let code = glyphRange(forCharacterRange: characters, actualCharacterRange: nil)
+        enumerateLineFragments(forGlyphRange: code) { line, _, container, glyphs, _ in
+            let part = NSIntersectionRange(glyphs, code), last = self.characterIndexForGlyph(at: NSMaxRange(part) - 1)
+            guard part.length > 0, let font = storage.attribute(.font, at: last, effectiveRange: nil) as? NSFont else { return }
+            var box = self.boundingRect(forGlyphRange: part, in: container)
+            // The space a line is broken at reaches to the line's end.
+            if (storage.string as NSString).character(at: last) == 32 {
+                box.size.width = line.minX + self.location(forGlyphAt: NSMaxRange(part) - 1).x + font.advancement(forCGGlyph: self.cgGlyph(at: NSMaxRange(part) - 1)).width - box.minX
+            }
+            let baseline = line.minY + self.location(forGlyphAt: part.location).y
+            drawn.fill(CGRect(x: box.minX + self.origin.x, y: baseline - font.ascender + self.origin.y, width: box.width, height: font.ascender - font.descender))
         }
     }
 }

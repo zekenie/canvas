@@ -49,6 +49,7 @@ struct KindLine: Decodable {
         expectEqual(link.naming, "none")
 
         expectEqual(json["edgeTypes"], [["type": "stands-for", "summary": "from a shape to each shape it stands for"],
+                                        ["type": "page-link", "summary": "from a page to each file or note its words link to or pull from"],
                                         ["type": "wire", "summary": "a link, from the shape it starts on to the shape it ends on"]])
 
         let words = try require(json["words"]?.arrayValue)

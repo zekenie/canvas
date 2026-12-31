@@ -2,8 +2,8 @@ import Canvas
 import Foundation
 import Mentions
 
-// What has changed since a prompt's turns were asked, worked out from what each run was sent (`prompt-answers`) against the file as it is.
-// Nothing of it is stored and no dates are read, so it can't disagree with a page, and undoing an edit takes it back.
+// What has changed since a prompt's turns were asked, worked out from what each run was sent (`prompt-answers`), the answers before it among
+// that, against the file as it is. Nothing of it is stored and no dates are read, so it can't disagree with a page, and undoing an edit takes it back.
 
 struct PromptSince: Equatable {
     /// The places among each turn's runs of those that were sent something whose words differ now: of both sides of the talk.
@@ -120,9 +120,22 @@ extension CanvasEditor {
             }
             return Self.message(turn.text, filled: filled, words: said, notes: noteWords(filled)) != message
         }
-        for turn in card.everyTurn {
-            for (place, answer) in kept[turn.id].enumerated() where !answer.passed && !answer.text.isEmpty && isOld(answer, to: turn) {
-                since.old[turn.id, default: []].insert(place)
+        /// Whether an answer before it that it went on from says other words than went with it: the person wrote over one since, or put one back.
+        func isOld(_ answer: PromptAnswer, after earlier: ArraySlice<PromptTurn>) -> Bool {
+            var place = answer.from
+            for turn in earlier.reversed() {
+                if turn.edit(of: place).map(KeptAnswers.id) != answer.went[turn.id.description] { return true }
+                let answers = kept[turn.id]
+                place = answers.indices.contains(place) ? answers[place].from : 0
+            }
+            return false
+        }
+        let parting = card.before?.parting(among: card.turns.count) ?? 0
+        for (side, start) in [(card.turns, 0), (card.turns.prefix(parting) + (card.before?.turns ?? []), parting)] {
+            for index in start..<side.count {
+                let turn = side[index]
+                for (place, answer) in kept[turn.id].enumerated() where !answer.passed && !answer.text.isEmpty
+                    && (isOld(answer, to: turn) || isOld(answer, after: side[..<index])) { since.old[turn.id, default: []].insert(place) }
             }
         }
         let given = card.turns.compactMap { turn in Self.given(turn.id, kept: kept).map { (turn: turn.id, files: $0) } }
@@ -149,15 +162,19 @@ extension CanvasEditor {
     /// A card a turn held that says something else than it did when the turn was asked: by the next turn that held it, or as it is now.
     private func cardChanges(_ card: PromptCard, isBefore: Bool, into since: inout PromptSince) {
         struct Held: Hashable {
-            let card: ShapeID
+            let answer: CardAnswer
             let isWords: Bool
+        }
+        /// What of a card a turn held: a prompt's one answer, where that's what was put in it.
+        func value(_ heard: PromptHeard, in turn: PromptTurn) -> PromptValue {
+            turn.blanks.lazy.flatMap(\.values).first { $0.card == heard.card } ?? PromptValue(card: heard.card, label: heard.name)
         }
         var now: [Held: (words: String?, sent: String)?] = [:]
         /// What a card would send now, as it did for a turn: a note in a row its words, any other its words under its title. Nil where it
         /// has gone, or has none to give.
-        func current(_ heard: PromptHeard) -> (words: String?, sent: String)? {
+        func current(_ heard: PromptHeard, _ value: PromptValue) -> (words: String?, sent: String)? {
             // By the way it was held too: one turn has a note's words and another its pill, and they don't say the same.
-            let key = Held(card: heard.card, isWords: heard.words != nil)
+            let key = Held(answer: value.answer, isWords: heard.words != nil)
             if let found = now[key] { return found }
             var found: (words: String?, sent: String)?
             if file.record(heard.card) == nil {
@@ -165,7 +182,7 @@ extension CanvasEditor {
             } else if heard.words != nil {
                 let words = noted(heard.card) ?? ""
                 found = (words, KeptAnswers.id(of: words))
-            } else if case .success(let words) = sentWords(of: heard.card) {
+            } else if case .success(let words) = sentWords(of: value) {
                 found = (nil, KeptAnswers.id(of: words.titled))
             }
             now[key] = .some(found)
@@ -173,10 +190,13 @@ extension CanvasEditor {
         }
         for (index, turn) in card.turns.enumerated() {
             for heard in turn.heard where !heard.sent.isEmpty {
-                // Only one held in the same way says what it was then: a note in a row, or a card's pill.
-                let next = card.turns[(index + 1)...].lazy.compactMap { $0.heard.first { $0.card == heard.card && ($0.words == nil) == (heard.words == nil) } }.first
+                // Only one held in the same way says what it was then: a note in a row, a card's pill, or the same answer of a prompt.
+                let held = value(heard, in: turn)
+                let next = card.turns[(index + 1)...].lazy.compactMap { turn in
+                    turn.heard.first { $0.card == heard.card && ($0.words == nil) == (heard.words == nil) && value($0, in: turn).answer == held.answer }
+                }.first
                 if next == nil, isBefore { continue }
-                guard let after = next.map({ (words: $0.words, sent: $0.sent) }) ?? current(heard), after.sent != heard.sent else { continue }
+                guard let after = next.map({ (words: $0.words, sent: $0.sent) }) ?? current(heard, held), after.sent != heard.sent else { continue }
                 var added = 0, removed = 0, shown: [PromptChange.Line] = []
                 // Only a note's words were kept as words: of any other card there's no saying which lines.
                 if let old = heard.words, let new = after.words {

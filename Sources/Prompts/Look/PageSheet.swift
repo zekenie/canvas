@@ -143,6 +143,65 @@ struct PageSheet {
         height = y + PageStyle.bottom
     }
 
+    /// Where each place a hover tells apart is (`PageRows`), from the card's corner, as wide as the card: a folded page's heading
+    /// rows, each with its open section under it, and the lines before the first that name something; a page shown whole, its
+    /// lines that are places, each heading with its section's lines but those. Each is as low as its letters are in it
+    /// (`PageStyle.low`), so what bands one, or rings it at a light's far end, has them in its middle.
+    func pointed(in file: SkillFile) -> [PartFrame] {
+        guard fold != .line, file.isPage, !lines.isEmpty || !headings.isEmpty else { return [] }
+        let rows = Self.rows(of: file.text)
+        func across(_ top: CGFloat, _ height: CGFloat) -> CGRect { CGRect(x: 0, y: top + PageStyle.low, width: width, height: height) }
+        let byLine = Dictionary(rows.rows.map { ($0.line, $0) }, uniquingKeysWith: { first, _ in first })
+        if isFolded {
+            let preamble = lines.compactMap { line -> PartFrame? in
+                guard line.slot == .chunk(.preamble), let index = line.index, let row = byLine[index] else { return nil }
+                return PartFrame(id: row.id, rect: across(line.origin.y, line.height))
+            }
+            return preamble + headings.map { heading in
+                let body = slots[.chunk(.section(heading.index))]?.rect.maxY ?? heading.rect.maxY
+                return PartFrame(id: PageRows.id(heading: heading.anchor), rect: across(heading.rect.minY, heading.rect.height),
+                                 under: heading.isOpen ? max(0, body - heading.rect.maxY) : 0)
+            }
+        }
+        var found: [(row: PageRows.Row, top: CGFloat, height: CGFloat)] = lines.compactMap { line in
+            line.index.flatMap { byLine[$0] }.map { ($0, line.origin.y, line.height) }
+        }
+        found.sort { $0.top < $1.top }
+        let end = lines.map { $0.origin.y + $0.height }.max() ?? 0
+        var section: PageRows.Row?
+        return found.indices.flatMap { at -> [PartFrame] in
+            let (row, top, height) = found[at]
+            let rest = max(0, (at + 1 < found.count ? found[at + 1].top : end) - top - height)
+            if row.heading != nil { section = row }
+            guard row.heading == nil, let section, rest > 0 else { return [PartFrame(id: row.id, rect: across(top, height), under: row.heading == nil ? 0 : rest)] }
+            // What follows a line that is a place of its own is the section's still. Its heading is the first of its frames, so where it is.
+            return [PartFrame(id: row.id, rect: across(top, height)), PartFrame(id: section.id, rect: across(top + height, rest))]
+        }
+    }
+
+    /// The same `by` further down: an answer's, from its card's corner.
+    func moved(down by: CGFloat) -> PageSheet {
+        func down(_ rect: CGRect) -> CGRect { rect.offsetBy(dx: 0, dy: by) }
+        var sheet = self
+        sheet.marks = marks.map { mark in
+            switch mark {
+            case .fill(let rect, let color, let radius): .fill(down(rect), color, radius: radius)
+            case .dashed(let rect, let color, let radius): .dashed(down(rect), color, radius: radius)
+            case .text(let words, let rect): .text(words, down(rect))
+            case .chevron(let rect, let isOpen): .chevron(down(rect), isOpen: isOpen)
+            case .picture(let picture, let rect): .picture(picture, down(rect))
+            }
+        }
+        sheet.lines = lines.map { Line(index: $0.index, slot: $0.slot, line: $0.line, origin: CGPoint(x: $0.origin.x, y: $0.origin.y + by), width: $0.width, height: $0.height) }
+        sheet.slots = slots.mapValues { SlotFrame(rect: down($0.rect), lines: $0.lines) }
+        sheet.headings = headings.map { Heading(index: $0.index, anchor: $0.anchor, title: $0.title, isOpen: $0.isOpen, rect: down($0.rect)) }
+        (sheet.addField, sheet.nameLine, sheet.descriptionTurn) = (addField.map(down), nameLine.map(down), descriptionTurn.map(down))
+        sheet.more = more.map { (down($0.rect), $0.words) }
+        sheet.asked = asked.map { ($0.piece, CGPoint(x: $0.origin.x, y: $0.origin.y + by)) }
+        sheet.height += by
+        return sheet
+    }
+
     /// How far under the card's top the middle of its first line's letters is.
     var entry: CGFloat {
         if let nameLine { return nameLine.midY + PageStyle.low }
@@ -675,6 +734,17 @@ extension PageSheet {
         if pages.count >= 16 { pages.removeFirst() }
         pages.append((source, page))
         return page
+    }
+
+    private static var places: [(source: String, rows: PageRows)] = []
+
+    /// A page's places, read once too: the pointer asks for them at every point it passes on the card.
+    static func rows(of source: String) -> PageRows {
+        if let found = places.lastIndex(where: { isSameBytes($0.source, source) }) { return places[found].rows }
+        let rows = PageRows(read(source))
+        if places.count >= 16 { places.removeFirst() }
+        places.append((source, rows))
+        return rows
     }
 
     private static let command = try! NSRegularExpression(pattern: "!`[^`]+`")

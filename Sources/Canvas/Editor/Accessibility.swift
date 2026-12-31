@@ -183,7 +183,7 @@ extension CanvasEditor {
         guard let record = shape(inFile: address.shape) else { return nil }
         let shape = accessibleDescription(of: record).name
         guard let id = address.part else { return shape }
-        guard let part = registry.parts(of: record)?.first(where: { $0.id == id }) else { return nil }
+        guard let part = registry.pointedRows(of: record)?.first(where: { $0.id == id }) else { return nil }
         return part.isNamedAlone ? part.name : Style.partInShape(part.name, shape)
     }
 

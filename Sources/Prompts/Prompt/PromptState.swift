@@ -104,8 +104,10 @@ final class PromptState: PromptSending {
     var walkedOutOf: (prompt: ShapeID, row: String, place: ThreadPlace)?
     /// The row of an answer the keys opened one of several runs from: going back to them all, they're on it again.
     private var openedRun: (prompt: ShapeID, row: String)?
-    /// The answer whose words are being selected.
-    weak var reader: AnswerReadingView?
+    /// The answer whose words are typed in on its card, the part of it that is, and how many turns were folded over it as that began; read there,
+    /// where it can't be typed in.
+    private var answering: (answer: AnswerPlace, editing: PageEditing, folded: Int)?
+    weak var answerEditor: AnswerEditor?
     /// The `{{name}}` its caret is in or beside, whose row is lit.
     var typedBlank: String? { didSet { if typedBlank != oldValue { editor.setNeedsDisplay() } } }
     private var listing: Task<Void, Never>?
@@ -190,12 +192,12 @@ final class PromptState: PromptSending {
         }
         if !card.text.isBlank { return PromptPress(.reply, only: thread.picked) }
         let last = thread.visible.last ?? card.turns.count - 1
-        let shown = thread.shown(at: last).compactMap { if case .ended(let outcome) = $0.phase { outcome } else { nil } }
+        let shown = thread.shown(at: last).compactMap { run -> AnswerOutcome? in if case .ended(let outcome) = run.phase { run.isWhole ? .finished : outcome } else { nil } }
         if shown.contains(.failed) {
             // Where some of its runs worked, they stay, and those that failed are asked again where they stand.
             let only = only(last, thread), runs = thread.runs[last]
-            let failed = runs.indices.filter { runs[$0].phase == .ended(.failed) && !runs[$0].isPassed && (only == nil || only == $0) }
-            let isPartly = runs.contains { $0.phase != .ended(.failed) && !$0.isPassed }
+            let failed = runs.indices.filter { runs[$0].isFailed && !runs[$0].isPassed && (only == nil || only == $0) }
+            let isPartly = runs.contains { !$0.isFailed && !$0.isPassed }
             // While the rest run, the button waits for them all, but in the thread of one that's opened.
             return PromptPress(.retry, turn: card.turns[last].id, only: only, places: isPartly && (only != nil || !isRunning(prompt)) ? failed : [])
         }
@@ -302,10 +304,7 @@ final class PromptState: PromptSending {
     }
 
     /// A turn's runs as they are now: those under way, or what's kept of them.
-    private func runs(of turn: PartID, on prompt: ShapeID) -> [PromptRun] {
-        if let live = editor.promptBoard?.runs(of: prompt), live.turn == turn { return live.runs }
-        return editor.file.answers(to: turn).map(PromptRun.init)
-    }
+    private func runs(of turn: PartID, on prompt: ShapeID) -> [PromptRun] { editor.promptRuns(of: turn, on: prompt) }
 
     func isRunning(_ prompt: ShapeID) -> Bool { editor.promptBoard?.standing(of: prompt) == .running }
 
@@ -499,19 +498,23 @@ final class PromptState: PromptSending {
     func type(in prompt: ShapeID, at turn: PartID?) {
         guard typed != prompt || typedTurn != turn else { return }
         (typed, typedTurn) = (prompt, turn)
-        if opened?.prompt != prompt { close() }
+        if opened?.prompt != prompt || turn == nil { close() }
         opened = turn.map { (prompt, $0, editor.shape(inFile: prompt)?.typed(as: PromptCard.self)?.props.text ?? "") }
         watchOpened()
         typingDidChange(prompt)
         // A turn that's opened shows its rows.
-        editor.service(PromptRoom.self)?.make(for: prompt, as: ThreadStyle.edit)
+        let room = editor.service(PromptRoom.self)
+        if turn != nil { room?.typing(in: prompt) }
+        room?.make(for: prompt, as: ThreadStyle.edit)
     }
 
     /// Folds the turn that's opened back to what was sent, but for words that were changed.
     func close() {
         guard let was = opened else { return }
         opened = nil
-        if editor.shape(inFile: was.prompt) != nil { typingDidChange(was.prompt) }
+        guard editor.shape(inFile: was.prompt) != nil else { return }
+        editor.service(PromptRoom.self)?.leave(was.prompt)
+        typingDidChange(was.prompt)
     }
 
     /// Its card isn't the one that's selected any more, and nothing held may yet be let go on it.
@@ -532,6 +535,30 @@ final class PromptState: PromptSending {
         }
     }
 
+    /// Which part of an answer is typed in, and how many lines it has, for its card to be laid out with; none once it's over.
+    func type(in answer: AnswerPlace, _ editing: PageEditing) {
+        guard answering?.answer != answer || answering?.editing != editing else { return }
+        answering = (answer, editing, folded(on: answer.prompt) ?? PromptMetrics.shown(of: answer.prompt, in: editor)?.thread.folded ?? 0)
+        editor.shapesDidChangeLayout([answer.prompt])
+    }
+
+    /// How many turns stay folded while an answer is typed in, so that the words don't move as it grows; nil while none is.
+    func folded(on prompt: ShapeID) -> Int? { answering.flatMap { $0.answer.prompt == prompt ? $0.folded : nil } }
+
+    /// What's typed in of a turn's answers.
+    func answering(_ turn: PartID, on prompt: ShapeID) -> (run: Int, editing: PageEditing)? {
+        answering.flatMap { $0.answer.prompt == prompt && $0.answer.turn == turn ? ($0.answer.run, $0.editing) : nil }
+    }
+
+    /// The answer's words are left: how many turns are folded follows from it as it is now, and what the typing pushed goes back as far as that
+    /// makes its card shorter.
+    func stopAnswering(on prompt: ShapeID) {
+        if opened?.prompt != prompt { editor.service(PromptRoom.self)?.leave(prompt) }
+        guard answering?.answer.prompt == prompt else { return }
+        answering = nil
+        editor.shapesDidChangeLayout([prompt])
+    }
+
     /// A turn's words are no longer open on its page.
     func stopTyping(in prompt: ShapeID) {
         guard typed == prompt else { return }
@@ -546,12 +573,12 @@ final class PromptState: PromptSending {
         editor.shapesDidChangeLayout([prompt])
     }
 
-    /// An answer's words as the card has them now, and how far down it; nil with none to read.
-    func answer(of turn: PartID, on prompt: ShapeID) -> (sheet: PageSheet, top: CGFloat)? {
+    /// An answer's words as the card has them now, how far down it, which of the turn's runs it is, and whether it's faint; nil with none to read.
+    func answer(of turn: PartID, on prompt: ShapeID) -> (sheet: PageSheet, top: CGFloat, run: Int, isDim: Bool)? {
         guard let record = editor.document[prompt]?.typed(as: PromptCard.self) else { return nil }
         let metrics = PromptMetrics(record, in: editor.shapeContext)
         guard metrics.back == nil, let placed = metrics.thread[turn], let sheet = placed.turn.sheet else { return nil }
-        return (sheet, placed.y + placed.turn.top)
+        return (sheet, placed.y + placed.turn.top, placed.turn.place ?? 0, placed.isAskedAnew || placed.isAfter)
     }
 
     /// Reads one of several runs of a turn; a later turn's that went on from it is read with it.
@@ -733,6 +760,7 @@ extension PromptState: EditorService {
         (justLeft, cameFrom) = (cameFrom, nil)
         opening = nil
         stopTyping(in: id)
+        stopAnswering(on: id)
     }
 
     func boardWasPressed(in editor: CanvasEditor) { takeBack() }
@@ -822,7 +850,7 @@ extension PromptState: EditorService {
         }
     }
 
-    /// The answers of a prompt pasted from another file stayed there: it has what was first asked, to be asked here, and none of the talk that followed.
+    /// The answers of a prompt pasted from another file stayed there (`PromptCard.startOver`).
     private func startStrangers(among changes: ChangeSet) {
         let new = changes.added.union(changes.elsewhere).filter { id in
             changes.before(id) == nil && editor.shape(inFile: id)?.typed(as: PromptCard.self)?.props.everyTurn.isEmpty == false
@@ -837,12 +865,7 @@ extension PromptState: EditorService {
             guard let editor else { return }
             editor.transact(on: editor.undoHistory.openBoard ?? editor.board) { transaction in
                 for id in strangers {
-                    transaction.update(inFile: id) { record in
-                        guard var prompt = record.typed(as: PromptCard.self), let first = prompt.props.turns.first ?? prompt.props.before?.turns.first else { return }
-                        (prompt.props.text, prompt.props.blanks) = (first.text, first.blanks)
-                        (prompt.props.turns, prompt.props.edits, prompt.props.before) = ([], [], nil)
-                        record = AnyShapeRecord(prompt)
-                    }
+                    transaction.update(inFile: id) { $0.modify(as: PromptCard.self) { $0.props.startOver() } }
                 }
             }
         }
@@ -859,7 +882,7 @@ extension PromptState: EditorService {
         // with every word that comes.
         forget { prompt, reads in reads.shapes.contains { $0 != prompt && ids.contains($0) } }
         // Its turns' pills may be what changed, which whoever names them is still taking in.
-        if let reader, ids.contains(reader.prompt) { editor.onceSettled { [weak reader] in reader?.follow() } }
+        if let answerEditor, ids.contains(answerEditor.shapeID) { editor.onceSettled { [weak answerEditor] in answerEditor?.follow() } }
     }
 }
 

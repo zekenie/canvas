@@ -163,6 +163,7 @@ In the guide, `docs/plugin-system.md`: [Undo](../plugin-system.md#undo).
   meta, the stacking key and the container. A part a step had as the commit found it becomes what the commit left; one somebody changed stays.
   So a card a meeting's move carried along still undoes to the slot it was given, and a step left with nothing is dropped (`lastRun` and the newest with it).
   What stays on a board lets go of what the outside takes from it, and what is taken of what stays: a binding, or a container.
+  What's kept of the room open shapes took (`RoomTaken`) is each moment's own, less what the news moved or took ([containers](containers.md)).
   A commit that would take out of the file a board a step was made on or reached commits nothing; `undoHistory.needsBoard(of:)` asks ahead,
   for the card's board and every board under it, an empty one too.
   A kept `FileState` takes it in too (`editor.takingIn(changes, into:)`, by the same `taken(into:)`):

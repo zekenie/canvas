@@ -168,6 +168,17 @@ private let drawn = #"""
         expectEqual(thread?["answer"], "Keep the zoom")
         expectEqual(thread?["turns"], .array([.object(["you": "Write one, please.", "claude": "Keep the zoom when a board reopens"]),
                                               .object(["you": "Shorter", "claude": "Keep the zoom"])]))
+        // An answer the person wrote over is what every way of reading it has, and one they made something of didn't fail.
+        desk.editor.transact { $0.update(prompt, as: PromptCard.self) { $0.props.turns[0].edited = [EditedAnswer(text: "Hold the zoom")] } }
+        desk.editor.transact { $0.update(another, as: PromptCard.self) { $0.props.turns[0].edited = [EditedAnswer(text: "By hand")] } }
+        let edited = try desk.rows("prompt-card:answered"), first = edited.first { $0["title"] == "Try" }
+        expectEqual(first?["answer"], "Keep the zoom")
+        expectEqual(first?["turns"]?.arrayValue?.first, .object(["you": "Write one, please.", "claude": "Hold the zoom"]))
+        expectEqual(edited.first { $0["title"] == "Another" }?["answer"], "By hand")
+        expectEqual(try desk.titles("prompt-card:failed"), [])
+        try desk.says("count({prompt-card:finished})", "\"answer\": 2")
+        desk.editor.transact { $0.update(prompt, as: PromptCard.self) { $0.props.turns[0].edited = [] } }
+        desk.editor.transact { $0.update(another, as: PromptCard.self) { $0.props.turns[0].edited = [] } }
         // A turn that was asked is read as it went, whatever its note says since.
         try desk.draw(#"sticky-note "tone" text: "plainly""#)
         try desk.draw(#"prompt-card "Say" text: "Say it {{tone}}.""#)

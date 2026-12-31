@@ -438,8 +438,8 @@ let parts: KeyValuePairs<String, [String]> = [
     "Prompts/Page": ["Model", "Look"],
     "Prompts/Folder": ["Model", "Look"],
     "Prompts/Pull": ["Model", "Look", "Page"],
-    "Prompts/Prompt": ["Model", "Look"],
-    "Prompts/Run": ["Model", "Look", "Prompt"],
+    "Prompts/Prompt": ["Model", "Look", "Page"],
+    "Prompts/Run": ["Model", "Look", "Page", "Prompt"],
     "Prompts/Container": ["Model", "Look", "Page", "Folder"],
     "Prompts/Full": ["Model", "Look", "Page", "Pull", "Prompt", "Run"],
     // Calendars: what a file keeps of a calendar, what the calendar says, where a day has things and what a reading changes (pure); asking the
@@ -585,7 +585,7 @@ let package = Package(
         // GitHub: pull requests, stacks, repositories and searches as cards that say whose turn it is, asked of the person's own `gh`.
         .target(name: "GitHub", dependencies: ["Adornments", "Automation", "Boards", "Canvas", "CanvasRPC", "Clipboard", "Connections", "ContextMenus", "DetailPanel", "Draw", "Drawings", "Find", "Keyboard", "Mentions", "Palette", "Programs", "Queries", "QueryLanguage", "Scheduling", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology"]), // layer: product
         // Prompts: a skill (a SKILL.md and its files) as a region of the board, its pages read and written there, and prompts that try it.
-        .target(name: "Prompts", dependencies: ["Adornments", "Canvas", "CanvasRPC", "Connections", "ContextMenus", "DetailPanel", "Find", "FormulaWords", "Formulas", "FullPage", "Geometry", "Keyboard", "LanguageModels", "Mentions", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology", "Types"]), // layer: product
+        .target(name: "Prompts", dependencies: ["Adornments", "Canvas", "CanvasRPC", "Connections", "ContextMenus", "DetailPanel", "Find", "FormulaWords", "Formulas", "FullPage", "Geometry", "Keyboard", "LanguageModels", "Mentions", "Neighbors", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology", "Types"]), // layer: product
         // Calendars: days and their meetings as cards that stay where the person's calendar has them, each with a board of its own.
         .target(name: "Calendars", dependencies: ["Adornments", "Boards", "Canvas", "CanvasRPC", "Chrome", "Connections", "ContextMenus", "DetailPanel", "Find", "Geometry", "Keyboard", "Mentions", "Moving", "Palette", "Publishing", "Scheduling", "Selection", "SlashCommands", "TableOfContents", "Titles"]), // layer: product
 

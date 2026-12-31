@@ -376,6 +376,8 @@ extension PromptWalk {
     static let first = "Update zoom persistence logic\n\nStores the zoom level on close and restores it on load."
     static let shorter = "Keep the zoom when a board reopens"
     static let second = "A board opens at the zoom you left it at\n\nIt used to go back to 100% every time, so you lost your place."
+    /// What the person puts at the end of it.
+    static let added = " It’s kept with the board."
 
     func tryIt() throws {
         try step("Pull out a prompt") {
@@ -500,6 +502,16 @@ extension PromptWalk {
             expectEqual(turns.count, 1)
             expect(editor.shapeParts(of: prompt).contains { $0.title == "Before" }, "\(editor.shapeParts(of: prompt).map(\.title))")
         }
+        try step("Put the answer right") {
+            try press("Claude: A board opens", of: prompt, titled: "Prompt")
+            w.press(Chord(.down, .command))
+            w.type(Self.added)
+            try shoot("Put the answer right", "typing")
+            w.press(.escape)
+            expectEqual(turns.last?.edited.map(\.text), [Self.second + Self.added])
+            expect(said.contains(Self.added) && said.contains("edited"), said)
+            w.look(at: [prompt])
+        }
     }
 
     private func held(_ blank: String) -> [ShapeID] {
@@ -529,7 +541,7 @@ extension PromptWalk {
                 w.press(.return)
             }
             let made = try require(w.shapes(StickyNote.kind).first { !before.contains($0.id) }?.id, "a note, \(editor.document.shapes.map(\.kind))")
-            expectEqual(words(made), Self.second)
+            expectEqual(words(made), Self.second + Self.added)
             w.look(at: [prompt, made])
         }
         try step("Add it to a note you have") {
@@ -543,7 +555,7 @@ extension PromptWalk {
                 w.type("What")
                 w.press(.return)
             }
-            expectEqual(words(note), before + "\n\n" + Self.second)
+            expectEqual(words(note), before + "\n\n" + Self.second + Self.added)
             w.look(at: [prompt, note])
         }
     }
@@ -712,6 +724,6 @@ private struct SavedFolder: Equatable {
         defer { play.w.board.close() }
         try play.all()
         // All but what's no change to the board: what's sent, a turn asked again, an answer to a question, a run refused.
-        expectEqual(play.takenBack, 26)
+        expectEqual(play.takenBack, 27)
     },
 ])

@@ -3,6 +3,7 @@ paths:
   - "Sources/Canvas/Model/Containment.swift"
   - "Sources/Canvas/Model/Settling.swift"
   - "Sources/Canvas/Model/MakingRoom.swift"
+  - "Sources/Canvas/Model/GivingRoom.swift"
   - "Sources/Canvas/Model/Admission.swift"
   - "Sources/Canvas/Tools/DropTargets.swift"
   - "Tests/CanvasTests/AdmissionTests.swift"
@@ -12,6 +13,7 @@ paths:
   - "Tests/CanvasTests/ContainerTests.swift"
   - "Tests/CanvasTests/SettlingTests.swift"
   - "Tests/CanvasTests/MakingRoomTests.swift"
+  - "Tests/CanvasTests/GivingRoomTests.swift"
   - "Tests/CompositionTests/MakingRoomShippedTests.swift"
   - "Tests/CanvasTesting/Piles.swift"
   - "Tests/CanvasTests/EnclosingTests.swift"
@@ -37,6 +39,7 @@ Details: [docs/topics/containers.md](../../docs/topics/containers.md), 33k chara
 - Without a `ShapeContaining` kind none of it runs; on a board without containers a drop commits nothing more.
 - The pushed are translated (`translate`): a container carries what it holds and arrows bound to them follow.
 - Making room returns what it moved and by how far, and adds it to `madeRoom` (public; what `canvas draw`'s report reads).
+- What opens in place says so (`MakesRoomAsItGrows.opened(_:)`, `turnedInPlace`): closed, it gives back what it pushed, by the file's record (`RoomTaken`); shrinking otherwise pulls nothing up.
 - Tests use CanvasTesting's `Corral` (`CorralsPlugin`), which names no kind.
 
 ## Sections

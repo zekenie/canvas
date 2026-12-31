@@ -111,6 +111,12 @@ extension PromptCard {
     /// Every turn it holds, those of Before first: what their answers are kept by.
     var everyTurn: [PromptTurn] { (before?.turns ?? []) + turns }
 
+    /// Changes one of its turns, on whichever side of the talk it is.
+    mutating func change(_ turn: PartID, _ body: (inout PromptTurn) -> Void) {
+        if let at = turns.firstIndex(where: { $0.id == turn }) { body(&turns[at]) }
+        else if let at = before?.turns.firstIndex(where: { $0.id == turn }) { body(&before!.turns[at]) }
+    }
+
     /// The card with the side that's looked at as its turns, and the other as what's Before: for reading only.
     func sided(_ showsBefore: Bool) -> PromptCard {
         guard showsBefore, let before, before.from <= turns.count else { return self }
@@ -138,8 +144,8 @@ extension PromptCard {
         if let was, !(isReply && isOnBefore) {
             sides.append(was.from >= parting ? PromptBranch(from: parting, turns: Array(now[parting..<max(parting, min(was.from, now.count))]) + was.turns) : was)
         }
-        before = sides.first { $0.turns.contains { kept[$0.id].contains { $0.isGood && !$0.text.isEmpty } } }
-            ?? sides.first { $0.turns.contains { kept[$0.id].contains { !$0.text.isEmpty } } }
+        before = sides.first { $0.turns.contains { kept[$0].contains { $0.isGood && !$0.text.isEmpty } } }
+            ?? sides.first { $0.turns.contains { kept[$0].contains { !$0.text.isEmpty } } }
     }
 
     /// Takes away a turn of the side that's looked at, and what came after it: of that side alone. Only a turn both sides share takes both;
@@ -159,6 +165,24 @@ extension PromptCard {
         }
         let held = Set(everyTurn.map(\.id))
         edits.removeAll { !held.contains($0.id) }
+    }
+
+    /// Pasted from another file, where its answers stayed: it goes back to what was first asked, to be asked here, with none of the talk that
+    /// followed. Answers the person wrote over came with it, so the talk stands as far as the turns that have one, counted from the first, and
+    /// what was asked next is what's asked here: never a turn with no answer, which would read as stopped and be sent with nothing said of it.
+    mutating func startOver() {
+        func stands(_ turns: [PromptTurn]) -> Int { turns.prefix { !$0.edited.allSatisfy(\.isBlank) }.count }
+        let old = before.map { Array(turns.prefix($0.parting(among: turns.count))) + $0.turns } ?? []
+        let side = [turns, old].first { stands($0) > 0 } ?? (turns.isEmpty ? old : turns)
+        let kept = stands(side)
+        if side.indices.contains(kept) { (text, blanks) = (side[kept].text, side[kept].blanks) }
+        turns = side.prefix(kept).map { turn in
+            var turn = turn
+            // Of several runs, those with words are all there are: nothing says how many there were.
+            turn.edited = turn.edited.filter { !$0.isBlank }.enumerated().map { EditedAnswer(run: $0.offset, text: $0.element.text) }
+            return turn
+        }
+        (edits, before) = ([], nil)
     }
 
     /// The words it goes by where it says one thing of itself: the first it was asked.

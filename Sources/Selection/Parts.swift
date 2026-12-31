@@ -101,15 +101,19 @@ public struct ShapePart {
     /// The part this one comes right after, wherever it is drawn, and goes back to on Escape (one level out) instead of leaving
     /// the shape: what a part opens out (the pill that says an answer's formula).
     public var follows: AnyHashable?
+    /// The row of its shape it is, or opens (`Registry.pointedRows(of:)`): while it has the keys, a key that keeps a hover's
+    /// lights (X) keeps that row's.
+    public var row: PartID?
     /// It fills a stretch of its shape from side to side (a turn of a thread): lit whole, its ring inside its rect, as a run of
     /// selected items is, and not stood off it.
     public var isStretch: Bool
 
     public init<ID: Hashable & Sendable>(id: ID, title: String, role: PartRole = .button, rect: CGRect, lights: [ShapeID] = [],
-                                         follows: AnyHashable? = nil, isStretch: Bool = false,
+                                         follows: AnyHashable? = nil, isStretch: Bool = false, row: PartID? = nil,
                                          press: @escaping @MainActor (CanvasEditor) -> Void,
                                          adjust: (@MainActor (CanvasEditor, PartStep) -> Bool)? = nil) {
         self.follows = follows
+        self.row = row
         self.isStretch = isStretch
         self.id = AnyHashable(id)
         self.title = title
@@ -205,6 +209,12 @@ extension CanvasEditor {
     public var focusedPart: ShapePart? {
         guard let focus = selectionState?.partFocus, editingShapeID == nil else { return nil }
         return shapeParts(of: focus.shape).first { $0.id == focus.part }
+    }
+
+    /// The row the focused part is or opens (`ShapePart.row`), with its shape; nil for any other part.
+    public var focusedRow: PartAddress? {
+        guard let shape = selectionState?.partFocus?.shape, let row = focusedPart?.row else { return nil }
+        return PartAddress(shape, part: row)
     }
 
     /// The shapes the focused part lights (`ShapePart.lights`), as the pointer on it would: read each frame, by what draws what is pointed at.

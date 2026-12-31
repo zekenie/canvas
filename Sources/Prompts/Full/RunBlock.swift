@@ -5,7 +5,7 @@ import Canvas
 /// of is as it was: a word that comes or a letter typed lays one out again and only moves those under it, however long the thread.
 final class RunBlock: NSView {
     /// One view of what's read, the same from one laying out to the next, so what's selected in it and the keys on it stay.
-    enum Role: Hashable { case words, editor, row(Int, Int), name(Int), answer(Int), status(Int), change(Int), blank(String), title }
+    enum Role: Hashable { case words, editor, row(Int, Int), name(Int), answer(Int), typed(Int), status(Int), change(Int), blank(String), title }
 
     private var source: Any?
     private var views: [Role: NSView] = [:]

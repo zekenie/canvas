@@ -139,7 +139,7 @@ private struct Lights {
 
     @MainActor init(_ registry: Registry) throws {
         // The shapes' lights: the engineering kit's serve rows alone, a row's panel's (EngineeringTests, `rowPanelShippedTests`).
-        let lights = registry.neighborLights.filter { $0.serves != .rows }
+        let lights = registry.neighborLights.filter { $0.serves != .rows && $0.isListed }
         let colors = try require(lights.count == 6 ? lights.map(\.color) : nil, "six lights, not \(lights.count)")
         (pointsTo, pointedToBy, mentions, mentionedBy, instances, subtypes) = (colors[0], colors[1], colors[2], colors[3], colors[4], colors[5])
     }
@@ -203,20 +203,24 @@ private struct Kinds {
         // After them the engineering kit's, a row's alone; the six of shapes are these.
         expectEqual(registry.neighborLights.filter { $0.serves == .rows }.map(\.title), ["Calls It", "Calls", "Writes", "Reads", "Keys To", "Keyed By"])
         expectEqual(registry.neighborLights.firstIndex { $0.serves == .rows }, 6, "after the six")
-        let lights = registry.neighborLights.filter { $0.serves != .rows }
+        // And one more of arrows' that no list shows: what links to a page by its words, on a plain hover, in Pointed To By's color.
+        let unlisted = registry.neighborLights.filter { !$0.isListed }
+        expectEqual(unlisted.map(\.keys), [[]])
+        expectEqual(unlisted.map { $0.query("#x") }, [":edge-to(#x, page-link)"])
+        let lights = registry.neighborLights.filter { $0.serves != .rows && $0.isListed }
         expectEqual(lights.count, 6)
         expectEqual(lights.map(\.title), ["Points To", "Pointed To By", "Mentions", "Mentioned By", "Instances", "Subtypes"])
         expectEqual(lights.map(\.serves), [.shapes, .shapes, .shapes, .both, .shapes, .shapes], "what mentions a row too")
         // Each light asks for the shape named by its id, with the edge types' ids the plugins declare.
         let selector = "#\(ShapeID())"
         // A reference for it points to it where an arrow comes into the reference, or none leaves it.
-        let pointedToBy = ":edge-to(\(selector), arrow), :edge-to(\(selector), stands-for):as-drawn(:edge-from(*, arrow), :not(:edge-to(*, arrow))), :start-of(\(selector), arrow)"
-        expectEqual(lights.map { $0.query(selector) }, [":edge-from(\(selector), arrow|stands-for), :end-of(\(selector), arrow)", pointedToBy,
+        let pointedToBy = ":edge-to(\(selector), arrow|page-link), :edge-to(\(selector), stands-for):as-drawn(:edge-from(*, arrow), :not(:edge-to(*, arrow))), :start-of(\(selector), arrow)"
+        expectEqual(lights.map { $0.query(selector) }, [":edge-from(\(selector), arrow|stands-for|page-link), :end-of(\(selector), arrow)", pointedToBy,
                                                        ":edge-from(\(selector), mention)", ":edge-to(\(selector), mention)",
                                                        ":is-a(\(selector)[schema]):not([schema])", "[schema]:is-a(\(selector)[schema])"])
         // The arrows run between, lit and never listed; mentions and types have none.
         expectEqual(lights.map { $0.between?(selector) }, [":starts-at(\(selector), arrow)", ":ends-at(\(selector), arrow)", nil, nil, nil, nil])
-        expectEqual(lights.map { $0.lit(selector) }, [":edge-from(\(selector), arrow|stands-for), :end-of(\(selector), arrow), :starts-at(\(selector), arrow)",
+        expectEqual(lights.map { $0.lit(selector) }, [":edge-from(\(selector), arrow|stands-for|page-link), :end-of(\(selector), arrow), :starts-at(\(selector), arrow)",
                                                      pointedToBy + ", :ends-at(\(selector), arrow)",
                                                      ":edge-from(\(selector), mention)", ":edge-to(\(selector), mention)",
                                                      ":is-a(\(selector)[schema]):not([schema])", "[schema]:is-a(\(selector)[schema])"])
@@ -241,7 +245,7 @@ private struct Kinds {
         defer { pasteboard.releaseGlobally() }
         let all = ShippedPlugins.plugins(pasteboard: pasteboard, model: ScriptedLanguageModel())
         let without = try Registry(plugins: all.filter { $0.id != .neighborDetails })
-        expectEqual(without.neighborLights.filter { $0.serves != .rows }.map(\.title), ["Points To", "Pointed To By", "Mentions", "Mentioned By", "Instances", "Subtypes"])
+        expectEqual(without.neighborLights.filter { $0.serves != .rows && $0.isListed }.map(\.title), ["Points To", "Pointed To By", "Mentions", "Mentioned By", "Instances", "Subtypes"])
         let editor = CanvasEditor(registry: without, document: CanvasDocument(), scheduler: ManualScheduler())
         expect(editor.reach != nil, "the hover")
         expect(editor.neighborList == nil, "the list")

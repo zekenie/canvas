@@ -95,9 +95,7 @@ extension CanvasEditor {
         func hear(_ value: PromptValue, words said: String?) {
             guard had.insert(value.card).inserted else { return }
             let went = said ?? words[value.answer]?.titled
-            // A prompt's one answer never says anything else.
-            heard.append(PromptHeard(card: value.card, name: promptName(of: value), words: said,
-                                     sent: value.turn == nil ? went.map(KeptAnswers.id) ?? "" : ""))
+            heard.append(PromptHeard(card: value.card, name: promptName(of: value), words: said, sent: went.map(KeptAnswers.id) ?? ""))
         }
         for value in sent { hear(value, words: notes[value.card]) }
         // A frame of several is named in the sentence, and its notes are what went.
@@ -111,7 +109,7 @@ extension CanvasEditor {
     private func threads(_ turns: [PromptTurn], on models: [String], skills: PromptRequest.Skills, files: [PromptRequest.File])
         -> [(model: String, filled: [String: PromptValue], from: Int, earlier: [PromptRequest.Exchange])] {
         guard let last = turns.last else { return models.map { ($0, [:], 0, []) } }
-        let file = file, kept = file[PromptAnswersProperty.self], answers = kept[last.id]
+        let file = file, kept = file[PromptAnswersProperty.self], answers = kept[last]
         var lots: [(cards: [String: ShapeID], places: [Int])] = []
         for (place, answer) in answers.enumerated() {
             let cards = answer.filled.mapValues(\.card)
@@ -133,17 +131,17 @@ extension CanvasEditor {
     /// was, once, as it is now; one that's loaded from the start is there already, and one that's been taken off isn't said at all.
     private func exchanges(_ turns: [PromptTurn], to place: Int, kept: KeptAnswers, skills: PromptRequest.Skills, files: [PromptRequest.File])
         -> [PromptRequest.Exchange] {
-        var place = place, chain: [(turn: PromptTurn, answer: PromptAnswer?)] = []
+        var place = place, chain: [(turn: PromptTurn, answer: PromptAnswer?, isEdited: Bool)] = []
         for turn in turns.reversed() {
-            let answers = kept[turn.id], answer = answers.indices.contains(place) ? answers[place] : nil
+            let answers = kept[turn], answer = answers.indices.contains(place) ? answers[place] : nil, isEdited = turn.edit(of: place) != nil
             place = answer?.from ?? 0
             // A turn the thread was passed over for isn't part of its talk.
             if answer?.passed == true { continue }
-            chain.append((turn, answer))
+            chain.append((turn, answer, isEdited))
         }
         let always = Set(skills.loaded.compactMap(\.page))
         var had: Set<ShapeID> = []
-        return chain.reversed().map { turn, answer in
+        return chain.reversed().map { turn, answer, isEdited in
             // What a turn with no answer read isn't in the talk, so a later turn that reads it says it.
             let read = (answer?.text.isEmpty == false ? answer?.read ?? [] : []).filter(\.wasGiven).compactMap { read -> PromptRequest.Exchange.Read? in
                 if read.skill != nil {
@@ -162,7 +160,7 @@ extension CanvasEditor {
                 if let now, case .text(let text) = now.content { return .init(now.path.text, text, file: now.file, in: now.skill) }
                 return kept.text(read.text).map { .init(read.path, $0, file: read.file, in: read.home) }
             }
-            return .init(turn: turn.id, you: kept.text(answer?.message) ?? message(of: turn), read: read, claude: answer?.text ?? "")
+            return .init(turn: turn.id, you: kept.text(answer?.message) ?? message(of: turn), read: read, claude: answer?.text ?? "", isEdited: isEdited)
         }
     }
 

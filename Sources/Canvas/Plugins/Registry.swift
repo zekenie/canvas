@@ -70,6 +70,8 @@ public struct Registry {
     let laidOutBoxes: [ShapeKind: any LaidOutBox]
     /// The kinds whose shapes have parts (`PartedShape`), with their definitions.
     let partedDefinitions: [ShapeKind: any PartedShape]
+    /// Kinds whose shapes have places a hover tells apart that are no rows of theirs (`PointedShape`).
+    let pointedDefinitions: [ShapeKind: any PointedShape]
     /// Kinds whose shapes take a frame they're given their own way (`CustomSizing`), found once.
     let customSizings: [ShapeKind: any CustomSizing]
     /// What provides each layout input (`registrar.layoutInput`), by the key's name, found once: a
@@ -132,7 +134,7 @@ public struct Registry {
         // What the core gives once plugins join kits: its file value, each kit's item in File ▸ Kits, and each
         // kit's tools' Insert items in its submenu.
         let kitted = Self.kitContributions(contributions)
-        contributions = kitted.contributions
+        contributions = kitted.contributions + Self.roomContributions(contributions)
         try Self.check(contributions, installed: ids)
         pluginIDs = ids
         // Stable: contributions keep plugin order within each point.
@@ -158,6 +160,7 @@ public struct Registry {
         writtenRoomMakingKinds = roomMakingKinds.union(definitions.filter { $0.value is any MakesRoomWhenWritten }.keys)
         laidOutBoxes = definitions.compactMapValues { $0 as? any LaidOutBox }
         partedDefinitions = definitions.compactMapValues { $0 as? any PartedShape }
+        pointedDefinitions = definitions.compactMapValues { $0 as? any PointedShape }
         // A container's edge is its box: what it holds is judged by it, and a resize edits it.
         if let kind = laidOutBoxes.keys.filter(containingKinds.contains).min(by: { $0.rawValue < $1.rawValue }) {
             throw .invalid(point: "Shapes", reason: "\(kind) holds shapes, so it can't be laid out past its box")
@@ -453,6 +456,14 @@ public struct Registry {
         partedDefinitions[shape.kind]?.erasedParts(of: shape)
     }
 
+    /// Whether a pointer on a kind's shapes may be on a place in one: a row (`PartedShape`) or a place that is none (`PointedShape`).
+    public func isPointedInto(_ kind: ShapeKind) -> Bool { partedDefinitions[kind] != nil || pointedDefinitions[kind] != nil }
+
+    /// What is told apart under a pointer in a shape: its rows (`parts(of:)`), or the places of a kind with none (`PointedShape`).
+    public func pointedRows(of shape: AnyShapeRecord) -> [PartName]? {
+        parts(of: shape) ?? pointedDefinitions[shape.kind]?.erasedPointedRows(of: shape)
+    }
+
     /// Whether `part` of `shape` is no part that only heads rows (a path prefix: `PartName.isConnectable`). True for a part the
     /// shape doesn't list, which a binding through a pill names (the row of the shape it stands for).
     public func isConnectable(part: PartID, of shape: AnyShapeRecord) -> Bool {
@@ -462,7 +473,7 @@ public struct Registry {
     /// Whether `part` of `shape` stands alone (`PartName.standsAlone`: an API's endpoint), so that it is gone to, followed and
     /// stood for as itself. False for one that is read with its shape, and for one the shape doesn't list.
     public func standsAlone(part: PartID, of shape: AnyShapeRecord) -> Bool {
-        parts(of: shape)?.first { $0.id == part }?.standsAlone == true
+        pointedRows(of: shape)?.first { $0.id == part }?.standsAlone == true
     }
 
     /// `shape` with these parts taken out (`PartedShape.removing(_:from:)`), keeping its metadata; nil when its kind has

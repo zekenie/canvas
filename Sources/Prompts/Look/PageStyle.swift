@@ -102,4 +102,7 @@ enum SkillFileStyle {
     static let placeholder = "Untitled File"
     static let width: CGFloat = 420
     static let minimumWidth: CGFloat = 200
+    /// What the places a hover tells apart in a page are called.
+    static let sectionWord = "Section"
+    static let lineWord = "Line"
 }

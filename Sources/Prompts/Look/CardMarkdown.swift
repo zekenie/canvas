@@ -3,15 +3,18 @@ import Canvas
 
 extension PageSheet {
     /// Words that are no file's, an answer's, laid out as a page is, `width` wide with a page's margins: a link in them is words, and nothing in
-    /// them runs. Long, they fold to their headings, but for those at the anchors `open`.
-    init(words: String, width: CGFloat, open: [String] = []) {
-        self.init(Source(page: ShapeID(), text: words, isMain: false, isOnlyWords: true, open: open, width: width))
+    /// them runs. Long, they fold to their headings, but for those at the anchors `open`. `editing` is the part that's typed in.
+    init(words: String, width: CGFloat, open: [String] = [], editing: PageEditing? = nil) {
+        var source = Source(page: ShapeID(), text: words, isMain: false, isOnlyWords: true, open: open, width: width)
+        source.reading.editing = editing
+        self.init(source)
     }
 
     /// An answer's words with none of them folded, however long: a full page's.
-    init(whole words: String, width: CGFloat) {
+    init(whole words: String, width: CGFloat, editing: PageEditing? = nil) {
         var source = Source(page: ShapeID(), text: words, isMain: false, isOnlyWords: true, width: width)
         source.reading.isWhole = true
+        source.reading.editing = editing
         self.init(source)
     }
 }

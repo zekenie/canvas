@@ -14,23 +14,25 @@ private final class Flipped: NSView {
     override var isFlipped: Bool { true }
 }
 
-/// An answer's words being selected: the view over its card in an unshown window, as the canvas lays it out.
+/// An answer's words open to be read or typed in: the view over its card in an unshown window, as the canvas lays it out.
 @MainActor
-private final class Reading {
+final class Reading {
     let desk: Desk
     let view: NSView
     let first: NSTextView
     let window: NSWindow
     var isOver: Bool { desk.editor.editingShapeID == nil }
 
-    /// Opened from its card's part, as Return on it does, or pressed at a point of the card.
-    init(_ desk: Desk, _ prompt: ShapeID, at press: CGPoint? = nil, selectingWord: Bool = false) throws {
+    /// Opened from its card's part, as Return on it does, or pressed at a point of the card; `begun`, it's open already, and only shown.
+    init(_ desk: Desk, _ prompt: ShapeID, at press: CGPoint? = nil, selectingWord: Bool = false, opening part: ShapePart? = nil, begun: Bool = false) throws {
         self.desk = desk
         let corner = try require(desk.editor.shapeContext.frame(of: prompt)).origin
-        if let press {
+        if begun {
+            expectEqual(desk.editor.editingShapeID, prompt)
+        } else if let press {
             expect(desk.editor.beginEditing(prompt, at: CGPoint(x: corner.x + press.x, y: corner.y + press.y), clickCount: selectingWord ? 2 : 1))
         } else {
-            try require(desk.editor.shapeParts(of: prompt).last { $0.title.hasPrefix("Claude: ") }).press(desk.editor)
+            try require(part ?? desk.editor.shapeParts(of: prompt).last { $0.title.hasPrefix("Claude: ") }).press(desk.editor)
         }
         let made = try require(desk.editor.makeEditingView())
         view = made.view
@@ -38,9 +40,42 @@ private final class Reading {
         let host = Flipped(frame: CGRect(x: 0, y: 0, width: 1000, height: 800))
         window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: true)
         window.contentView = host
-        view.frame.origin = corner
         host.addSubview(view)
+        layOut()
         window.makeFirstResponder(first)
+    }
+
+    /// Puts it over its card again, as the canvas does when that's grown.
+    func layOut() {
+        guard let box = desk.editor.editingFrame else { return }
+        view.frame = desk.editor.camera.toView(box)
+        view.bounds = CGRect(origin: .zero, size: box.size)
+    }
+
+    /// What has the keys.
+    var typedIn: NSTextView? { window.firstResponder as? NSTextView }
+    func type(_ words: String) {
+        for character in words {
+            if character == "\n" { typedIn?.insertNewline(nil) } else { typedIn?.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0)) }
+            layOut()
+        }
+    }
+
+    /// Has the words of the part typed in be these, as Select All and typing do.
+    func retype(_ words: String) {
+        typedIn?.selectAll(nil)
+        typedIn?.insertText(words, replacementRange: NSRange(location: NSNotFound, length: 0))
+        layOut()
+    }
+
+    func press(_ command: Selector) { typedIn?.doCommand(by: command) }
+    func leave() { press(#selector(NSResponder.cancelOperation(_:))) }
+
+    /// A key pressed with ⌘ held, as the window hands it round.
+    func command(_ character: String, _ code: UInt16) throws -> Bool {
+        let event = try require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                                                 characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: code))
+        return window.contentView?.performKeyEquivalent(with: event) == true
     }
 
     var texts: [NSTextView] { view.subviews.compactMap { $0 as? NSTextView } }
@@ -53,7 +88,7 @@ private final class Reading {
 }
 
 /// Where the first line of the last answer is, from the card's corner.
-@MainActor private func answerTop(_ desk: Desk, _ prompt: ShapeID) -> CGFloat {
+@MainActor func answerTop(_ desk: Desk, _ prompt: ShapeID) -> CGFloat {
     let card = desk.editor.shapeContext.frame(of: prompt)!, part = desk.editor.shapeParts(of: prompt).last { $0.title.hasPrefix("Claude: ") }!
     return part.rect.minY - card.minY + 4
 }
@@ -61,18 +96,16 @@ private final class Reading {
 private let long = "Start here\n" + (1...6).map { "## Part \($0)\n\n" + String(repeating: "a line of \($0)\n", count: 15) }.joined()
 
 @MainActor let readingTests = Suite("Reading an answer", [
-    test("its words are selected and copied as they're written, and not typed in; Escape ends it") {
+    test("its words are selected and copied as they're written; Escape ends it, and nothing of it is changed") {
         let desk = try Desk(), prompt = desk.h.prompt("a", at: CGPoint(x: 40, y: 40))
         desk.answer(prompt, "# Keep\n\n- the `zoom`, see [style](style.md) <!--pull:a-->\n")
         let reading = try Reading(desk, prompt)
         expectEqual(reading.said, ["# Keep\n\n- the `zoom`, see [style](style.md) <!--pull:a-->"], "a link is its words, not a pill, so it's copied as it is")
-        expect(reading.first.isSelectable && !reading.first.isEditable)
-        reading.first.insertText("x", replacementRange: NSRange(location: 0, length: 0))
-        reading.first.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-        expectEqual(reading.said, ["# Keep\n\n- the `zoom`, see [style](style.md) <!--pull:a-->"])
         expectEqual(try reading.copied("see [style]"), "see [style]")
-        reading.first.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        let card = desk.card(prompt)
+        reading.leave()
         expect(reading.isOver)
+        expectEqual(desk.card(prompt), card)
     },
     test("an answer is set in the mono font, headings, marks and code too, in the view it's read in as on its card") {
         let desk = try Desk(), prompt = desk.h.prompt("a", at: CGPoint(x: 40, y: 40))
@@ -105,7 +138,7 @@ private let long = "Start here\n" + (1...6).map { "## Part \($0)\n\n" + String(r
         expectEqual(reading.view.hitTest(CGPoint(x: run.midX, y: run.midY)), nil)
         expect(reading.view.hitTest(CGPoint(x: 60, y: 40 + top + 10)) === reading.first)
     },
-    test("a folded answer's open parts are read, and with none open the first opens") {
+    test("a folded answer's part that was opened last is what's typed in, else the lines above its headings, and with neither the first part opens") {
         let desk = try Desk(), prompt = desk.h.prompt("a", at: CGPoint(x: 40, y: 40))
         desk.answer(prompt, long)
         do {
@@ -113,10 +146,11 @@ private let long = "Start here\n" + (1...6).map { "## Part \($0)\n\n" + String(r
             expectEqual(reading.said, ["Start here"])
             let turn = try require(desk.card(prompt).turns.last).id
             desk.board.look(at: prompt) { $0.open[turn] = ["part-2"] }
-            expectEqual(reading.said.count, 2)
-            expect(reading.said.last?.contains("a line of 2") == true)
-            desk.board.look(at: prompt) { $0.open[turn] = [] }
+            reading.layOut()
             expectEqual(reading.said, ["Start here"])
+            desk.editor.endEditing()
+            let again = try Reading(desk, prompt)
+            expect(again.said.count == 1 && again.said[0].contains("a line of 2"), "\(again.said)")
             desk.editor.endEditing()
         }
         desk.answer(prompt, long.replacingOccurrences(of: "Start here\n", with: ""))
@@ -146,9 +180,7 @@ private let long = "Start here\n" + (1...6).map { "## Part \($0)\n\n" + String(r
         desk.answer(prompt, "one")
         let reading = try Reading(desk, prompt)
         desk.model.queue(script: [.hold])
-        let event = try require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: reading.window.windowNumber, context: nil,
-                                                 characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
-        expect(reading.first.performKeyEquivalent(with: event))
+        expect(try reading.command("\r", 36))
         desk.until { desk.model.requests.count == 2 && desk.model.waiting == 1 }
         expect(reading.isOver)
         desk.end([prompt])

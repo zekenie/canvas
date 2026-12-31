@@ -39,8 +39,14 @@ extension LaidOutBox {
 /// (`Transaction.widenedByWords(_:)`), never where a width is given by hand. How tall it is, for this, is its frame at rest:
 /// laid out without what a plugin sets for it while it's handled (`editor.setLayoutInput`: an editing view's waiting line),
 /// so only a write pushes. A best effort with clear limits, never a layout engine: read-only shapes stop it, and shrinking
-/// pulls nothing back. Conform in an extension, like every capability.
+/// pulls nothing back, but as something of the shape closes in place (`opened(_:)`), which gives back the room opening it took.
+/// Conform in an extension, like every capability.
 public protocol MakesRoomAsItGrows: ShapeDefinition {
+    /// What of a shape is open in place, by whatever its kind calls it (a file's headings, a mirror's body); none for one that's closed, and
+    /// by default. A step that changes it opens or closes something: the room it makes then, and while anything is open, is given back as
+    /// the shape closes, so what's below it is where it was (GivingRoom.swift). What's open and in no value of the shape is said by who
+    /// turns it (`Transaction.turnedInPlace(_:isOpen:)`).
+    func opened(_ shape: ShapeRecord<Props>) -> Set<String>
     /// How much room, world units, a push from this shape's growth leaves clear between its new bottom and the top of a
     /// shape it moves (a shape it reaches anyway), where the gap they had is less: what the shape shows below its rows while
     /// it's edited (a waiting line) and what sits above the shape below (its title's pill), so neither covers the other as rows
@@ -53,8 +59,11 @@ public protocol MakesRoomAsItGrows: ShapeDefinition {
 }
 
 extension MakesRoomAsItGrows {
+    public func opened(_ shape: ShapeRecord<Props>) -> Set<String> { [] }
     public var roomKeptBelow: CGFloat { 0 }
     public var roomKeptBeside: CGFloat { 0 }
+
+    func erasedOpened(_ record: AnyShapeRecord) -> Set<String> { record.typed(as: Props.self).map(opened) ?? [] }
 }
 
 /// A box kind whose shapes are as wide as what they hold reads whole at rest (a table's columns, an API's paths, a class's methods,
@@ -144,6 +153,10 @@ public protocol Editable: ShapeDefinition {
     /// edited only as it's put down, where opening one means something else or nothing: a frame's name is typed as it lands, and
     /// Return on it goes into it. What opens shapes asks it (Selection's `canOpen`); `editor.beginEditing` doesn't. Default true.
     var opensByEditing: Bool { get }
+    /// Whether a shape that can't be changed, locked or on a read-only board, opens where it's pressed all the same, for its words
+    /// to be read and copied there: the view is then one that writes nothing. `point` is the press in world units, nil for none.
+    /// Default false: editing it is refused.
+    func opensToRead(_ shape: ShapeRecord<Props>, at point: CGPoint?, in context: ShapeContext) -> Bool
 }
 
 extension Editable {
@@ -151,6 +164,7 @@ extension Editable {
     public var editingStepName: String? { nil }
     public var editsThroughStandIn: Bool { true }
     public var opensByEditing: Bool { true }
+    public func opensToRead(_ shape: ShapeRecord<Props>, at point: CGPoint?, in context: ShapeContext) -> Bool { false }
 }
 
 extension Editable where Props: BoxShapeProps {
@@ -506,6 +520,16 @@ public protocol PartedShape: ShapeDefinition {
 extension PartedShape {
     public var isAllItsOneRow: Bool { false }
     public func removing(_ parts: Set<PartID>, from shape: ShapeRecord<Props>) -> Props? { nil }
+}
+
+/// A kind whose shapes have places a hover tells apart that are no rows of theirs: a page's sections, each with what its words
+/// point to. A pointer on one hovers it (`editor.hoveredRow`), an edge at one is followed from it and marked on it
+/// (`Registry.standsAlone(part:of:)`), and nothing else hears of them: they are no `PartedShape`'s, so nothing lists, names, binds,
+/// mentions or draws them. Each is where the kind's geometry says (`ShapeGeometry.parts`), with no arrow's end there
+/// (`PartFrame.isConnectable` false).
+public protocol PointedShape: ShapeDefinition {
+    /// The places, in reading order: each one's id (from what it says, so it's found again), name and kind word.
+    func pointedRows(of shape: ShapeRecord<Props>) -> [PartName]
 }
 
 /// Each shape of this kind owns a board, one under the board it's on: kept in the file under its id

@@ -30,6 +30,7 @@ In the guide, `docs/plugin-system.md`: [Topology](../plugin-system.md#topology).
   or `edgeType(_:parent:summary:)` with a parent resolved from the frozen registry; the `EdgeTypes` point, one per id,
   whose `check` refuses an undeclared parent and a loop), a tree (`EdgeTypeTree`: `registry.edgeTypes`, or `topology.types`, kept); shipped:
   `stands-for` (Topology's own `StandingEdge`, a root, declared by `TopologyPlugin`, so every vocabulary lists it first),
+  `page-link` (`LinkEdge`, declared by `TopologyPlugin` too, so what says such edges and what lights them both reach it: a skill's page's links and pulls),
   `arrow` (Arrows' `ArrowEdge`) with each channel's type (`note-link`, `subboard-link`) under it, `mention` (Mentions' `MentionEdge`, a root),
   and `is-a` (Types' `IsAEdge`, a root, from a shape to each type its `is` names, in the slot `is`, the one record of what a shape is that Types' index reads,
   as drawn (a shape's list in order, a type's instances), so a shape on a board the app can't show is of no type there: the property rule's first shipped use,

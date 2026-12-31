@@ -14,6 +14,7 @@ extension CanvasCommand {
     static let deleteFromTurn: CanvasCommand = "deleteFromTurn"
     static let copyTurn: CanvasCommand = "copyTurn"
     static let continueTurn: CanvasCommand = "continueFromTurn"
+    static let revertAnswer: CanvasCommand = "revertAnswer"
 }
 
 extension CommandSubject {
@@ -31,6 +32,15 @@ extension CommandSubject {
             for place in [ThreadPlace.you(turn), .claude(turn)] where place.press == part { return (prompts[0], place) }
         }
         return nil
+    }
+}
+
+extension CommandSubject {
+    /// The answer of its turn that the person wrote over, and that can say what came again; nil where a row shows for each of several.
+    @MainActor fileprivate var edited: AnswerPlace? {
+        guard let (prompt, place) = turn, let turn = place.turn, !editor.isReadOnly(prompt), let run = PromptMetrics.shown(of: prompt, in: editor)?.thread[turn]?.turn.place else { return nil }
+        let answer = AnswerPlace(prompt: prompt, turn: turn, run: run)
+        return editor.canRevert(answer) ? answer : nil
     }
 }
 
@@ -107,6 +117,7 @@ extension PluginRegistrar {
             subject.editor.service(PromptState.self)?.open(.you(turn), of: prompt)
         }
         shortcut(.return, ThreadStyle.edit, joining: [.editTurn])
+        command(.revertAnswer, title: ThreadStyle.revert, runs: .whenIdle, isEnabled: { $0.edited != nil }) { subject in subject.edited.map(subject.editor.revert) }
         command(.deleteFromTurn, title: PromptCommandStyle.deleteFrom, runs: .whenIdle,
                 isEnabled: { subject in subject.turn.map { !subject.editor.isReadOnly($0.prompt) } ?? false }) { subject in
             guard let (prompt, place) = subject.turn, let turn = place.turn else { return }
@@ -133,6 +144,7 @@ extension PluginRegistrar {
         contextMenu(PromptCard.self, overPart: PromptMetrics.isOverTurn) {
             MenuItem(command: .runFromTurn, in: TurnMenuGroup.self)
             MenuItem(command: .editTurn, in: TurnMenuGroup.self)
+            MenuItem(command: .revertAnswer, in: TurnMenuGroup.self)
             MenuItem(command: .continueTurn, in: TurnMenuGroup.self)
             MenuItem(command: .deleteFromTurn, in: TurnDeleteMenuGroup.self)
         }
@@ -148,7 +160,7 @@ extension PluginRegistrar {
                 let you = part(.you(id), "\(ThreadStyle.you): \(turn.source.text.said(turn.source.names))", placed.band)
                 // One run's half says its words, and how it ended where that isn't as it should, words or none.
                 guard let run = turn.run else { return [you] }
-                let ended: [String] = if case .ended(let outcome) = run.phase, outcome != .finished { run.standingWords(clock: 0).map(\.words) } else { [] }
+                let ended: [String] = if case .ended(let outcome) = run.phase, outcome != .finished { run.standingWords(clock: 0).map(\.words) } else { run.isEdited ? [ThreadStyle.edited] : [] }
                 var said = (run.text.isEmpty ? [] : [run.text]) + ended
                 guard !said.isEmpty else { return [you] }
                 if turn.source.old.contains(turn.source.read ?? 0) { said.append(ThreadStyle.fromBefore) }

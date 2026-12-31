@@ -283,6 +283,13 @@ public struct OverlayContext {
         return dim.opacity(of: id, floor: NSAppearance.currentDrawing().isDark ? Style.dimmedOpacityDark : Style.dimmedOpacityLight)
     }
 
+    /// The opacity a shape the frame's dim doesn't keep is drawn at, for a line an overlay draws that no shape carries and nothing
+    /// lights, to go with the rest of the board; 1 where the frame has no dim.
+    public var dimmedRestOpacity: CGFloat {
+        guard let dim else { return 1 }
+        return dim.restOpacity(floor: NSAppearance.currentDrawing().isDark ? Style.dimmedOpacityDark : Style.dimmedOpacityLight)
+    }
+
     /// How strong the frame draws a shape at a world point, for what an overlay draws of it there to go with it: under 1 for one that
     /// fades out of the view (`ShapeMerging`), 1 for a marked one and every other.
     public func opacity(of id: ShapeID, at point: CGPoint) -> CGFloat {

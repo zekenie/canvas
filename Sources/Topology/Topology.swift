@@ -291,6 +291,7 @@ public struct TopologyPlugin: ListedPlugin {
         registrar.service { TopologyIndex(editor: $0) }
         // Its own: the edge from a stand-in to each shape it stands for.
         registrar.edgeType(StandingEdge.self)
+        registrar.edgeType(LinkEdge.self)
         // The core's part lifecycle reaches a binding through a pill for a part's shape (a key to a column on another board).
         // And the shapes whose values name a shape (a note's mention of a row), for what renames those names as rows move: the
         // carriers of the edges into it that a property holds (a connection's is its own record's binding, which the core follows).

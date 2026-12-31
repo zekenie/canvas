@@ -152,6 +152,7 @@ In the guide, `docs/plugin-system.md`: [Properties](../plugin-system.md#properti
   a commit that changed only a file value names no shape and no board, writes no board (no revision moves) and still bumps `editor.revision` and redraws.
   Not built: the clipboard (a copy takes none), any UI.
   The command line writes one: Drawings' record of what a program drew, through `canvas apply` and `canvas draw --drawing` ([drawings](drawings.md)).
-  The core declares one once a plugin joins a kit: `kits` (`KitsOn`, the sorted ids of the kits a file has turned on, [kits](kits.md)).
+  The core declares one once a plugin joins a kit: `kits` (`KitsOn`, the sorted ids of the kits a file has turned on, [kits](kits.md)),
+  and one once a kind makes room as it grows: `room-taken` (`RoomTaken`, what the open ones pushed, [containers](containers.md)).
   Tests declare one with CanvasTesting's `LetterheadPlugin` (`Letterhead`, a string; apart from `FixturesPlugin`,
   so the registry reports tests pin don't change); CanvasTests' `fileValueTests` hold the editor's side and `fileValueCodecTests` the file's.

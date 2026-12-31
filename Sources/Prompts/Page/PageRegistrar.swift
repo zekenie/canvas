@@ -27,6 +27,7 @@ extension PluginRegistrar {
             return .settled
         }
         overlay(PageArrowOverlay())
+        overlay(PageRowOverlay())
         // An arrow is pressed as a button is, and is a part of its page for the keys.
         canvasButtons(at: { editor, point in editor.service(PageArrows.self)?.arrow(at: editor.camera.toWorld(point))?.id },
                       click: { id, editor in

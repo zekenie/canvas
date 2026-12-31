@@ -1,0 +1,214 @@
+{
+  "examples": [
+    {
+      "opened": [
+        {
+          "layers": [
+            {
+              "from": 55.5,
+              "grown": [
+                {
+                  "by": 49.5,
+                  "lapped": true,
+                  "shape": "4A35AE06-D40F-4A9A-87D2-B689AD784FF6"
+                }
+              ],
+              "pushed": [
+                {
+                  "by": 21.5,
+                  "lapped": true,
+                  "shape": "653BB3EC-DE9A-46B8-81E5-947A307708A4"
+                }
+              ],
+              "to": 4.5
+            }
+          ],
+          "room": 20.5,
+          "shape": "A41190B5-F12D-416B-83FA-CF0A828B8253"
+        }
+      ],
+      "tall": [
+        {
+          "by": 86.5,
+          "shape": "08A2FBF0-6FEE-4845-88DC-75638646343D",
+          "until": [
+            {
+              "shape": "192B5FA3-7A6A-40B3-8164-21B63B2E12DB",
+              "under": 45.5
+            }
+          ]
+        }
+      ],
+      "waiting": [
+        {
+          "by": 64.5,
+          "shape": "6F2E2828-17AC-44D3-8F71-9871665D3E7B",
+          "until": [
+            {
+              "shape": "54CFEB8F-B592-4915-8D50-A3FD736C538D",
+              "under": 75.5
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "schema": {
+    "$defs": {
+      "core.shape-id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "opened": {
+        "default": [],
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "layers": {
+              "default": [],
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "from": {
+                    "type": "number"
+                  },
+                  "grown": {
+                    "default": [],
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "by": {
+                          "type": "number"
+                        },
+                        "lapped": {
+                          "default": false,
+                          "type": "boolean"
+                        },
+                        "shape": {
+                          "$ref": "#/$defs/core.shape-id"
+                        }
+                      },
+                      "required": ["shape", "by"],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "pushed": {
+                    "default": [],
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "by": {
+                          "type": "number"
+                        },
+                        "lapped": {
+                          "default": false,
+                          "type": "boolean"
+                        },
+                        "shape": {
+                          "$ref": "#/$defs/core.shape-id"
+                        }
+                      },
+                      "required": ["shape", "by"],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "to": {
+                    "type": "number"
+                  }
+                },
+                "required": ["from", "to"],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "room": {
+              "default": 0,
+              "type": "number"
+            },
+            "shape": {
+              "$ref": "#/$defs/core.shape-id"
+            }
+          },
+          "required": ["shape"],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "tall": {
+        "default": [],
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "by": {
+              "type": "number"
+            },
+            "shape": {
+              "$ref": "#/$defs/core.shape-id"
+            },
+            "until": {
+              "default": [],
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "shape": {
+                    "$ref": "#/$defs/core.shape-id"
+                  },
+                  "under": {
+                    "type": "number"
+                  }
+                },
+                "required": ["shape", "under"],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["shape", "by"],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "waiting": {
+        "default": [],
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "by": {
+              "type": "number"
+            },
+            "shape": {
+              "$ref": "#/$defs/core.shape-id"
+            },
+            "until": {
+              "default": [],
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "shape": {
+                    "$ref": "#/$defs/core.shape-id"
+                  },
+                  "under": {
+                    "type": "number"
+                  }
+                },
+                "required": ["shape", "under"],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["shape", "by"],
+          "type": "object"
+        },
+        "type": "array"
+      }
+    },
+    "type": "object"
+  },
+  "steps": []
+}

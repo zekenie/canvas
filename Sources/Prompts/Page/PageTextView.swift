@@ -118,11 +118,13 @@ public final class PageTextView: EditingTextView {
         return source
     }
 
-    /// Shows `lines` in place of what it holds, each but the last ended by its one of `ends`. The caret stays by the words it was by.
+    /// Shows `lines` in place of what it holds, each but the last ended by its one of `ends`. The caret stays by the words it was by, and what's
+    /// selected stays so where the words up to its end are as they were.
     func load(_ lines: [PageLine], ends: [String]) {
-        let old = string as NSString, caret = selectedRange().location
+        let old = string as NSString, selected = selectedRange(), caret = selected.location
         effectiveAppearance.performAsCurrentDrawingAppearance { MainActor.assumeIsolated { put(lines, ends: ends) } }
         let new = string as NSString, most = min(old.length, new.length)
+        if selected.length > 0, NSMaxRange(selected) <= most, old.substring(to: NSMaxRange(selected)) == new.substring(to: NSMaxRange(selected)) { return setSelectedRange(selected) }
         var before = 0, after = 0
         while before < min(most, caret), old.character(at: before) == new.character(at: before) { before += 1 }
         while after < min(most, old.length - caret), old.character(at: old.length - 1 - after) == new.character(at: new.length - 1 - after) { after += 1 }
@@ -133,13 +135,20 @@ public final class PageTextView: EditingTextView {
     private func put(_ lines: [PageLine], ends: [String]) {
         let text = NSMutableAttributedString()
         for (index, line) in lines.enumerated() {
-            if index > 0 { text.append(NSAttributedString(string: ends.indices.contains(index - 1) ? ends[index - 1] : lineEnd, attributes: PageStyler.base(lines[index - 1]))) }
+            if index > 0 { text.append(NSAttributedString(string: ends.indices.contains(index - 1) ? ends[index - 1] : lineEnd, attributes: base(lines[index - 1]))) }
             text.append(shown(line))
         }
         textStorage?.setAttributedString(text)
         styled = lines
         changed = nil
         typeAsCaretLine()
+    }
+
+    /// All of its words in the quiet ink, whatever marks them.
+    var isQuiet = false
+
+    private func base(_ line: PageLine) -> [NSAttributedString.Key: Any] {
+        PageStyler.base(line).merging(isQuiet ? [.foregroundColor: PageStyle.quiet] : [:]) { $1 }
     }
 
     /// A line as it's shown, with the pill that stands at each place of the display already (`start`, the line's) where it's the same one.
@@ -155,6 +164,7 @@ public final class PageTextView: EditingTextView {
                let held = storage.attribute(.attachment, at: start + location, effectiveRange: nil) as? MentionAttachment { return held }
             return PageStyler.attachment(pill.pill, font: pill.font, lineHeight: pill.lineHeight, width: pill.width)
         }
+        if isQuiet { text.addAttribute(.foregroundColor, value: PageStyle.quiet, range: NSRange(location: 0, length: text.length)) }
         for (location, pill) in made { text.addAttribute(Self.pillKey, value: pill, range: NSRange(location: location, length: 1)) }
         for stand in stands {
             let location = PageLine.shown(stand.range.lowerBound, past: stands)
@@ -202,7 +212,7 @@ public final class PageTextView: EditingTextView {
                 func isWanted(_ one: (range: Range<Int>, location: Int, length: Int)) -> Bool { wanted.contains { $0.range == one.range && $0.length == one.length } }
                 for one in collapsed.reversed() where !isWanted(one) {
                     replace(NSRange(location: one.location, length: one.length), with: NSAttributedString(string: (line.text as NSString).substring(with: NSRange(one.range)),
-                                                                                                        attributes: PageStyler.base(line)))
+                                                                                                        attributes: base(line)))
                 }
                 collapsed.removeAll { !isWanted($0) }
                 let caret = selectedRange()
@@ -283,7 +293,7 @@ public final class PageTextView: EditingTextView {
                 storage.setAttributes(attributes, range: NSRange(location: range.location + run.location, length: run.length))
             }
             let next = index + 1 < ranges.count ? ranges[index + 1].location : storage.length
-            if next > NSMaxRange(range) { storage.setAttributes(PageStyler.base(line), range: NSRange(location: NSMaxRange(range), length: next - NSMaxRange(range))) }
+            if next > NSMaxRange(range) { storage.setAttributes(base(line), range: NSRange(location: NSMaxRange(range), length: next - NSMaxRange(range))) }
         }
         storage.endEditing()
         flowedWords.needsDisplay = true
@@ -311,7 +321,7 @@ public final class PageTextView: EditingTextView {
 
     func typeAsCaretLine() {
         guard !styled.isEmpty else { return }
-        typingAttributes = PageStyler.base(styled[line(at: selectedRange().location)])
+        typingAttributes = base(styled[line(at: selectedRange().location)])
     }
 
     /// Whether an offset is in code, where `@` and `=` are only characters.
@@ -342,6 +352,13 @@ public final class PageTextView: EditingTextView {
     }
 
     // MARK: Typing
+
+    /// A text that isn't typed in says no to Tab before it asks what it means: it walks on from one all the same.
+    public override func keyDown(with event: NSEvent) {
+        guard !isEditable, event.keyCode == 48 else { return super.keyDown(with: event) }
+        let isBack = event.modifierFlags.contains(.shift)
+        _ = delegate?.textView?(self, doCommandBy: isBack ? #selector(NSResponder.insertBacktab(_:)) : #selector(NSResponder.insertTab(_:)))
+    }
 
     public override func shouldChangeText(in range: NSRange, replacementString: String?) -> Bool {
         let should = super.shouldChangeText(in: range, replacementString: replacementString)

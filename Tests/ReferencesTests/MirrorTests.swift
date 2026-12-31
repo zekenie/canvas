@@ -61,6 +61,33 @@ import TestKit
         h.editor.undo()
         expectEqual(h.editor.shapeContext.frame(of: pill), plan.frame, "undone, the mirror's back")
     },
+    test("Expand makes room under it, and Collapse gives it back: in any order, saved between, what's below is where it was") {
+        let h = try referenceHarness()
+        let box = h.addBox("shapes"), first = h.addReference(to: box, label: "shapes")
+        let at = try require(h.editor.document[first]?.box)
+        let second = h.addReference(to: box, label: "shapes"), last = h.addReference(to: box, label: "shapes")
+        h.editor.transact {
+            $0.update(second) { $0.box?.origin = CGPoint(x: at.minX, y: at.maxY + 12) }
+            $0.update(last) { $0.box?.origin = CGPoint(x: at.minX, y: at.maxY * 2 - at.minY + 24) }
+        }
+        @MainActor func tops(_ h: EditorHarness) -> [CGFloat?] { [first, second, last].map { h.editor.document[$0]?.box?.minY } }
+        let was = tops(h)
+        for order in [[first, second], [second, first]] {
+            for pill in [first, second] { expect(h.editor.perform(.expandReference, on: [pill])) }
+            expect(tops(h)[1]! > was[1]! + 100 && tops(h)[2]! > was[2]! + 200, "\(tops(h))")
+            for pill in order { expect(h.editor.perform(.collapseReference, on: [pill])) }
+            expectEqual(tops(h), was)
+        }
+        expect(h.editor.perform(.expandReference, on: [first]))
+        let open = tops(h)
+        expect(h.editor.perform(.collapseReference, on: [first]))
+        h.editor.undo()
+        expectEqual(tops(h), open)
+        let codec = BoardCodec(registry: h.editor.registry)
+        try h.editor.replaceFile(with: codec.decode(codec.encode(h.editor.file)).file)
+        expect(h.editor.perform(.collapseReference, on: [first]))
+        expectEqual(tops(h), was)
+    },
     test("Expand is for a pill that stands for one shape it can draw: not words, an empty pill, every match, a gone or private original") {
         let h = try referenceHarness()
         let words = h.addReference(words: "stuff", at: CGPoint(x: 400, y: 100))

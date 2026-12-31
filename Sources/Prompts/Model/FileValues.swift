@@ -63,8 +63,11 @@ extension Transaction {
 }
 
 extension CanvasFile {
-    /// The answers a turn got: one for each run it made; none for one that never came back with any.
+    /// The answers a turn got, as they came: one for each run it made; none for one that never came back with any.
     public func answers(to turn: PartID) -> [PromptAnswer] { self[PromptAnswersProperty.self][turn] }
+
+    /// The same as they read now, the person's words over those they changed.
+    public func answers(to turn: PromptTurn) -> [PromptAnswer] { self[PromptAnswersProperty.self][turn] }
 
     /// What a prompt says to whatever names it; nil while there is nothing.
     public func latestAnswer(of prompt: ShapeID) -> PromptAnswer? {
@@ -86,11 +89,15 @@ public struct KeptAnswers: SchemaDefined, Equatable {
 
     public init() { (turns, texts) = ([:], [:]) }
 
-    /// What a turn was answered; setting none forgets it.
+    /// What a turn was answered, as it came; setting none forgets it.
     public subscript(turn: PartID) -> [PromptAnswer] {
         get { turns[turn.description] ?? [] }
         set { turns[turn.description] = newValue.isEmpty ? nil : newValue }
     }
+
+    /// What a turn's answers say now: those the person wrote over in their words, and finished, however they ended. All that reads an answer reads
+    /// it here, and what keeps one goes by the turn's id, so an edit is never kept as what came.
+    public subscript(turn: PromptTurn) -> [PromptAnswer] { turn.edited(over: self[turn.id]) }
 
     public var isEmpty: Bool { turns.isEmpty }
 
@@ -103,7 +110,7 @@ public struct KeptAnswers: SchemaDefined, Equatable {
     /// What a prompt says to whatever names it: of the last turn answered, the first answer that finished, or else one cut off at the limit; where
     /// it only failed or was stopped, the same of the turn before, then of what's Before, and with none there either the last with words.
     public func latest(of prompt: PromptCard) -> PromptAnswer? {
-        func answered(_ turns: [PromptTurn]) -> [[PromptAnswer]] { turns.reversed().map { turn in self[turn.id].filter { !$0.text.isEmpty } } }
+        func answered(_ turns: [PromptTurn]) -> [[PromptAnswer]] { turns.reversed().map { turn in self[turn].filter { !$0.text.isEmpty } } }
         func good(_ turns: [[PromptAnswer]]) -> PromptAnswer? { turns.lazy.compactMap { $0.first { $0.outcome == .finished } ?? $0.first(where: \.isGood) }.first }
         let now = answered(prompt.turns)
         return good(now) ?? good(answered(prompt.before?.turns ?? [])) ?? now.lazy.compactMap(\.first).first
@@ -159,6 +166,7 @@ public struct PromptAnswer: SchemaDefined, Equatable {
         Property("read", \.read)
         Property("carried", \.carried)
         Property("passed", \.passed)
+        Property("went", \.went)
         Property("seconds", \.seconds)
         Property("at", \.at).required()
     }
@@ -181,13 +189,15 @@ public struct PromptAnswer: SchemaDefined, Equatable {
     public var carried: [FileRead]
     /// Its thread wasn't asked this turn, as another was replied to alone: it has no words, and goes on from the one it names.
     public var passed: Bool
+    /// Those of the answers before it that went with it in the person's words, by their turns' ids: each by its text's (`KeptAnswers.id(of:)`).
+    public var went: [String: String]
     public var seconds: Double
     /// When it ended.
     public var at: Date
 
     public init(text: String = "", outcome: AnswerOutcome = .finished, reason: String = "", model: String = "", effort: String = "",
                 filled: [String: PromptValue] = [:], from: Int = 0, message: String = "", read: [FileRead] = [], carried: [FileRead] = [],
-                passed: Bool = false, seconds: Double = 0, at: Date) {
+                passed: Bool = false, went: [String: String] = [:], seconds: Double = 0, at: Date) {
         self.text = text
         self.outcome = outcome
         self.reason = reason
@@ -199,6 +209,7 @@ public struct PromptAnswer: SchemaDefined, Equatable {
         self.read = read
         self.carried = carried
         self.passed = passed
+        self.went = went
         self.seconds = seconds
         self.at = at
     }

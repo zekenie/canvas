@@ -85,7 +85,7 @@ extension CanvasEditor {
     func sentWords(of value: PromptValue) -> Result<CardWords, CardWords.Refusal> {
         guard let turn = value.turn else { return sentWords(of: value.card) }
         guard let record = file.record(value.card), let card = record.typed(as: PromptCard.self)?.props else { return .failure(.gone) }
-        guard card.everyTurn.contains(where: { $0.id == turn }) else { return .failure(.noAnswer) }
+        guard let turn = card.everyTurn.first(where: { $0.id == turn }) else { return .failure(.noAnswer) }
         let answers = file.answers(to: turn)
         let picked = value.run.flatMap { answers.indices.contains($0) && !answers[$0].text.isEmpty ? answers[$0] : nil }
         guard let answer = picked ?? answers.first(where: { $0.outcome == .finished && !$0.text.isEmpty }) ?? answers.first(where: { !$0.text.isEmpty }) else {

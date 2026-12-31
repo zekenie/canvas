@@ -755,6 +755,7 @@ The edge types this app has. A type takes in those under it.
 | edge type | under | means |
 |---|---|---|
 | `stands-for` | — | from a shape to each shape it stands for |
+| `page-link` | — | from a page to each file or note its words link to or pull from |
 | `mention` | — | a mention in a shape's text, from that shape to the shape it names |
 | `is-a` | — | from a shape to each type it is, in the order of its list |
 | `arrow` | — | an arrow bound at both ends, from the shape it starts on to the shape it ends on, whatever its arrowheads |
@@ -768,6 +769,8 @@ The edge types this app has. A type takes in those under it.
 | `skill-try` | `arrow` | an arrow from a skill to a prompt that tries it |
 
 `stands-for` is the app's own, from a shape that stands for others to each of them. A `reference` that names a shape stands for it while it's public, so an arrow into the reference is an arrow into that shape ([references.md](references.md) runs on a file that has one). `:as-drawn(…)` reads no `stands-for` edge: as drawn, nothing stands for anything.
+
+`page-link` is a skill's page's own: an edge from a `skill-file` to each file its words link to and each note or card they pull, said of the section and the line the words are in. It is no arrow, so `:edge-from(*, arrow)` leaves it out: `skill-file:edge-from(*, page-link)` finds the files a page points at, and `skill-file:edge-to(*, page-link)` the pages that point at something.
 
 `is-a` is from an instance to each type its `is` names (a type may be one of types itself), so `:edge-to("Person", is-a)` finds the shapes that are a Person, directly.
 

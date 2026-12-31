@@ -222,8 +222,8 @@ In the guide, `docs/plugin-system.md`: [Containers](../plugin-system.md#containe
   what it pushed there is in `madeRoom` too), and a body may run it first.
   `Transaction.makesRoom` turns it off for a body that puts every shape where it goes at the size it will have:
   `canvas apply` and the digest (`DrawOptions.makesRoom`), never a draw or a paste.
-  Only down and right, only by the growth, never up or left; shrinking pulls nothing back; a fold, an unfold and an editing view's waiting line write nothing,
-  so push nothing.
+  Only down and right, only by the growth, never up or left; shrinking pulls nothing back, but as something of the shape closes in place
+  (giving room back, next); a fold, an unfold and an editing view's waiting line write nothing, so push nothing.
   The same to the right, one algorithm read along the other axis (`RoomAxis`: where a rect starts and ends along it, and its span across,
   which reaches `Style.roomReach` farther at its start for the right push, the title's room over a card, counted for the pusher and the shape beside it alike,
   so a card a little lower or higher is reached and one clear of that room is not),
@@ -253,6 +253,42 @@ In the guide, `docs/plugin-system.md`: [Containers](../plugin-system.md#containe
   one budget for both, Undo exact and Redo, the index kept and not, a width by hand pushing nothing), a container made read-only in the step not growing,
   `makeRoom` asked twice and `madeRoom`, the cap from the top, and a kind that doesn't opt in.
   BenchmarkTests' `roomPush` ([benchmarks](benchmarks.md)).
+- Giving room back (`GivingRoom.swift`; the owner's "expand and contract leave shit in weird places": a file's page closed to a line,
+  the eight under it left far below in a region as tall as it had been): what a shape pushed as something of it opened goes back up as that closes,
+  and what grew to hold it is as short again, so opened and closed, in any order and with the file saved between, everything is where it was.
+  A kind says what of a shape is open by `MakesRoomAsItGrows.opened(_:)` (a set of names, none by default: a file's headings and its card,
+  a mirror's body); a step that changes it opens or closes something, as does one that says so, `transaction.turnedInPlace(id, isOpen:)`,
+  for what's open in no value of the shape (how a prompt's card is looked at), beside `restedAs`, which says how tall it was.
+  A shape that gets shorter with neither pulls nothing up: a row taken out of a table, lines out of a page, an answer shorter than the one before.
+  The record is the file's, `RoomTaken` (the core's `FileProperty`, `room-taken`, declared once a kind makes room as it grows; read by
+  `editor.roomTaken(by:over:)` and `editor.roomMade(for:)`), since a file opened again has nothing else to go by, and Undo takes it back with the step.
+  It has, for each open shape, a layer a growth (`TakenRoom.Layer`): how far its foot was under its box's top before and after, what that pushed
+  and which containers it grew, each by how far (a container's push shared among what grew in it, by how much each did).
+  What's typed in it while it's open is a layer more, and what it grew back into, lines taken out of it and typed again, moves nothing.
+  Closing to a height gives back the layers over it (`giveBack(_:over:from:)`), innermost level first, the highest first,
+  each up by what it was pushed, then the container shorter by what it grew: it never works a place out from the board,
+  so a gap a person left is left.
+  What a step put somewhere is off the record from then on (`letGoOfPlaced`, as each step ends, an agent's and one of nobody's too).
+  Moved is somewhere else than it was: one its container carried, one dragged together with what pushed it, one that room moved,
+  and one that's in another container where it stood (a frame drawn round it) are on it still.
+  A step that leaves everything the record names where it was before it, a drag given up with Escape or a nudge there and back, leaves the record
+  as it was too (`takeBackLetGo`, as the step closes), and so is no step.
+  What comes from outside takes off each kept step's own record what it moved or took (`OutsideNews.taken(into:)`): the record as it is now says
+  only what's open now, and a step undone or done again needs the one it had.
+  What goes back stops clear of anything that's in its way now and that it wasn't over before, keeping the gap it had to one that stopped as well;
+  what's left of its way waits (`waiting`; `tall`, for a container that something in it holds open) for what keeps that in the way to close
+  (`TakenRoom.Until`), and has the rest then. Past one put there by hand it never goes: it stays under it.
+  One that was open from the start pushed nothing by opening, so closing it moves nothing; the room that leaves is noted, where something is under it
+  (`Opened.room`), and it opens into that again; moved somewhere else it has none, and what was put in that room since is moved as anything is.
+  What's kept of a shape whose kind says nothing of it was open is from before an app without this closed it, and is dropped as it opens.
+  Where one step closes something and opens something else, what closed gives back round the others as tall as they were, and then they push.
+  A read-only shape doesn't go back, and neither does what was pushed by an open one that's deleted.
+  The engineering kit's folds write nothing and push nothing, so have nothing to give back.
+  CanvasTests' `givingRoomTests` hold it with CanvasTesting's `Drawer` (a pile of folds, each open or not): open and closed by the board's bytes, two
+  in both orders, spare room under it, spacing kept, what was moved, added and deleted under it, saved and opened again, the containers outside
+  and what's under them, Undo and Redo of each, typed in and lines taken out, an agent's step and another board's between, one open from the start,
+  what it pushed moved with it or picked up and put back, a container drawn round them, a delete from outside between and each step undone after it,
+  and some hundreds of steps at random, twice: back where it began with all of them closed, and nothing over anything wherever that leaves it.
 - A container grown to hold a place in it (`transaction.grow(_:toHold:inset:)`): down and to the right only, until the rect is in it with `inset` to spare,
   for what a person makes from a shape in it (the next state of a machine: [connections](connections.md)).
   What is beside or below it moves along, and what holds it grows round it, as when making room grows a container

@@ -127,10 +127,10 @@ extension EditorHarness {
         let bare = drawn()
         expect(!bare.isEmpty)
         h.editor.hovered = file
-        expectEqual(drawn().indices.filter { drawn()[$0] != bare[$0] }.count, 0, "hovered")
+        do { let now = drawn(); expectEqual(now.indices.filter { now[$0] != bare[$0] }.count, 0, "hovered") }
         h.editor.hovered = nil
         h.editor.selection = file
-        expectEqual(drawn().indices.filter { drawn()[$0] != bare[$0] }.count, 0, "selected")
+        do { let now = drawn(); expectEqual(now.indices.filter { now[$0] != bare[$0] }.count, 0, "selected") }
         for part in parts {
             for y in [part.rect.minY + 1, part.rect.midY, part.rect.maxY - 1] { h.click(at: h.view(CGPoint(x: part.rect.midX, y: y))) }
         }
@@ -138,7 +138,7 @@ extension EditorHarness {
         expectEqual(try require(h.editor.shapeContext.frame(of: file)), frame, "nothing was resized")
         h.editor.beginEditing(file)
         expectEqual(h.editor.editingShapeID, file)
-        expectEqual(drawn().indices.filter { drawn()[$0] != bare[$0] }.count, 0, "typed in")
+        do { let now = drawn(); expectEqual(now.indices.filter { now[$0] != bare[$0] }.count, 0, "typed in") }
         h.editor.endEditing()
         h.editor.promptBoard?.say(nil as CardNotice?, of: file)
         // Zoomed out, a corner's handle is pressed from over the question: not while it's there.

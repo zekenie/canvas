@@ -52,7 +52,10 @@
             ],
             "reason": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1523",
             "seconds": 59.5,
-            "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8592"
+            "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8592",
+            "went": {
+              "any name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3745"
+            }
           },
           {
             "at": "2026-01-02T03:04:05Z",
@@ -100,7 +103,10 @@
             ],
             "reason": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1377",
             "seconds": 77.5,
-            "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5782"
+            "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5782",
+            "went": {
+              "any name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1331"
+            }
           },
           {
             "at": "2026-01-02T03:04:05Z",
@@ -148,7 +154,10 @@
             ],
             "reason": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3166",
             "seconds": 78.5,
-            "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3993"
+            "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3993",
+            "went": {
+              "any name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1452"
+            }
           },
           {
             "at": "2026-01-02T03:04:05Z",
@@ -196,7 +205,10 @@
             ],
             "reason": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 7799",
             "seconds": 71.5,
-            "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2204"
+            "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2204",
+            "went": {
+              "any name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5381"
+            }
           },
           {
             "at": "2026-01-02T03:04:05Z",
@@ -244,7 +256,10 @@
             ],
             "reason": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9588",
             "seconds": 72.5,
-            "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 415"
+            "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 415",
+            "went": {
+              "any name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1422"
+            }
           }
         ]
       }
@@ -444,6 +459,13 @@
               "text": {
                 "default": "",
                 "type": "string"
+              },
+              "went": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "default": {},
+                "type": "object"
               }
             },
             "required": ["at"],

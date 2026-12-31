@@ -179,6 +179,12 @@ public struct Transaction {
     var grownToHold: [ShapeID: Growth] = [:]
     /// The shapes `restedAs` said a frame of, that `makeRoom()` measures whether or not this transaction wrote them.
     var roomStated: Set<ShapeID> = []
+    /// What `turnedInPlace(_:isOpen:)` said opened or closed, and whether anything of it is open still, that `makeRoom()` has yet to hear.
+    var turned: [ShapeID: Bool] = [:]
+    /// What was shut by its kind as it was first opened here (`makeRoom`).
+    var openedFromShut: Set<ShapeID> = []
+    /// Whether something it moved is off the list of what goes back (`letGoOfPlaced`).
+    var hasLetGo = false
     /// Boards going in with the shapes inserted here that own them, and the boards under those: what
     /// the commit adds to the file. Also the boards shapes were moved onto here (`move(_:to:)`), moved
     /// on (`translate(_:by:on:)`) or settled on (`settle(_:on:)`), whole, with what the file holds

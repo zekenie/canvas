@@ -119,6 +119,9 @@ public final class ReachState {
     private var shown = Outlines()
     /// What `shown` was made from, so the same isn't made twice.
     private var composedFrom: Composed?
+    /// The levels `lineTint` judges a drawn line by, and what they were made from: made once a line is asked about.
+    private var levels: (from: Composed, levels: LineLevels)?
+    private var composedLanding: ReachLanding?
     private var landings = 0
 
     private var asking: Task<Void, Never>?
@@ -630,6 +633,7 @@ public final class ReachState {
         let from = Composed(landing: landings, keys: keys, step: step, dims: dims, isHeld: held != nil)
         guard from != composedFrom else { return }
         composedFrom = from
+        composedLanding = landing
         #if DEBUG
         composed += 1
         #endif
@@ -680,6 +684,24 @@ public final class ReachState {
         let made = tint.isRow ? ReachStyle.rowColor(light, step: tint.step) : ReachStyle.color(light, step: tint.step)
         colors[tint] = made
         return made
+    }
+
+    /// What a line a plugin draws is lit in, by what shows now (`CanvasEditor.lineTint`): the told light's where that shows.
+    func lineTint(from source: ShapeID, at sourceParts: [PartID], to target: ShapeID, at targetParts: [PartID]) -> NSColor? {
+        let now = outlines
+        guard !now.tinted.isEmpty else { return nil }
+        let judged: LineLevels
+        if now.tinted == shown.tinted, let composedFrom, let composedLanding {
+            if levels?.from != composedFrom {
+                levels = (composedFrom, LineLevels(composedLanding, keys: composedFrom.keys, step: composedFrom.step, lights: lights))
+            }
+            judged = levels!.levels
+        } else if let told = toldLight.levels(by: lights) {
+            judged = told
+        } else {
+            return nil
+        }
+        return judged.lit(from: source, at: sourceParts, to: target, at: targetParts).map { color(Tint(light: $0.light, step: $0.step)) }
     }
 
     private func show(_ next: Outlines) {

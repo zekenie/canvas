@@ -274,6 +274,9 @@ public final class PromptBoard {
     }
 
     public func say(_ look: ThreadLook, of prompt: ShapeID) {
+        var look = look
+        // An answer with every heading closed again has none open.
+        look.open = look.open.filter { !$0.value.isEmpty }
         guard self.look(of: prompt) != look else { return }
         looks[prompt] = look
         editor.shapesDidChangeLayout([prompt])

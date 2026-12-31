@@ -58,6 +58,24 @@ extension SignpostDefinition: ShapeDefinition, Editable {
     }
 }
 
+/// A plaque: it's edited in place, and its lower half is read though it's locked.
+private struct Plaque: BoxShapeProps {
+    static let kind: ShapeKind = "plaque"
+    static let properties = Properties<Plaque> { Property("frame", \.frame).required() }
+    var frame = CGRect.zero
+}
+
+private struct PlaqueDefinition {}
+
+extension PlaqueDefinition: ShapeDefinition, Editable {
+    func render(_ shape: ShapeRecord<Plaque>, in context: RenderContext) {}
+    func opensToRead(_ shape: ShapeRecord<Plaque>, at point: CGPoint?, in context: ShapeContext) -> Bool { point.map { $0.y > shape.props.frame.midY } ?? false }
+    func makeEditingView(for shape: ShapeRecord<Plaque>, context: EditContext<Plaque>) -> EditingView {
+        let view = NSView()
+        return EditingView(view: view, firstResponder: view)
+    }
+}
+
 @MainActor private func signposts() -> Contributor {
     Contributor(id: "signposts") { r in
         r.shape(SignpostDefinition()) { post in
@@ -73,6 +91,25 @@ extension SignpostDefinition: ShapeDefinition, Editable {
 }
 
 @MainActor let openingTests = Suite("Opening shapes", [
+    test("a locked shape whose words are read where they're pressed opens there by a click on it selected, or a double-click; anywhere else a click only selects it") {
+        let log = RefusalLog(), h = try EditorHarness(plugins: [KeyboardPlugin(), SelectionPlugin(), FreezingPlugin(log: log), Contributor(id: "plaques") { $0.shape(PlaqueDefinition()) }])
+        let plaque = h.add(Plaque(frame: CGRect(x: 100, y: 100, width: 200, height: 200))), words = CGPoint(x: 200, y: 250), above = CGPoint(x: 200, y: 150)
+        h.editor.freeze([plaque])
+        h.editor.selection = nil
+        for (point, opens) in [(words, false), (above, false), (words, true)] {
+            h.click(at: point)
+            expectEqual(h.editor.editingShapeID, opens ? plaque : nil, "\(point)")
+            expectEqual(h.editor.selection, plaque)
+            h.wait(1000)
+        }
+        h.editor.endEditing()
+        h.click(at: words, clickCount: 2)
+        expectEqual(h.editor.editingShapeID, plaque)
+        expectEqual(log.refusals, [], "reading is no try to change it")
+        h.editor.endEditing()
+        h.click(at: above, clickCount: 2)
+        expectEqual([h.editor.editingShapeID.map { [$0] } ?? [], Array(log.refusals.joined())], [[], [plaque]])
+    },
     test("a kind whose double-click goes somewhere: it goes, selected before or not, on the canvas and zoomed out, read-only too, and is never edited on the way; Back comes back to it") {
         let t = PocketBoards(), log = RefusalLog()
         let h = try pocketsHarness(t, [signposts(), FreezingPlugin(log: log)])

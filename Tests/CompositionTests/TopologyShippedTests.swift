@@ -36,9 +36,9 @@ private func note(_ x: CGFloat, _ y: CGFloat, _ text: MentionText) -> ShapeRecor
 }
 
 @MainActor let topologyShippedTests = Suite("Topology, as shipped", [
-    test("the edge types: arrow, with each channel under it, mention, and Topology's own stands-for") {
+    test("the edge types: arrow, with each channel under it, mention, and Topology's own stands-for and page-link") {
         let types = try ShippedPlugins.registry(model: ScriptedLanguageModel()).edgeTypes
-        expectEqual(Set(types.declared), ["arrow", noteLink, subboardLink, frameLink, "foreign-key", "calls", "writes", "reads", "skill-try", "mention", "is-a", StandingEdge.id])
+        expectEqual(Set(types.declared), ["arrow", noteLink, subboardLink, frameLink, "foreign-key", "calls", "writes", "reads", "skill-try", "mention", "is-a", StandingEdge.id, LinkEdge.id])
         expectEqual(types.parent(of: "foreign-key"), "arrow")
         expectEqual(types.parent(of: "calls"), "arrow")
         expectEqual(types.parent(of: StandingEdge.id), nil)

@@ -218,7 +218,7 @@ final class SelectionState {
     /// Looks again for the part of a shape the pointer is on, and the row, once every service has settled the change being
     /// delivered, at once outside one. Asked again before it has, it looks once.
     func lookForSpotOnceSettled() {
-        let hasRows = storedHover.flatMap { editor.document[$0] }.map { editor.registry.isParted($0.kind) } ?? false
+        let hasRows = storedHover.flatMap { editor.document[$0] }.map { editor.registry.isPointedInto($0.kind) } ?? false
         guard hasRows || !spotSources.isEmpty || !decorationHits.isEmpty else { return }
         editor.onceSettled(SpotLook()) { [weak self] in self?.findHoveredSpot() }
     }

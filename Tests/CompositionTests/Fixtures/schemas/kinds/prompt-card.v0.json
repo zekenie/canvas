@@ -18,6 +18,12 @@
                 ]
               }
             ],
+            "edited": [
+              {
+                "run": 21,
+                "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5800"
+              }
+            ],
             "heard": [
               {
                 "card": "75B999C2-CEE5-4086-8D51-5AB8F118E932",
@@ -59,6 +65,12 @@
               ]
             }
           ],
+          "edited": [
+            {
+              "run": 31,
+              "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 4866"
+            }
+          ],
           "heard": [
             {
               "card": "7CEA788A-FB4E-4998-86D4-47D0D143C984",
@@ -89,6 +101,12 @@
                   "turn": "5BA2DE89-4206-4FCD-8359-2623CAAD6905"
                 }
               ]
+            }
+          ],
+          "edited": [
+            {
+              "run": 80,
+              "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 4471"
             }
           ],
           "heard": [
@@ -202,6 +220,24 @@
                       }
                     },
                     "required": ["name"],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "edited": {
+                  "default": [],
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "run": {
+                        "default": 0,
+                        "type": "integer"
+                      },
+                      "text": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["text"],
                     "type": "object"
                   },
                   "type": "array"
@@ -326,6 +362,24 @@
               },
               "type": "array"
             },
+            "edited": {
+              "default": [],
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "run": {
+                    "default": 0,
+                    "type": "integer"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": ["text"],
+                "type": "object"
+              },
+              "type": "array"
+            },
             "heard": {
               "default": [],
               "items": {
@@ -422,6 +476,24 @@
                   }
                 },
                 "required": ["name"],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "edited": {
+              "default": [],
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "run": {
+                    "default": 0,
+                    "type": "integer"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": ["text"],
                 "type": "object"
               },
               "type": "array"

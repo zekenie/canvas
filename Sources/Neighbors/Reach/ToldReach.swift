@@ -116,7 +116,7 @@ extension ReachState {
         let places = subjects.filter { seen.insert($0).inserted }
         var asked: [(light: Int, direction: NeighborDirection, steps: Int)] = []
         for (index, light) in lights.enumerated() {
-            guard let direction = light.direction, let steps = direction == .downstream ? downstream : upstream, steps > 0, !places.isEmpty
+            guard light.isListed, let direction = light.direction, let steps = direction == .downstream ? downstream : upstream, steps > 0, !places.isEmpty
             else { continue }
             asked.append((index, direction, steps))
         }

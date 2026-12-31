@@ -418,6 +418,16 @@ public struct StandIns {
     }
 }
 
+/// The edge from a shape whose words link to another (a page's link to a file, the lines it pulls from a note) to what they name.
+/// Declared here, where whatever says such edges and whatever lights them both reach it: a source emits it, and no plugin writes
+/// another's id.
+public enum LinkEdge {}
+
+extension LinkEdge: EdgeType {
+    public static let id: EdgeTypeID = "page-link"
+    public static let summary: String? = "from a page to each file or note its words link to or pull from"
+}
+
 extension Registry {
     /// The stand-ins, read: worked out on each call, so keep it.
     @MainActor public var standIns: StandIns { StandIns(self) }

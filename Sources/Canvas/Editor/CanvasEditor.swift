@@ -403,6 +403,8 @@ public final class CanvasEditor {
     /// (`beginEditing(_:through:at:clickCount:)`: a mirror of its original); nil for a shape edited where it is. The shape
     /// edited is then on any board (`shape(inFile:)`), its view laid over the stand-in (`editingFrame`).
     public private(set) var editingStandIn: ShapeID?
+    /// The shape edited couldn't be changed as it was opened, and is only read (`Editable.opensToRead`).
+    @ObservationIgnored private var isOnlyRead = false
     /// The kind of the shape edited through a stand-in, as editing began: a commit that turns it into another ends editing.
     @ObservationIgnored var editingThroughKind: ShapeKind?
     /// The stand-in's frame as editing through it began, at rest: what it is lifted beyond while the shape shown in it is laid
@@ -949,7 +951,7 @@ public final class CanvasEditor {
             defer { isTransacting = false }
             result = try body(&transaction)
             // What it grew makes room below it, in the same step (MakingRoom.swift).
-            if isStep { transaction.makeRoom() }
+            if isStep { transaction.makeRoom() } else if !isReplacingFile { transaction.letGoOfPlaced() }
         }
         // What it moved onto another board and put down nowhere there is judged where it is: refused, it
         // can't go back alone, so nothing commits.
@@ -967,6 +969,7 @@ public final class CanvasEditor {
             undoHistory.willCommit(transaction.changes, from: storedFile, name: name, renaming: transaction.stepName, coalescing: key, origin: origin)
             commit(transaction)
             undoHistory.didCommit()
+            if transaction.hasLetGo { takeBackLetGo() }
         } else if transaction.hasChanges {
             // Only values Undo leaves alone: no step opens or is added to, and what there is to redo stays.
             commit(transaction)
@@ -1012,7 +1015,7 @@ public final class CanvasEditor {
         do {
             defer { isTransacting = false }
             result = try body(&transaction)
-            if isStep { transaction.makeRoom() }
+            if isStep { transaction.makeRoom() } else if !isReplacingFile { transaction.letGoOfPlaced() }
         }
         // Refused where it moved shapes and put them down nowhere (`judgeCrossings`), nothing commits.
         guard !transaction.judgeCrossings() else { return result }
@@ -1492,13 +1495,13 @@ public final class CanvasEditor {
             // An agent's may be to what is dragged, which the taker may then not take.
             if let lookForDropTarget, changes.byAgent || changes.removed.contains(target) || changes.changed.contains(target) { dropTargetID = lookForDropTarget() }
         }
-        // A shape that's gone, can no longer change (it, a container it's in, or its board), or is of
-        // another kind now (turned, `Transaction.turn`), isn't edited.
+        // A shape that's gone, can no longer change (it, a container it's in, or its board) and wasn't only being read,
+        // or is of another kind now (turned, `Transaction.turn`), isn't edited.
         // One edited through a stand-in, likewise, and while the stand-in is still there showing it, neither read-only.
         if editingStandIn != nil {
             if !editingThroughStandInHolds() { endEditing(discarding: false) }
         } else if let editing = editingShapeID,
-           document[editing].map({ isBoardReadOnly || registry.isReadOnly($0, in: newDocument) || $0.kind != editedKind }) ?? true {
+           document[editing].map({ !isOnlyRead && (isBoardReadOnly || registry.isReadOnly($0, in: newDocument)) || $0.kind != editedKind }) ?? true {
             endEditing(discarding: false)
         }
         // A card that a service moved while it heard the commit, now out of the view, closes here, where what it takes in may be written.
@@ -2027,7 +2030,8 @@ public final class CanvasEditor {
     // MARK: Editing
 
     /// Edits a shape of an `Editable` kind in place. Returns false for any other shape, and for a
-    /// read-only one, which is refused (services hear it, `didRefuseChanges`). `point`, in world
+    /// read-only one, which is refused (services hear it, `didRefuseChanges`) but where its kind opens it to be read
+    /// (`Editable.opensToRead`). `point`, in world
     /// units, is where the press that began it was, if one did, and `clickCount` how many clicks it
     /// was: the editing view reads them (`EditContext.startPoint`, `startClickCount`) to put its
     /// selection there, as a text view would (a caret for a click, a word for a double-click). Nil
@@ -2036,10 +2040,12 @@ public final class CanvasEditor {
     public func beginEditing(_ id: ShapeID, at point: CGPoint? = nil, clickCount: Int = 1) -> Bool {
         endEditing()
         guard let record = document[id], !record.isOpaque, registry.definition(for: record.kind) is any Editable else { return false }
-        guard !isReadOnly(id) else {
+        let isReadOnly = isReadOnly(id)
+        guard !isReadOnly || opensToRead(id, at: point) else {
             refuseChanges(to: [id])
             return false
         }
+        isOnlyRead = isReadOnly
         letWaitingShapesGo()
         editingStartPoint = point
         editingStartClickCount = point == nil ? 1 : clickCount
@@ -2053,6 +2059,11 @@ public final class CanvasEditor {
         delegate?.editorEditingDidChange(self)
         setNeedsDisplay()
         return true
+    }
+
+    /// Whether a shape opens to be read where it's pressed, though it can't be changed (`Editable.opensToRead`).
+    public func opensToRead(_ id: ShapeID, at point: CGPoint? = nil) -> Bool {
+        document[id].flatMap { record in (registry.definition(for: record.kind) as? any Editable)?.erasedOpensToRead(record, at: point, in: shapeContext) } ?? false
     }
 
     /// Edits a shape where a stand-in on the board shown shows it (`placement(of:through:)`): its kind's own editing view,
@@ -2121,6 +2132,7 @@ public final class CanvasEditor {
         editingStandIn = nil
         editingStandInRest = nil
         editingThroughKind = nil
+        isOnlyRead = false
         editingStartPoint = nil
         editingStartClickCount = 1
         shapesDidChangeLayout(standIn.map { [id, $0] } ?? [id])

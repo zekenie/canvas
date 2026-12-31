@@ -13,5 +13,5 @@ runTests([
     pullTests, pullEdgeTests, noteUseTests, lastWordsTests, noteWordsTests, blankFillTests, flowedWordTests, inlineWordTests, pulledWordTests, shownPullTests, noteDropTests, noteSettleTests, noteMarkTests, skillNotesTests, noteFileTests, noteFileEdgeTests, noteKeptTests, noteKeyTests,
     promptFullPageTests, promptKeyWalkTests, askedTests, shownTests, fileReadTests,
     promptRequestTests, severalSkillsTests, promptCardTests, promptNoteTests, promptKeepingUpTests, promptShots,
-    runningTests, threadTests, turnTests, threadLayoutTests, threadCopyTests, aroundTests, runHoldsTests, readingTests, keepingTests, runMergedTests, roomTests, threadFixTests, runShotsTests,
+    runningTests, threadTests, turnTests, threadLayoutTests, threadCopyTests, aroundTests, runHoldsTests, readingTests, answerEditTests, pageAnswerTests, keepingTests, runMergedTests, roomTests, pageRoomTests, threadFixTests, runShotsTests,
 ])

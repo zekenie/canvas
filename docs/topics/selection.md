@@ -487,7 +487,7 @@ In the guide, `docs/plugin-system.md`: [Selection](../plugin-system.md#selection
   or follow it on a type that cannot be edited: read-only, or of a kind with no editing view) and `hovering`, or Mentions' pill there would lose both:
   only the single click changes ([relationships](relationships.md#relating-from-the-words-the-offer)).
   A face that edits its shape checks `editor.isReadOnly` first (as `pillsPlugin` does): a refused edit is a try, which Selection shakes,
-  and a click on a locked shape isn't one.
+  and a click on a locked shape isn't one (it opens one only where it's read: `editor.opensToRead`, [editing](editing.md)).
   A click on a face that goes somewhere (it changes the selection or moves the camera: a link's `goTo`) makes the rest of its double-click its own:
   the select tool ignores each press after it with a click count of 2 or more, until one of 1 (`ignoresPress`),
   so the camera goes on to where the click sent it and nothing is placed, edited or pressed where it has got to;

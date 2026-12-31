@@ -115,9 +115,11 @@ extension ReferenceDefinition: CustomSkeleton {
 }
 
 /// A mirror grows when it's expanded: what is below it in its container or on its board is pushed down by as much, in the
-/// step, as a table gaining a row does (`Transaction.makeRoom()`). Only a write pushes: an original that grows lays the mirror
-/// out larger with no commit of its own, which leaves the neighbors where they are.
-extension ReferenceDefinition: MakesRoomAsItGrows {}
+/// step, as a table gaining a row does (`Transaction.makeRoom()`), and is where it was once it's collapsed. Only a write pushes: an original
+/// that grows lays the mirror out larger with no commit of its own, which leaves the neighbors where they are.
+extension ReferenceDefinition: MakesRoomAsItGrows {
+    func opened(_ shape: ShapeRecord<Reference>) -> Set<String> { shape.props.look == .mirror ? ["mirror"] : [] }
+}
 
 /// Never public: nothing could stand for one, and a reference stands for others.
 extension ReferenceDefinition: NeverPublic {}

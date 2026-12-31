@@ -197,6 +197,10 @@ In the guide, `docs/plugin-system.md`: [Four nouns](../plugin-system.md#four-nou
   A kind that holds shapes (`ShapeContaining`) can't be one (the registry refuses the list: `x holds shapes, so it can't be laid out past its box`),
   `registry.isLaidOutBox(kind)`; the layout, what the core keeps and what lets it go are in [the editor](editor.md).
   CanvasTests' `laidOutTests` hold it with CanvasTesting's `StretchesPlugin`.
+- `PointedShape` (the core's too) is a kind with places a pointer tells apart that are no rows of its shapes: a skill's page's sections and linking lines.
+  `editor.hoveredRow` finds one where the kind's geometry says (`ShapeGeometry.parts`, `isConnectable` false), and `Registry.pointedRows(of:)`,
+  `standsAlone(part:of:)` and `accessibleName(of:)` take them with the rows; `parts(of:)` answers nil, so nothing else hears of them
+  (no row in a list, a pill, a mention, a script or a port).
 - `PartedShape` (a capability, the core's, `Capabilities.swift`; the model in `Model/Parts.swift`) is a kind whose shapes have parts other shapes may one day
   address, its rows: `parts(of:)`, pure, from the record, gives each part's `PartName` (its `PartID`, the shape's own id for it,
   written as a UUID string and kept by a copy; its whole name; its kind word, "Column"; its lead, a symbol,
@@ -230,10 +234,11 @@ In the guide, `docs/plugin-system.md`: [Four nouns](../plugin-system.md#four-nou
 - `MakesRoomWhenWritten` (a capability of any kind, the core's, no requirements) is the same push for a kind that grows to fit what's written into it (a sticky
   note's text), only in a step an agent writes (`transaction.byAgent`), never when a person types;
   a draw's overlap warning for such a shape grown where it is is left out, since what's below it moves.
-- `MakesRoomAsItGrows` (a capability of any kind, the core's, no requirements; `registry.roomMakingKinds`,
+- `MakesRoomAsItGrows` (a capability of any kind, the core's, its requirements with defaults; `registry.roomMakingKinds`,
   `ShapeCapability((any MakesRoomAsItGrows).self)` for a scope) is a kind whose shapes push what's below them down as a step writes them taller at rest (a table
   gaining a row, laid out without the values plugins set for it while it's handled), in the same step: `transaction.makeRoom()`,
   which `editor.transact` runs before each commit ([containers](containers.md) has the rule and its limits).
+  A kind whose shapes open in place says what of one is open, `opened(_:)`: closed again, it gives back the room that took.
   The engineering kit's table, enum and API adopt it; a note and every other kind keep growing over what's below.
   Conform in an extension.
 - `CustomSizing` (a capability of a box kind, the core's, `size(_:to:giving:in:)`, and `isResizable(_:in:)`,

@@ -140,6 +140,11 @@ final class ToldLight {
         }
     }
 
+    /// What a drawn line is judged by while the told light shows.
+    func levels(by lights: [NeighborLight]) -> LineLevels? {
+        landing.map { LineLevels($0, keys: [], step: step, lights: lights) }
+    }
+
     private func compose() {
         guard let landing else { return }
         // Whatever is hovered isn't what it is of.

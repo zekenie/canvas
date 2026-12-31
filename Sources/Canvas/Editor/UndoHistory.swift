@@ -497,6 +497,12 @@ public final class UndoHistory {
         return open.builder.delta(now: editor.storedFile).shapeIDs
     }
 
+    /// All that the open step has come to so far; nil with none open.
+    var openDelta: DocumentDelta? {
+        guard let open, let editor else { return nil }
+        return open.builder.delta(now: editor.storedFile)
+    }
+
     /// `body`'s commits follow from the step `mark` names (`stepMark`), worked out later than it: they go into that step where it's the open
     /// one or the newest, and else into a step of their own called `name`, so undoing what was done since never takes them back. A step under
     /// way that isn't `mark`'s is somebody's: what follows goes under it, and it stays open. `body` must then write none of its shapes

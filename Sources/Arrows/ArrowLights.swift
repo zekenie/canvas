@@ -35,20 +35,25 @@ public struct ArrowLightsPlugin: ListedPlugin {
     public var id: PluginID { .arrowLights }
 
     public func register(into registrar: inout PluginRegistrar) {
-        let arrow = ArrowEdge.id.rawValue, standing = StandingEdge.id.rawValue
+        let arrow = ArrowEdge.id.rawValue, standing = StandingEdge.id.rawValue, link = LinkEdge.id.rawValue
         registrar.neighborLight(ArrowStyle.pointsTo, color: ArrowStyle.pointsToLight, direction: .downstream, query: {
-            ":edge-from(\($0), \(arrow)|\(standing)), :end-of(\($0), \(arrow))"
+            ":edge-from(\($0), \(arrow)|\(standing)|\(link)), :end-of(\($0), \(arrow))"
         }, between: {
             ":starts-at(\($0), \(arrow))"
         }, hops: {
-            ":edge-from(\($0), \(arrow)), :end-of(\($0), \(arrow))"
+            ":edge-from(\($0), \(arrow)|\(link)), :end-of(\($0), \(arrow))"
         })
         registrar.neighborLight(ArrowStyle.pointedToBy, color: ArrowStyle.pointedToByLight, keys: .option, direction: .upstream, query: {
-            ":edge-to(\($0), \(arrow)), :edge-to(\($0), \(standing)):as-drawn(:edge-from(*, \(arrow)), :not(:edge-to(*, \(arrow)))), :start-of(\($0), \(arrow))"
+            ":edge-to(\($0), \(arrow)|\(link)), :edge-to(\($0), \(standing)):as-drawn(:edge-from(*, \(arrow)), :not(:edge-to(*, \(arrow)))), :start-of(\($0), \(arrow))"
         }, between: {
             ":ends-at(\($0), \(arrow))"
         }, hops: {
-            ":edge-to(\($0), \(arrow)), :start-of(\($0), \(arrow))"
+            ":edge-to(\($0), \(arrow)|\(link)), :start-of(\($0), \(arrow))"
+        })
+        // What links to a page by its words lights on a plain hover too: a link is read from the file it names as much as from
+        // the words that name it (a skill's reference file, hovered, shows the sections that send Claude there). Listed once, above.
+        registrar.neighborLight(ArrowStyle.pointedToBy, color: ArrowStyle.pointedToByLight, direction: .upstream, isListed: false, query: {
+            ":edge-to(\($0), \(link))"
         })
         registrar.keyHint("⌥ Hover", "Show What Points to It", while: .pointer)
         registrar.pinsLights(with: .option, "Pin What Points to It")

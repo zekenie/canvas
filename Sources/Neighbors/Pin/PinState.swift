@@ -89,8 +89,11 @@ public final class PinState {
         return selected
     }
 
-    /// The selection as something to pin.
+    /// The row the keys are on, else the selection, as something to pin.
     private var selected: ReachState.Hovered? {
+        if let row = editor.focusedRow, let part = row.part, let record = editor.document[row.shape], editor.registry.standsAlone(part: part, of: record) {
+            return ReachState.Hovered(place: row, shapes: [row.shape])
+        }
         if let items = editor.selectedItems, items.ids.count == 1, let row = items.ids[0].base as? PartID, let record = editor.document[items.shape],
            editor.registry.isConnectable(part: row, of: record), editor.registry.standsAlone(part: row, of: record) {
             return ReachState.Hovered(place: PartAddress(items.shape, part: row), shapes: [items.shape])

@@ -4,8 +4,8 @@ import CanvasTesting
 import CoreGraphics
 import TestKit
 
-// Editable's two hooks, `discardsWhenEditingEnds` and `editingStepName`, on a fixture kind of this
-// file's own, a slip that's thrown away when its text is empty.
+// Editable's hooks, `discardsWhenEditingEnds`, `editingStepName` and `opensToRead`, on a fixture kind of this
+// file's own, a slip that's thrown away when its text is empty, and whose lower half is read though it's locked.
 
 struct Slip: BoxShapeProps {
     static let kind: ShapeKind = "slip"
@@ -58,6 +58,7 @@ extension SlipDefinition: Editable {
         return props.text.isEmpty
     }
     var editingStepName: String? { named ? "Edit Slip" : nil }
+    func opensToRead(_ shape: ShapeRecord<Slip>, at point: CGPoint?, in context: ShapeContext) -> Bool { point.map { $0.y > shape.props.frame.midY } ?? false }
 }
 
 @MainActor private func slips(named: Bool = true, _ more: [any CanvasPlugin] = []) throws -> (EditorHarness, AskLog) {
@@ -86,6 +87,26 @@ extension SlipDefinition: Editable {
 private let frame = CGRect(x: 0, y: 0, width: 100, height: 60)
 
 @MainActor let editingHooksTests = Suite("Editing hooks", [
+    test("a read-only slip opens where its kind has it read there, and is refused anywhere else; read, it stays open as the board changes and writes nothing") {
+        let refused = RefusalLog(), (h, _) = try slips([FreezingPlugin(log: refused)])
+        let slip = h.add(Slip(frame, text: "a")), other = h.add(Slip(frame.offsetBy(dx: 300, dy: 0), text: "b")), words = CGPoint(x: 50, y: 50), above = CGPoint(x: 50, y: 10)
+        h.editor.freeze([slip])
+        for point in [above, nil] {
+            expect(!h.editor.opensToRead(slip, at: point) && !h.editor.beginEditing(slip, at: point))
+        }
+        expectEqual(refused.refusals, [[slip], [slip]])
+        expect(h.editor.opensToRead(slip, at: words) && h.editor.beginEditing(slip, at: words))
+        expectEqual(refused.refusals, [[slip], [slip]], "reading it is no try to change it")
+        h.editor.transact { $0.update(other, as: Slip.self) { $0.props.text = "c" } }
+        expectEqual(h.editor.editingShapeID, slip)
+        try type(h.editor, "x")
+        expectEqual(h.editor.document[slip]?.typed(as: Slip.self)?.props.text, "a", "it's as read-only as it was")
+        h.editor.endEditing()
+        // One that could be changed as it was opened ends once it can't, wherever it was pressed.
+        expect(h.editor.beginEditing(other, at: CGPoint(x: 350, y: 50)))
+        h.editor.freeze([other])
+        expectEqual(h.editor.editingShapeID, nil)
+    },
     test("a slip placed and left empty is discarded inside the editing step: no shape and no step") {
         let (h, log) = try slips()
         let before = h.editor.undoHistory.undoName

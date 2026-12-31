@@ -46,6 +46,17 @@ import TestKit
     }
 }
 
+private struct Dice: RandomNumberGenerator {
+    var seed: UInt64
+    mutating func next() -> UInt64 {
+        seed &+= 0x9E37_79B9_7F4A_7C15
+        var z = seed
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+}
+
 private let long = (1...12).map { "Line \($0) of the answer." }.joined(separator: "\n\n")
 
 @MainActor let roomTests = Suite("Room under a prompt", [
@@ -155,15 +166,116 @@ private let long = (1...12).map { "Line \($0) of the answer." }.joined(separator
         expectEqual(stack.editor.undoHistory.undoName, "Turn Over")
         let turned = stack.top
         desk.runs.turn(stack.prompt)
-        expectEqual(stack.top, turned, "nothing is pulled back up")
+        expectEqual(stack.top, was, "turned back, what's below is where it was")
+        expectEqual(stack.editor.undoHistory.undoName, "Turn Over")
+        stack.editor.undo()
+        expect(desk.board.look(of: stack.prompt).isTurned)
+        expectEqual(stack.top, turned, "and undone, as it was turned over")
+        stack.editor.redo()
+        expectEqual(stack.top, was)
         desk.runs.turn(stack.prompt)
-        expectEqual(stack.top, turned, "nor pushed twice")
+        expectEqual(stack.top, turned)
         stack.editor.undo()
         expect(!desk.board.look(of: stack.prompt).isTurned)
         expectEqual(stack.top, was)
         stack.editor.redo()
         expect(desk.board.look(of: stack.prompt).isTurned)
         expectEqual(stack.top, turned)
+    },
+    test("headings of an answer and folded turns opened and closed, in any order, leave what's below where it was") {
+        let stack = try Stack(gap: 54), desk = stack.desk, prompt = stack.prompt
+        // So long that the turn before it is a line whatever's open of it.
+        let parts = (1...40).map { "## Part \($0)\n\n" + String(repeating: "a line of \($0)\n", count: 15) }.joined()
+        desk.answer(prompt, long)
+        desk.answer(prompt, to: "Again", parts)
+        desk.h.wait(300)
+        // Up in the room the first turn left as it became a line.
+        stack.editor.transact { $0.update(stack.under) { $0.box?.origin.y -= stack.gap - stack.clear } }
+        stack.editor.undoHistory.seal()
+        /// A heading of the last answer.
+        @MainActor func press(_ title: String) throws { try require(stack.editor.shapeParts(of: prompt).last { $0.title == title }, title).press(stack.editor) }
+        let was = stack.top, first = desk.card(prompt).turns[0].id
+        try press("Part 2, collapsed")
+        expect(stack.top > was && stack.gap >= stack.clear, "\(stack.gap)")
+        expectEqual(stack.editor.undoHistory.undoName, "Open")
+        let two = stack.top
+        try press("Part 4, collapsed")
+        desk.board.look(at: prompt) { $0.unfolded.insert(first) }
+        let all = stack.top
+        expect(all > two + 400, "a turn that was a line is there whole: \(all), \(two)")
+        try press("Part 2, expanded")
+        expect(stack.top < all && stack.gap >= stack.clear)
+        expectEqual(stack.editor.undoHistory.undoName, "Close")
+        desk.board.look(at: prompt) { $0.unfolded = [] }
+        try press("Part 4, expanded")
+        expectEqual(stack.top, was)
+        expectEqual(desk.board.look(of: prompt), ThreadLook(), "nothing of it is open")
+        for _ in 0..<3 { stack.editor.undo() }
+        expectEqual(stack.top, all)
+        for _ in 0..<3 { stack.editor.undo() }
+        expectEqual(stack.top, was)
+        expect(desk.board.look(of: prompt).unfolded.isEmpty)
+    },
+    test("an answer that comes while something's open keeps its room as that's closed, and a shorter one pulls nothing up by itself") {
+        let stack = try Stack(gap: 54), desk = stack.desk, prompt = stack.prompt
+        let skill = desk.h.skill("a", at: CGRect(x: 600, y: 0, width: 300, height: 400))
+        for index in 0..<8 { desk.h.file(index == 0 ? "SKILL.md" : "file-\(index).md", "Words", in: skill, at: CGPoint(x: 610, y: 40 + 40 * CGFloat(index))) }
+        desk.join(prompt, to: skill)
+        desk.answer(prompt, "Short.")
+        desk.h.wait(300)
+        let was = stack.top, gap = stack.gap
+        desk.answer(prompt, to: "More", long)
+        desk.h.wait(300)
+        let grown = stack.top
+        expect(grown > was)
+        desk.runs.turn(prompt)
+        desk.runs.turn(prompt)
+        expectEqual(stack.top, grown)
+        expectEqual(stack.gap, gap)
+        // Asked again it's short: what's below stays, and the room that leaves is filled before anything moves.
+        desk.answer(prompt, "Short.")
+        desk.h.wait(300)
+        expect(stack.gap >= gap)
+        let calm = stack.top
+        desk.runs.turn(prompt)
+        desk.runs.turn(prompt)
+        expectEqual(stack.top, calm)
+        expect(stack.gap >= stack.clear)
+    },
+    test("what's put in the way while a card is turned over stays, and what goes back stops under it") {
+        let stack = try Stack(gap: 54), desk = stack.desk, prompt = stack.prompt
+        let skill = desk.h.skill("a", at: CGRect(x: 600, y: 0, width: 300, height: 400))
+        for index in 0..<8 { desk.h.file(index == 0 ? "SKILL.md" : "file-\(index).md", "Words", in: skill, at: CGPoint(x: 610, y: 40 + 40 * CGFloat(index))) }
+        desk.join(prompt, to: skill)
+        desk.h.wait(300)
+        let wide = stack.under
+        stack.editor.transact { $0.update(wide, as: Memo.self) { $0.props.frame.size.width = 460 } }
+        let was = stack.top
+        desk.runs.turn(prompt)
+        let put = desk.h.memo("Mine", "Put there", at: CGPoint(x: 480, y: was + 10))
+        desk.runs.turn(prompt)
+        expectEqual(stack.editor.document[put]?.box?.minY, was + 10)
+        expect(stack.top >= was + 130, "\(stack.top)")
+    },
+    test("a file saved with a card turned over opens with it turned back, and what's below where it was, with nothing to undo") {
+        let stack = try Stack(gap: 54), desk = stack.desk, prompt = stack.prompt
+        let skill = desk.h.skill("a", at: CGRect(x: 600, y: 0, width: 300, height: 400))
+        for index in 0..<8 { desk.h.file(index == 0 ? "SKILL.md" : "file-\(index).md", "Words", in: skill, at: CGPoint(x: 610, y: 40 + 40 * CGFloat(index))) }
+        desk.join(prompt, to: skill)
+        desk.h.wait(300)
+        let was = stack.top
+        desk.runs.turn(prompt)
+        let turned = stack.top, codec = BoardCodec(registry: stack.editor.registry)
+        let file = try codec.decode(codec.encode(stack.editor.file)).file
+        let again = try EditorHarness(plugins: Desk.plugins(ScriptedLanguageModel()), file: file)
+        again.editor.viewportDidResize(to: CGSize(width: 1000, height: 800))
+        again.wait(500)
+        @MainActor func top() -> CGFloat? { again.editor.shapeContext.frame(of: stack.under)?.minY }
+        expect(!again.editor.canUndo)
+        again.editor.promptParts?.runs?.turn(prompt)
+        expectEqual(top(), turned)
+        again.editor.promptParts?.runs?.turn(prompt)
+        expectEqual(top(), was)
     },
     test("a look that made no room is no step's: undoing one from before it leaves the card as it's looked at") {
         let stack = try Stack(gap: 900), desk = stack.desk
@@ -193,6 +305,146 @@ private let long = (1...12).map { "Line \($0) of the answer." }.joined(separator
         stack.editor.endEditing()
         stack.editor.undo()
         expectEqual(stack.top, was)
+    },
+    test("a sent turn opened, and left as it was, leaves what's below where it was and nothing to undo") {
+        let stack = try Stack("Say {{what}}", gap: 54), desk = stack.desk, note = desk.h.memo("Hello", "Greeting", at: CGPoint(x: 700, y: 0))
+        desk.fill(stack.prompt, "what", with: [(note, "Greeting")])
+        desk.answer(stack.prompt, "Short.")
+        desk.h.wait(300)
+        stack.editor.undoHistory.clear()
+        let was = stack.top
+        for isMovedOn in [false, true] {
+            stack.editor.selection = stack.prompt
+            try desk.press("You: Say Hello", on: stack.prompt)
+            _ = stack.editor.makeEditingView()
+            expect(stack.top > was)
+            // Something else done meanwhile is a step of its own, that this is no part of.
+            if isMovedOn { stack.editor.transact("Aside") { $0.update(note) { $0.box?.origin.x += 100 } } }
+            stack.editor.endEditing()
+            stack.editor.selection = nil
+            desk.h.wait(1000)
+            expectEqual(stack.top, was)
+            if !isMovedOn { expect(!stack.editor.canUndo) }
+        }
+    },
+    test("a card turned over with a turn open, undone and done again, is turned back into the room it left") {
+        let stack = try Stack(gap: 54), desk = stack.desk, prompt = stack.prompt
+        desk.answer(prompt, long)
+        desk.answer(prompt, to: "Again", (1...34).map { "A line, \($0)." }.joined(separator: "\n"))
+        desk.h.wait(300)
+        let was = stack.top
+        desk.board.look(at: prompt) { $0.unfolded.insert(desk.card(prompt).turns[0].id) }
+        let open = stack.top
+        desk.runs.turn(prompt)
+        expectEqual(stack.top, was)
+        for _ in 0..<2 {
+            stack.editor.undo()
+            desk.h.wait(300)
+            expectEqual(stack.top, open)
+            stack.editor.redo()
+            desk.h.wait(300)
+            expectEqual(stack.top, was)
+        }
+        desk.runs.turn(prompt)
+        expectEqual(stack.top, open)
+        desk.board.look(at: prompt) { $0.unfolded = [] }
+        expectEqual(stack.top, was)
+    },
+    test("an answer typed longer and then as it was, at once or, with an earlier turn open, in two goes, leaves what's below where it was") {
+        func lines(_ count: Int) -> String { (1...count).map { "A line, \($0)." }.joined(separator: "\n") }
+        for (goes, isOpen) in [([[34], [3]], true), ([[34, 3]], true), ([[34, 3]], false)] {
+            let stack = try Stack(gap: 2000), desk = stack.desk, prompt = stack.prompt, editor = stack.editor
+            desk.answer(prompt, lines(3))
+            desk.answer(prompt, to: "Again", lines(3))
+            desk.h.wait(400)
+            editor.transact { $0.update(stack.under) { $0.box?.origin.y -= stack.gap - stack.clear } }
+            let was = stack.top, tall = stack.tall, turn = desk.card(prompt).turns[0].id
+            if isOpen { desk.board.look(at: prompt) { $0.unfolded = [turn] } }
+            desk.h.wait(1000)
+            for counts in goes {
+                let answer = try require(editor.shapeParts(of: prompt).last { $0.title.hasPrefix("Claude: ") })
+                let reading = try Reading(desk, prompt, opening: answer)
+                for count in counts { reading.retype(lines(count)) }
+                expect(counts.last == 3 || stack.top > was + 300, "it makes its room")
+                reading.leave()
+                desk.h.wait(1000)
+            }
+            desk.board.look(at: prompt) { $0 = ThreadLook() }
+            desk.h.wait(1000)
+            expectEqual([stack.tall, stack.top], [tall, was], "\(goes), \(isOpen)")
+        }
+    },
+    test("turned, unfolded, opened, typed in and undone at random: it never comes to lie over the card under it, which with all closed is as far down as the words need") {
+        func lines(_ count: Int) -> String { (1...count).map { "A line, \($0)." }.joined(separator: "\n") }
+        let parts = (1...6).map { "## Part \($0)\n\n" + String(repeating: "a line of \($0)\n", count: 8) }.joined()
+        let said = [lines(3), lines(10), lines(24), parts, lines(34)], first = lines(24)
+        @MainActor func asked(_ last: String) throws -> Stack {
+            let stack = try Stack(gap: 2000)
+            stack.desk.answer(stack.prompt, first)
+            stack.desk.answer(stack.prompt, to: "Again", last)
+            stack.desk.h.wait(400)
+            return stack
+        }
+        let tall = try Dictionary(uniqueKeysWithValues: said.map { ($0, try asked($0).tall) })
+        for seed in 1...12 as ClosedRange<UInt64> {
+            var random = Dice(seed: seed)
+            let began = said.randomElement(using: &random)!, stack = try asked(began), desk = stack.desk, prompt = stack.prompt, editor = stack.editor
+            let slack: CGFloat = seed % 2 == 0 ? 0 : 100
+            editor.transact { $0.update(stack.under) { $0.box?.origin.y -= stack.gap - stack.clear - slack } }
+            editor.undoHistory.clear()
+            let was = stack.top, turn = desk.card(prompt).turns[0].id
+            var most = tall[began]!
+            @MainActor func close() {
+                desk.board.look(at: prompt) { $0 = ThreadLook() }
+                editor.selection = nil
+                desk.h.wait(1000)
+            }
+            for step in 0..<12 {
+                let answer = editor.shapeParts(of: prompt).last { $0.title.hasPrefix("Claude: ") }
+                switch Int.random(in: 0..<10, using: &random) {
+                case 0: desk.runs.turn(prompt)
+                case 1, 2:
+                    if desk.board.look(of: prompt).unfolded.isEmpty, desk.words(prompt).folds.isEmpty { continue }
+                    desk.board.look(at: prompt) { $0.unfolded.formSymmetricDifference([turn]) }
+                case 3, 4: editor.shapeParts(of: prompt).filter { $0.title.hasPrefix("Part ") }.randomElement(using: &random)?.press(editor)
+                case 5, 6:
+                    // One with headings is typed in a part at a time.
+                    guard let answer, desk.latest(prompt) != parts else { continue }
+                    let reading = try Reading(desk, prompt, opening: answer), words = said.filter { $0 != parts }.randomElement(using: &random)!
+                    for typed in [lines(60), "x", words] { reading.retype(typed) }
+                    reading.leave()
+                    most = max(most, tall[words]!)
+                case 7:
+                    guard answer != nil, let yours = editor.shapeParts(of: prompt).last(where: { $0.title.hasPrefix("You: ") }) else { continue }
+                    editor.selection = prompt
+                    yours.press(editor)
+                    _ = editor.makeEditingView()
+                    editor.endEditing()
+                    editor.selection = nil
+                case 8:
+                    editor.undo()
+                    if Bool.random(using: &random) { editor.redo() }
+                default: close()
+                }
+                desk.h.wait(1000)
+                expect(stack.gap >= stack.clear, "\(stack.gap): seed \(seed), step \(step)")
+            }
+            close()
+            // What it's pushed by is as far as keeps it clear with its title.
+            let grown = most - tall[began]!
+            expect(stack.top >= was && stack.top <= was + (grown > 0 ? grown + 8 : 0), "\(stack.top), from \(was): seed \(seed)")
+            let end = stack.top
+            var steps = 0
+            while editor.canUndo {
+                editor.undo()
+                steps += 1
+            }
+            desk.h.wait(1000)
+            expectEqual(stack.top, was, "undone: seed \(seed)")
+            for _ in 0..<steps { editor.redo() }
+            close()
+            expectEqual(stack.top, end, "done again: seed \(seed)")
+        }
     },
     test("an answer that comes while another board is shown has its room as its own is again") {
         let stack = try Stack(), desk = stack.desk, pocket = desk.h.add(Pocket(CGRect(x: 700, y: 0, width: 200, height: 100)))

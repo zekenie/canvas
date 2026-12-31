@@ -1,6 +1,7 @@
 import AppKit
-@_spi(Host) import Canvas
 import CanvasTesting
+@_spi(Host) import Canvas
+import CanvasUI
 import Connections
 import Foundation
 import Geometry
@@ -36,7 +37,77 @@ private func answered(_ text: String) throws -> (h: EditorHarness, prompt: Shape
     return CGPoint(x: frame.maxX + 12 / editor.camera.zoom, y: answer.rect.midY)
 }
 
+/// A board document with a prompt that has its answer, and the answer open and typed in, in a window.
+@MainActor
+private func typingInAnAnswer(_ words: String, _ typed: String) throws -> (board: BoardDocument, prompt: ShapeID, text: NSTextView, window: NSWindow) {
+    try configureBoards(model: ScriptedLanguageModel(answers: [words]))
+    let board = BoardDocument(), editor = board.editor
+    editor.viewportDidResize(to: CGSize(width: 1000, height: 800))
+    editor.turn(PromptKit.self, on: true)
+    let card = ShapeRecord(PromptCard(frame: CGRect(x: 40, y: 80, width: 360, height: 100), text: MentionText([.text("Say it")])))
+    editor.transact { $0.insert(card) }
+    try require(editor.promptParts?.runs).run([card.id])
+    expect(spinRunLoop(until: { editor.file.latestAnswer(of: card.id)?.text == words && editor.promptBoard?.runs(of: card.id) == nil }, timeout: 20))
+    editor.undoHistory.seal()
+    let part = try require(editor.shapeParts(of: card.id).first { $0.title.hasPrefix("Claude: ") })
+    expect(editor.beginEditing(card.id, at: CGPoint(x: part.rect.minX + 30, y: part.rect.minY + 8)))
+    let made = try require(editor.makeEditingView()), text = try require(made.firstResponder as? NSTextView)
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1000, height: 800), styleMask: [.borderless], backing: .buffered, defer: true)
+    window.contentView?.addSubview(made.view)
+    made.view.frame = editor.camera.toView(try require(editor.editingFrame))
+    window.makeFirstResponder(text)
+    text.selectAll(nil)
+    text.insertText(typed, replacementRange: NSRange(location: NSNotFound, length: 0))
+    return (board, card.id, text, window)
+}
+
+/// The rows of a picture's pixels where the first line of a prompt's answer stands, one channel of each (its alpha is first).
+@MainActor private func answerLine(of data: Data, _ prompt: ShapeID) throws -> (words: [[Int]], size: CGSize) {
+    let registry = try ShippedPlugins.registry(pasteboard: NSPasteboard.withUniqueName(), model: ScriptedLanguageModel())
+    let picture = try BoardPicture(data: data, registry: registry)
+    let size = picture.size(within: CGSize(width: 1600, height: 1200))
+    let rep = try require(picture.image(size: size, scale: 1, appearance: NSAppearance(named: .aqua)!).map(NSBitmapImageRep.init))
+    let editor = CanvasEditor(registry: registry)
+    editor.replaceFile(with: try BoardCodec(registry: registry).decode(data).file)
+    let card = try require(editor.shapeContext.frame(of: prompt))
+    let claude = try require(editor.shapeParts(of: prompt).first { $0.title.hasPrefix("Claude: ") }).rect
+    // The picture is the board's one card and a margin round it.
+    let origin = CGPoint(x: (size.width - card.width) / 2, y: (size.height - card.height) / 2)
+    let top = Int(claude.minY - card.minY + origin.y), left = Int(claude.minX - card.minX + origin.x)
+    return ((top..<top + 30).map { y in (left..<left + 300).map { x in pixel(rep, at: CGPoint(x: x, y: y))[1] } }, size)
+}
+
 @MainActor let promptKeepingShippedTests = Suite("Keeping a prompt's answer, on a shipped board", [
+    test("an answer being typed in is in the file as it's saved then, and there once the board that was closed on it is opened again") {
+        for (typed, says) in [("Hold the zoom", "Hold the zoom"), ("", "Keep the zoom")] {
+            let (board, prompt, _, window) = try typingInAnAnswer("Keep the zoom", typed)
+            expectEqual(board.editor.editingShapeID, prompt)
+            let data = try board.data(ofType: boardType)
+            board.close()
+            let again = BoardDocument()
+            defer { again.close() }
+            try again.read(from: data, ofType: boardType)
+            expectEqual(again.editor.file.latestAnswer(of: prompt)?.text, says, "“\(typed)”")
+            expect(again.loadReport.isEmpty)
+            let titles = again.editor.shapeParts(of: prompt).map(\.title)
+            expect(titles.contains(typed.isEmpty ? "Claude: \(says)" : "Claude: \(says), edited"), "\(titles)")
+            withExtendedLifetime(window) {}
+        }
+    },
+    test("Quick Look's picture of a board has an edited answer's words, as one that came so") {
+        @MainActor func saved(_ words: String, _ typed: String?) throws -> (Data, ShapeID) {
+            let (board, prompt, text, window) = try typingInAnAnswer(words, typed ?? words)
+            defer { board.close() }
+            board.editor.endEditing()
+            withExtendedLifetime((text, window)) {}
+            return (try board.data(ofType: boardType), prompt)
+        }
+        let edited = try saved("Keep the zoom", "Hold my pan"), came = try saved("Hold my pan", nil), was = try saved("Keep the zoom", nil)
+        let pictures = try [edited, came, was].map { try answerLine(of: $0.0, $0.1) }
+        expect(pictures[0].words.joined().contains { $0 < 120 }, "ink where the words are")
+        expect(pictures[0].words == pictures[1].words, "the words that were typed")
+        expect(pictures[0].words != pictures[2].words, "not those that came")
+    },
     test("Keep as Note puts a new note of the answer beside the prompt, an arrow from it, in one step; Copy Answer copies it") {
         let (h, prompt) = try answered("Keep the zoom when a board reopens")
         let before = h.editor.document

@@ -167,12 +167,15 @@ public struct PromptRequest: Sendable, Equatable {
         public let you: String
         public let read: [Read]
         public let claude: String
+        /// The answer is the person's words over what came.
+        public let isEdited: Bool
 
-        public init(turn: PartID, you: String, read: [Read] = [], claude: String = "") {
+        public init(turn: PartID, you: String, read: [Read] = [], claude: String = "", isEdited: Bool = false) {
             self.turn = turn
             self.you = you
             self.read = read
             self.claude = claude
+            self.isEdited = isEdited
         }
 
         public struct Read: Sendable, Equatable {

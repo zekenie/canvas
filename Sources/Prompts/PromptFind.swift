@@ -118,7 +118,7 @@ final class PromptFound {
     func rects(of ranges: [Range<Int>], in field: String, of prompt: ShapeID) -> [[CGRect]] {
         let none = ranges.map { _ in [CGRect]() }
         guard let found = fields(of: prompt).first(where: { $0.name == field }), let row = found.row, editor.promptRunner?.read(of: found.turn, on: prompt) == row,
-              let (sheet, top) = editor.service(PromptState.self)?.answer(of: found.turn, on: prompt) else { return none }
+              let (sheet, top, _, _) = editor.service(PromptState.self)?.answer(of: found.turn, on: prompt) else { return none }
         return sheet.rects(of: ranges, in: SkillFile(frame: .zero, text: found.text)).map { $0.map { $0.offsetBy(dx: 0, dy: top) } }
     }
 

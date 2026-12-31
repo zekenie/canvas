@@ -44,6 +44,11 @@ struct LaidTurn {
         var made: [Int: CardPiece] = [:]
     }
 
+    struct Spelled: Equatable {
+        let words: String
+        static func == (a: Spelled, b: Spelled) -> Bool { PageSheet.isSameBytes(a.words, b.words) }
+    }
+
     struct Source: Equatable {
         let turn: PartID
         /// As it's drawn: a filled blank is its card's pill, but while it's asked anew, where it's as it was typed.
@@ -67,6 +72,10 @@ struct LaidTurn {
         let longer: [Int: Int]
         let isLast: Bool
         let open: [String]
+        /// The part of its answer that's typed in.
+        let typed: PageEditing?
+        /// What its runs say, letter for letter: one word spelled two ways lays out as two.
+        let spelled: [Spelled]
         /// The seconds each run that counts them has counted.
         let clock: [Int]
         let width: CGFloat
@@ -97,8 +106,9 @@ struct LaidTurn {
     var claude: CGRect { CGRect(x: 0, y: band.maxY, width: source.width, height: height - band.maxY) }
     /// The words of the answer alone; nil with none.
     var answer: CGRect? { sheet.map { CGRect(x: 0, y: top, width: source.width, height: $0.height) } }
-    /// The one run it says; nil where it has a row for each.
-    var run: PromptRun? { source.runs.count == 1 ? source.runs[0] : source.read.map { source.runs[$0] } }
+    /// The one run it says, and its place among its turn's; nil where it has a row for each.
+    var run: PromptRun? { place.map { source.runs[$0] } }
+    var place: Int? { source.runs.count == 1 ? 0 : source.read }
 
     /// `state` says which of an answer's words are in a text view just now, and are left to it.
     init(_ source: Source, of prompt: ShapeID, in state: PromptState?, named names: (PromptRun) -> String) {
@@ -179,12 +189,12 @@ struct LaidTurn {
         mutating func one(_ index: Int, named names: (PromptRun) -> String) {
             let run = source.runs[index], prompt = prompt, turn = source.turn
             for (place, read) in run.read.enumerated() { row(read, place) }
-            if !run.text.isEmpty {
-                let sheet = PageSheet(words: run.text, width: source.width, open: source.open)
+            if !run.text.isEmpty || source.typed != nil {
+                let sheet = PageSheet(words: run.text, width: source.width, open: source.open, editing: source.typed)
                 top = y + (run.read.isEmpty ? 0 : ThreadStyle.answerTop) - PageStyle.top + (run.read.isEmpty ? ThreadStyle.answerTop : 0)
                 self.sheet = sheet
                 said.append(run.text)
-                let words = CardPiece.markdown(sheet, leaving: { [weak state] in state?.reader?.isOver($0, of: turn, on: prompt) == true },
+                let words = CardPiece.markdown(sheet, leaving: { [weak state] in state?.answerEditor?.isOver($0, of: turn, on: prompt) == true },
                                                more: { _ = $0.openPage(prompt, at: AnyHashable(RunPart.answer(turn, index))) }) { anchor, editor in
                     editor.promptBoard?.look(at: prompt) { look in
                         var open = look.open[turn] ?? []
@@ -235,7 +245,7 @@ struct LaidTurn {
             case .inLine, .thinking, .writing, .busy:
                 line(words, end: CardPiece.button(ThreadStyle.stop, shortcut: isOnly ? ThreadStyle.stopKey : nil)
                     .pressed(CardPress("stop", ThreadStyle.stop) { $0.promptParts?.runs?.stop(prompt, at: isOnly ? nil : index) }.once()))
-            case .ended(.finished) where source.old.contains(index): line([PromptRun.Word(ThreadStyle.fromBefore, .amber)])
+            case .ended(.finished) where source.old.contains(index): line([PromptRun.Word(ThreadStyle.fromBefore, .amber)] + (run.isEdited ? [.edited] : []))
             case .ended(.declined): line(words, end: source.isLast ? edit : nil)
             case .ended(.failed): line(words, end: source.isLast ? remedy(for: run.reason) : nil)
             case .ended(.finished), .ended(.stopped), .ended(.cutOff): line(words)
@@ -292,7 +302,7 @@ struct LaidTurn {
                     .pressed(CardPress(ThreadPlace.run(index, of: turn), "\(name), \(spoken)") { $0.service(PromptState.self)?.read(index, of: turn, on: prompt) }))
             }
             y += ThreadStyle.statusGap
-            let done = source.runs.filter { $0.phase == .ended(.finished) }.count
+            let done = source.runs.filter(\.isWhole).count
             let stop = CardPiece.button(ThreadStyle.stopAll, shortcut: ThreadStyle.stopKey).pressed(CardPress("stop", ThreadStyle.stopAll) { $0.promptParts?.runs?.stop(prompt, at: nil) }.once())
             let isOver = source.runs.allSatisfy(\.isOver)
             // All of them finished says nothing the rows don't.
@@ -302,7 +312,7 @@ struct LaidTurn {
 
         /// A row's word at its far side, what VoiceOver says of it, and its ink.
         private static func standing(_ run: PromptRun) -> (String, String, PromptStyle.Tone) {
-            switch run.phase {
+            let (word, spoken, tone): (String, String, PromptStyle.Tone) = switch run.phase {
             case .inLine: ("waiting", "waiting", .quiet)
             case .thinking: ("thinking…", "thinking", .quiet)
             case .writing: (ThreadStyle.writing, "writing", .quiet)
@@ -313,6 +323,8 @@ struct LaidTurn {
             case .ended(.declined): ("declined", "declined", .red)
             case .ended(.failed): (run.reason.lowercased(), run.reason, .red)
             }
+            guard run.isEdited else { return (word, spoken, tone) }
+            return run.isAllTheirs ? (ThreadStyle.edited, ThreadStyle.edited, .quiet) : ("\(word) · \(ThreadStyle.edited)", "\(spoken), \(ThreadStyle.edited)", tone)
         }
     }
 
@@ -328,7 +340,8 @@ struct LaidTurn {
     /// How it starts, and how it stands.
     private func foldedLine(isTop: Bool, isOpen: Bool, of prompt: ShapeID) -> CardPiece {
         let turn = source.turn, first = source.text.said(source.names).split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
-        let (trail, tone): (String, PromptStyle.Tone) = switch run?.phase {
+        let (stands, tone): (String, PromptStyle.Tone) = switch run?.phase {
+        case _ where run?.isAllTheirs == true: ("", .quiet)
         case .ended(.finished): (PromptRun.seconds(run?.seconds ?? 0), .quiet)
         case .ended(.stopped): (ThreadStyle.stopped, .amber)
         case .ended(.cutOff): ("cut off", .amber)
@@ -337,6 +350,7 @@ struct LaidTurn {
         case nil: ("\(source.runs.count) runs", .quiet)
         default: ("", .quiet)
         }
+        let trail = ([stands] + (run?.isEdited == true ? [ThreadStyle.edited] : [])).filter { !$0.isEmpty }.joined(separator: " · ")
         return Self.fold(first, trail, tone, width: source.width, isTop: isTop, isOpen: isOpen)
             .pressed(CardPress("fold:\(turn)", "\(isOpen ? "Close" : "Open") “\(first)”") { $0.promptBoard?.look(at: prompt) { look in
                 if look.unfolded.remove(turn) == nil { look.unfolded.insert(turn) }
@@ -382,6 +396,8 @@ struct PromptThread {
     let header: (rect: CGRect, piece: CardPiece)?
     /// The lines of what's folded, and which turn each is; nil for the one that stands for the oldest.
     let folds: [(turn: PartID?, rect: CGRect, piece: CardPiece)]
+    /// How many of the oldest are.
+    let folded: Int
     /// The mentions its words have, of those the card's names are for.
     let mentions: Int
     let height: CGFloat
@@ -411,8 +427,9 @@ struct PromptThread {
         let edited = Dictionary(shape.props.edits.map { ($0.id, (edit: $0, names: take($0.text))) }) { first, _ in first }
         let anew = Set(anew)
         let thread = ThreadRuns(card.turns.map { turn -> [PromptRun] in
-            if let live = reading.live, live.turn == turn.id { return live.runs }
-            let runs = kept[turn.id].map(PromptRun.init)
+            var runs = turn.edited(over: reading.live.flatMap { $0.turn == turn.id ? $0.runs : nil } ?? kept[turn.id].map(PromptRun.init))
+            // What's typed in says what's typed, if that's nothing.
+            if let typed = state?.answering(turn.id, on: prompt)?.run, runs.indices.contains(typed), runs[typed].isOver, let words = turn.edited.first(where: { $0.run == typed })?.text { runs[typed].text = words }
             // Nothing came of it that was kept.
             return runs.isEmpty ? [PromptRun(.ended(.stopped))] : runs
         }, picked: look.picked)
@@ -434,19 +451,21 @@ struct PromptThread {
             }
             var shown = runs
             if let read, let before = thread.before(index, read) { shown[read] = shown[read].shown(after: before) }
+            let typed = state?.answering(turn.id, on: prompt).flatMap { $0.run == (runs.count == 1 ? 0 : read) ? $0.editing : nil }
             let source = LaidTurn.Source(turn: turn.id, text: asked.0, names: asked.1, isFirst: index == 0 && header == nil, rows: asked.2, isTyped: isTyped,
                                          skills: asked.0.plainText().hasPrefix("/") ? state?.skillNames(of: prompt) ?? [] : [], runs: shown, read: read,
                                          old: since.old[turn.id] ?? [], changes: since.changed[turn.id] ?? [], side: index == parting ? look.showsBefore : nil,
-                                         longer: thread.longer(after: index), isLast: index == thread.visible.last, open: look.open[turn.id] ?? [], clock: shown.map(\.clock), width: width)
+                                         longer: thread.longer(after: index), isLast: index == thread.visible.last, open: look.open[turn.id] ?? [], typed: typed,
+                                         spelled: shown.map { LaidTurn.Spelled(words: $0.text) }, clock: shown.map(\.clock), width: width)
             let make = { LaidTurn(source, of: prompt, in: state) { PromptRun.name(of: $0, among: runs, by: mentions, heard: turn.heard) } }
             return state?.turn(source, of: prompt, make: make) ?? make()
         }
-        self.init(laid, header: header, mentions: at, anew: anew, parting: parting.map { card.turns[$0].id }, look: look, width: width, of: prompt)
+        self.init(laid, folded: state?.folded(on: prompt), header: header, mentions: at, anew: anew, parting: parting.map { card.turns[$0].id }, look: look, width: width, of: prompt)
     }
 
-    private init(_ laid: [LaidTurn], header name: String?, mentions: Int, anew: Set<PartID>, parting: PartID?, look: ThreadLook, width: CGFloat, of prompt: ShapeID) {
+    private init(_ laid: [LaidTurn], folded kept: Int?, header name: String?, mentions: Int, anew: Set<PartID>, parting: PartID?, look: ThreadLook, width: CGFloat, of prompt: ShapeID) {
         var folded = 0, lines = laid.reduce(0) { $0 + $1.lines }
-        while lines > ThreadStyle.mostLines, folded < laid.count - 1 {
+        while folded < min(kept ?? .max, laid.count - 1), kept != nil || lines > ThreadStyle.mostLines {
             lines -= laid[folded].lines
             folded += 1
         }
@@ -479,7 +498,7 @@ struct PromptThread {
             turns.append(Placed(turn: one, y: y, isAskedAnew: isAnew, isAfter: asked.map { index > $0 } ?? false))
             y += one.height
         }
-        (self.turns, self.header, self.folds, self.mentions, height) = (turns, header, folds, mentions, y)
+        (self.turns, self.header, self.folds, self.folded, self.mentions, height) = (turns, header, folds, folded, mentions, y)
     }
 
     subscript(turn: PartID) -> Placed? { turns.first { $0.turn.source.turn == turn } }
@@ -668,12 +687,18 @@ extension PromptRun {
         var isCount = false
 
         init(_ words: String, _ tone: PromptStyle.Tone = .quiet, isCount: Bool = false) { (self.words, self.tone, self.isCount) = (words, tone, isCount) }
+
+        /// The person wrote over it.
+        @MainActor static var edited: Word { Word(ThreadStyle.edited) }
     }
+
+    /// The person's words, with nothing kept of what they're over: pasted from another file.
+    var isAllTheirs: Bool { isEdited && model.isEmpty }
 
     /// How it stands, under its words, for its card and its page: `clock` is the seconds it has thought, or has yet to wait.
     @MainActor
     func standingWords(clock: Int) -> [Word] {
-        switch phase {
+        let words: [Word] = switch phase {
         case .inLine(let count): [Word("waiting for \(count) other \(count == 1 ? "run" : "runs")")]
         case .thinking: [Word("thinking… \(clock) s")]
         case .writing: [Word(ThreadStyle.writing)]
@@ -684,6 +709,7 @@ extension PromptRun {
         case .ended(.declined): [Word(ThreadStyle.declined, .red)]
         case .ended(.failed): [Word(reason, .red)]
         }
+        return (isAllTheirs ? [] : words) + (isEdited ? [.edited] : [])
     }
 
     /// The seconds it has thought, or has yet to wait.
@@ -731,6 +757,8 @@ extension PromptRun {
             .map { _, value in heard.first { $0.card == value.card }?.name ?? mentions?.resolve(value.card).appearance?.promptName ?? value.label }.joined(separator: ", ")
         if !put.isEmpty { parts.append(put) }
         if parts.isEmpty || Set(rows.map(\.model)).count > 1 { parts.append(ModelCatalog.shipped[run.model]?.name ?? run.model) }
+        // Pasted from another file, nothing says what a run was: it goes by its place.
+        if parts == [""] { parts = ["Answer \((rows.firstIndex(of: run) ?? 0) + 1)"] }
         return parts.joined(separator: " · ")
     }
 }

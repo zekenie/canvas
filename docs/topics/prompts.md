@@ -29,7 +29,9 @@ In the guide: [the Prompt kit](../plugin-system.md#the-prompt-kit).
   A file that isn't a page is a `FileAsset`, its bytes on the board up to 256 KB and only their hash past that.
 - **A prompt** (`prompt-card`) is a thread: `turns`, each what the person said and what was in its blanks (`PromptTurn`), then the reply being written
   (`text` and `blanks`), and the words over a turn that's changed and not yet asked (`edit`). It keeps its models and its effort too.
-  What was answered isn't on the card: the file keeps it by the turn's id (`KeptAnswers`), so no answer is a step of undo.
+  What was answered isn't on the card: the file keeps it by the turn's id (`KeptAnswers`), so no answer that comes is a step of undo.
+  What the person wrote over an answer is (`PromptTurn.edited`: which of the turn's runs, and all of its words): it's theirs, so it goes with the card,
+  in a copy, a paste and Undo ([An answer typed in](#an-answer-typed-in)).
   `PromptValue` keeps a card's name beside its id, so a row can say what was in it once the card is deleted.
 - **Where a skill is saved** is a `SkillTie`: the place, and the skill it was made for.
   The core renames what a copy names in itself only where a type is `ShapeNaming`; the tie's `owner` isn't, so a copy's tie names the skill it's of and
@@ -209,8 +211,18 @@ In the guide: [the Prompt kit](../plugin-system.md#the-prompt-kit).
   it goes beneath their step, and waits where it would move what's in it; once that step has closed it still goes under it, into the run's
   (`follow(_:beneath:)`), so the first Undo takes back what was typed. Never while there's something to redo.
   What came while another board was shown has it as its own is shown again.
-  Nothing is pulled back up as a card gets shorter, so the room stands, and what it grows by back into that room moves nothing: a run again, a side turned
-  twice (`Height.spare`).
+  **What a person opens and closes gives back what it took**: a card turned over and back, a fold, a turn or the other side opened and closed,
+  leaves what's below where it was, in the press's step ("Close"), in any order, whatever came meanwhile
+  (`Transaction.turnedInPlace`, [containers](containers.md): giving room back; its record is the file's).
+  **What a person types in an answer is given back as far as leaving it makes the card shorter**: a turn before it that was kept open so that the words
+  don't move folds then, and what the typing pushed goes back up by as much, in the typing's step (`PromptRoom.include`, `leave`; on its page,
+  where the turn folds as it's typed, the same). A sent turn opened by its words, and left as it was, gives back its rows' room as the card is let go,
+  in the step that took it, which is then none.
+  With nothing of a card open any more, all it had pushed that it's shorter than goes back, words typed and taken out again too.
+  **What comes by itself pulls nothing up**: an answer shorter than the one it takes the place of, a line that's gone. The room stands, and what the
+  card grows by back into it moves nothing: a run again (`Height.spare`, which goes back and forth with each step's looks).
+  Which are open is a session's, so a file opens with all of them closed and gives back then what they had taken as it was left, in no step
+  (`giveBackLeft`).
   What's put in that room meanwhile takes it: the card grows back only as far as there.
   A card put down under another, or beside a skill, goes where it's as clear of all that's there (`clearSpot`).
   Past `ThreadStyle.mostLines` the oldest turns are a line each, and past `mostFolds` of those one line for the rest; the last turn is never folded.
@@ -231,11 +243,13 @@ In the guide: [the Prompt kit](../plugin-system.md#the-prompt-kit).
 - **A turn's words are typed in where they are** (`PromptSurface.turn`), by a press on them, Return with the keys on it, or Edit.
   They're kept in `edits`, one for each turn that was changed, and the turn as it was said, so Escape takes them back and clicking away keeps them;
   asked, they're a turn with an id of its own and what followed goes to Before, in the press's step.
-  A reply leaves them as they are. So no answer is ever changed, and Undo has the old talk back with its answers.
+  A reply leaves them as they are. So nothing that runs ever writes over an answer, and Undo has the old talk back with its answers.
   `PromptState.opening` says which place an editing session is for, until it ends.
 - **What's changed since** (`PromptSince`) is worked out from what each run was sent (its message, skill, files read and carried) against the file
   as it is: nothing of it is stored and no dates are read, so it can't disagree with a page, and undoing an edit takes it back.
   An answer that's old says "from before your change" in place of how it finished.
+  So is every turn after an answer the person wrote over since: each run says which edits it was sent (`PromptAnswer.went`, each turn's by its id), held
+  against the edits there are now (`PromptSince.isOld`), so putting one back has the turns after it as they were.
   After a turn, each file of the skill that was other words for the next, or is now, is a `changed` line (+ and −), and so is each card the turn held
   that says something else now (`changed tone`, against the words or the pill as that turn held it); pressed, a page's new lines are marked
   (`PromptBoard.say(newLines:)`), and the view goes to the page or the card only where it's out of sight or too small to read: not picked, which
@@ -258,7 +272,8 @@ In the guide: [the Prompt kit](../plugin-system.md#the-prompt-kit).
   while its card is the one selected, or a drag is under way: its rows are pressed, reached with Tab and let go on as the reply's are.
   Escape folds it, and so does leaving the card or writing a reply; one that was changed stays as it is, folded or not.
 - **One turn's commands** (`TurnCommands.swift`) are of the turn the keys are on (`editor.focusedPart`) or the menu was opened over
-  (`CommandSubject.turn`): Run Again, Edit, Continue on New Card (⇧⏎), Delete from Here, and ⌘C for its words.
+  (`CommandSubject.turn`): Run Again, Edit, Revert to Original (there only where an answer of it was written over, and what came is kept),
+  Continue on New Card (⇧⏎), Delete from Here, and ⌘C for its words.
   Delete from Here takes the turn and what followed on the side that's looked at, and the other side stays:
   Now's first own turn gives way to what was before it. Where the turn being answered is among them, its run is stopped.
   Over a turn the menu is what the turn can do and nothing of the card's (`contextMenu(_:overPart:)`): what asks it again first, then what's kept of its
@@ -272,7 +287,7 @@ In the guide: [the Prompt kit](../plugin-system.md#the-prompt-kit).
   (`WordsFace`): what's typed next is words, not tools. The card is selected and dragged by its other parts, and a drag from the words moves it too.
   Words the keys opened from a part of the card (a turn, an answer) give the keys back to that part as they're left (`PromptState.goBack`), and ⇧Tab
   from the row that Tab left words for goes back into those words (`walkedOutOf`), whichever turn's blanks stand between.
-  ⌘. in the words, or on an answer read, stops a run and leaves both (`PromptState.stop`): the canvas's Cancel would end the typing and the selection.
+  ⌘. in the words, or in an answer's, stops a run and leaves both (`PromptState.stop`): the canvas's Cancel would end the typing and the selection.
   One of several runs, opened, is a level: the keys go to the line that goes back, and Escape goes back to them all, onto the row it was opened from,
   before it lets the card go (`allPromptRuns`, joined to Escape).
   A `{{name}}` typed over between its braces is one renamed, and keeps its cards; one taken out with its braces isn't.
@@ -298,7 +313,8 @@ In the guide: [the Prompt kit](../plugin-system.md#the-prompt-kit).
 - **What's sent** is `editor.promptRequest(of:at:catalog:method:)`, pure, the one place that says what a model gets; `at` is the turn asked anew.
   Each run is the skills' system prompt, pulls written out by `GuardedPulls`, the turns
   before it (`earlier`), and the words asked now (`message`); `files` are the folders' other files, linked or not.
-  A turn before goes as it was said (`PromptAnswer.message`, the text it was sent), with what was answered; the files read for it go again as they are now,
+  A turn before goes as it was said (`PromptAnswer.message`, the text it was sent), with what was answered, as the person has it where they wrote over it;
+  the files read for it go again as they are now,
   and the skill is the one there is now.
   A file read is its skill's (`FileRead.home`): it goes only while that skill is joined, found by the file it was, else at its path in the same skill,
   and one that's gone goes as it was read. What's old is worked out by the same rule, so what's carried from the record never counts as changed.
@@ -327,8 +343,12 @@ In the guide: [the Prompt kit](../plugin-system.md#the-prompt-kit).
   `show(_:of:)` puts the keys on the first thing in the way; a card of the words that can't be sent is named in a caption under the prompt.
   A run is refused past nine tenths of a model's input, Claude Code's own words counted where that's the sign-in.
 - **The files read for the turns before** go with a run again, and are kept with its answer (`PromptAnswer.carried`), to be compared later.
-- **From another file** a prompt comes without its answers, so in the paste's own step it goes back to what was first asked, ready to run
-  (`startStrangers`); a copy in the file has the same turns, and so the same answers, until either goes on.
+- **From another file** a prompt comes without what was answered, so in the paste's own step it goes back to what was first asked, ready to run
+  (`startStrangers`, `PromptCard.startOver`); a copy in the file has the same turns, and so the same answers, until either goes on.
+  An answer the person wrote over comes with its card: the turns stay as far as each has one, counted from the first, and the question after those is
+  in the box (never a turn with no answer; of a turn's several runs, those written over are what stays).
+  It says "edited" and nothing of a run, as there was none here, and has nothing to go back to.
+  One of several there is called by its place ("Answer 2"), as nothing says what it was, and one asked again alone leaves the others in theirs.
 - **The models and effort** of a prompt are `PromptSettings`, a layout input, since the effort row comes and goes with them.
   A prompt naming none runs on the app's default.
   One placed by hand takes the last picked in the file, kept as view values on this Mac, never in the file.
@@ -357,14 +377,11 @@ In the guide: [the Prompt kit](../plugin-system.md#the-prompt-kit).
   (`PromptBranch.parting(among:)`), and a mode written is a file's permissions and no more.
   A row's name gives way to what's wrong with its card, and the row's label with it (`CardPiece.fitted`).
 - **What names a prompt gets** its last turn's first answer that finished, else one cut off, else the same of the turn before, else of what's Before
-  (`KeptAnswers.latest`), so a run that was stopped changes nothing that uses it.
+  (`KeptAnswers.latest`), so a run that was stopped changes nothing that uses it. One the person wrote over counts as finished, however it ended.
 - **Each text is kept once** (`KeptAnswers.texts`, by a hash), however many turns were sent it, and goes with the last turn that names it.
   `trim` keeps one prompt's to about a megabyte, dropping what the oldest turns read first.
 - **What a run was sent is kept with it**: the words (`PromptAnswer.message`), what filled its blanks, and each file's text as it was read
   (`FileRead.text`), the skill among them (`FileRead.skill`), to be compared with what would be sent now.
-- **Reading an answer** (`AnswerReadingView`) is a text view on each part of the answer that shows, its lines the `PageSheet`'s, so no word moves.
-  The card leaves those parts undrawn, more of an answer comes there too, and it ends as the card turns over; ⌘⏎ in it runs the prompt again.
-  An answer's words are set in the mono font (`PageLine.isMono`), on the card and in the view they're read in.
 - **Turning over** is `raisesShapes` squashing the card and changing sides half way (`CardTurning.swift`), at once with Reduce Motion.
 - **Keeping** (`Keeping.swift`): the dot on a prompt's right, level with an answer, joins anything: the last answer's always shows (`showsAtRest`), another's
   where the pointer is,
@@ -383,6 +400,34 @@ In the guide: [the Prompt kit](../plugin-system.md#the-prompt-kit).
   A note keeps the pills of your turns, but says the name of a card that's called something else now; a page gets what they say, by a prompt's name.
   The drag says what it will do while the session under way is still moving that arrow (`Session.touching`).
 - Copy Answer and Copy Turn go through the editor's pasteboard (`editor.pasteboard`, which Clipboard lends), and aren't offered without one.
+
+### An answer typed in
+
+- **An answer is typed in where it is**, with no mode: `AnswerEditor`, a page's own editor (`PageEditorView`) over an `AnswerSurface`, the answer's
+  source its text, on the card's own `PageSheet`, so no word moves as it's opened.
+  A press in the words puts the caret there, a double-click takes the word, and Return with the keys on Claude's half of the turn types from the end.
+  The card leaves the part that's typed in undrawn (`AnswerEditor.isOver`); of a folded answer it's one part at a time, as on a page.
+  Escape, Tab and ⇧Tab leave it with the keys on that half; ⌘⏎ is the card's button.
+  An answer's words are set in the mono font (`PageLine.isMono`), read or typed in, and nothing in them is a page's: front matter, a pull's marker, a link
+  and `@` are their source (`PageSurface.isPage`).
+- **What's typed is `PromptTurn.edited`**, on the card, over what came, which stays as it came in `prompt-answers`: one place puts the one over the other
+  (`PromptTurn.edited(over:)`), and everything that reads an answer reads it there, by its turn (`kept[turn]`, `file.answers(to: turn)`, `promptRuns(of:on:)`).
+  By a turn's id alone the file says what came: only what writes answers, and Revert, reads that.
+- **A typing is one step, "Edit Answer"**, until it's left; `finishing` settles it: left with nothing but white space it says what came again, or, with
+  none of that in the file, what it said before; typed back to what came it's no edit. Either leaves no step.
+  An empty one is never read as empty while it's typed (`EditedAnswer.isBlank`).
+  What's under the card moves in that step too (`PromptRoom.include`, inside the write): the typing lays the card out before it's written, so the write alone
+  would find nothing grown, and the room would come after it, as a step of its own that one Undo would take back without the words.
+  Not while a run of the card comes in, or what one brought waits for its room: that room goes to the run's step, under the typing's, and in the
+  typing's, Undo would leave the card's answer over what's below.
+- **How it stands says "edited"** (`PromptRun.Word.edited`), in its line, its row among several, its folded line and its part's name.
+  One that was stopped or failed and was then written over is an answer: the button is Run Again, never Retry, which would ask in its place.
+- **Nothing that runs writes over one**: one that's coming in is read and copied there, and is typed in once it's over (`CanvasEditor.canType`), in the
+  view that's open; Run Again asks a new turn, and the one that's edited goes to Before, where it's typed in too.
+  One of several asked again by itself takes the others' edits to its new turn with them.
+- The thread folds no more turns while one is typed in (`PromptState.folded(on:)`): a longer answer would move the words under the caret.
+- **On a locked card** its words are opened by a click as anyone's are, selected and copied, and not typed in: `opensToRead`
+  ([editing](editing.md)), for a press on an answer alone.
 
 ### The pieces of a card
 
@@ -424,6 +469,9 @@ In the guide: [the Prompt kit](../plugin-system.md#the-prompt-kit).
   Folded, only the outermost sections are rows, under the one `#` title where there's one (`PageText.titleHeading`), and a deeper heading shows once those
   above it are open (`PageText.parents(of:)`): what would open a heading opens those too.
   A description over two lines is cut with a disclosure, open while typed in (`PageSheet.descriptionKey`, kept with the open headings).
+  A section, a description and a file's card (its line opened to a page) are what's `opened(_:)` of it: closed, each gives back the room it took,
+  and what was typed in it while it was open with it, so the files under it, the skill's region and what's under that are where they were
+  ([containers](containers.md), giving room back; PromptsTests' `pageRoomTests`).
   A pull in a field is the note's words in a sentence, as in the page, and pressed as they are there; in a cut description they're plain words.
   A description is counted, cut and laid out by the words shown, and a heading's tokens count its pulls' lines.
   On a page that can't be written (locked, a plugin's) a section still opens to be read: `PageReading.turned` says which, kept for the window alone.
@@ -447,9 +495,26 @@ In the guide: [the Prompt kit](../plugin-system.md#the-prompt-kit).
   A card in the way is gone round by another column, or by two and a level run over or under it; where no such way is clear it's behind the card.
   Of two cards one over the other the arrow leaves by the right side and comes back in at it.
   At rest they're one solid gray, so what lies on each other is no darker, and those lit are drawn over the rest.
+  Those as faint as each other are stroked as one path, so where they run together is no stronger while the board recedes either.
+  One on the way of what a hover, a pin, ⌘'s numbers or a told light shows is drawn in that light's color (`CanvasEditor.lineTint`,
+  [neighbors](neighbors.md)), and in the accent while the keys or the pointer are on the arrow itself; the others recede as the board does.
   The head is solid: an open one beside a folded file reads as its disclosure twice. Nothing marks the start, which would be half under the card.
   A press selects the link nearest to it, a part of the page; Delete takes the link out, leaving its words.
   What lies over an arrow has the press there.
+- **What lights** is Neighbors' hover, as anywhere: the links and pulls are edges (`page-link`, Topology's `LinkEdge`), and a page's places are told apart
+  under a pointer (`PointedShape`, [plugins and kinds](plugins-and-kinds.md)) with no rows of the card's: nothing lists, names, binds or mentions them.
+  `PageRows` (`Model`, read from the record alone, off the main thread too) says which: every heading but the title, standing for its section and all under it,
+  and every other line that names a file or holds a pull, standing for itself; an id is a hash of what it says, so a link's `#anchor` finds its heading's.
+  A link to the file's title, or to a heading it hasn't got, is to none of its places, so to the file (`PageRows.has`, for a query).
+  A line is called what it reads as on the card, its links by their labels: what a pin out of the view says.
+  An edge goes from each place its words are in, and from none as the whole page alone, or every row would say it.
+  Where each is on the card is `PageSheet.pointed`: a folded page's heading rows (an open section's lines under its own) and the linking lines above them,
+  a page shown whole, those lines and headings; a file shut to a line has none. The one under the pointer is banded (`PageRowOverlay`), as a table's row is.
+  What follows a linking line in a section of a page shown whole is the section's again: a further frame of its, the first being its heading's.
+  A page's places are read once for its words (`PageSheet.rows(of:)`), as its lines are: the pointer asks for them at every point it passes on the card.
+  Each place is as low as its letters are in it (`PageStyle.low`), so the band, and the core's ring at a light's far end, have them in the middle,
+  and the band is as far inside the place as that ring (2 points): a row looks the same whichever end of a light it's at.
+  A heading's press says its place (`CardPress.row`), so X with the keys on it pins that section (`ShapePart.row`).
 - **A missing link's pill** is pressed, on the card or in the page typed in, for its fixes (`PageChoices`): make the file, name another, take the link out.
   A double-click on any other in a page typed in goes to its file.
 - **`@`** (`PageLinkList`) lists the skill's files, then the board's notes (picked: its words are put in, as `{{name}}` does), then a new file;
@@ -678,15 +743,18 @@ In the guide: [the Prompt kit](../plugin-system.md#the-prompt-kit).
   A turn sent or asked again (Reply, Run Again, a retry) takes the page to where its answer will be, however far it was scrolled (`AnswerPage.asked`),
   once: an answer that grows after moves nothing, so someone who has scrolled away is left there.
   A page hears of a commit before the prompts have taken it in, so it asks them to read the prompt anew (`PromptState.readAnew`).
-- **A turn's keys and menu are on its words and its answer** (`ReadText`): Run Again (⌘⏎), Edit (↩ on your words), Continue on New Card (⇧⏎), Keep as
-  Note, Keep Thread as Note, Copy Answer, and Delete from Here (⌫), which ends the menu; ⌘C with nothing selected copies that half, to the plugin's
-  pasteboard.
+- **A turn's keys and menu are on its words and its answer** (`ReadText`): Run Again (⌘⏎), Edit (↩ on your words), Revert to Original, Continue on New
+  Card (⇧⏎), Keep as Note, Keep Thread as Note, Copy Answer, and Delete from Here (⌫), which ends the menu; ⌘C with nothing selected copies that half,
+  to the plugin's pasteboard.
   They act on the side the turn is of, and Continue goes on to the new card's page. The card on the board stays as it was looked at: what's done is
   said to be of another side or run for as long as it takes (`PromptBoard.meaning`, which `shownCard` and `aimed(at:)` go by), with nothing laid out
   or made room for by it.
   Edit types in the turn where it stands, by the card's own editor over a `RunSurface` of that turn; Escape takes the change back and puts the keys on
   the words.
   A turn closed on the page folds on the card behind too.
+  An answer is typed in from where it's pressed, or with ↩ from its end (`RunBody.type(in:)`): the editor its card has, over a `PageAnswerSurface`, takes
+  the place of the `ReadText` at the same lines, on either side of the talk; code has the fill it has on a card in both (`CodeGrounds`).
+  Escape has the keys on it as it reads, Tab walks on, and its step closes as the keys leave it. Where it can't be typed in it stays a `ReadText`.
   The menu over a half is the card's, item for item (`FullPageTests` holds the two together).
 - **What had the keys may go** (Stop pressed, a run over with them on it): they go to the nearest thing left that Tab walks, else the list.
 - **Laid out in blocks** (`RunBlock`: a turn, a side's name, a change, a file, what's sent), each kept with what it was laid from and laid again only
@@ -842,7 +910,7 @@ The disk side (`Folder`) needs no editor: it's given values and says what the bo
   words of its pulls and no marker.
   An agent that writes such a text back keeps the pulls of the lines it left alone, in its step (`SkillKeeper.putBackPulls`, by `PulledBack`, as a folder's
   change does), and what it reworded is its own words.
-- **The command line** draws skills, files and prompts, queries them and reads answers. No command runs a prompt or writes an answer.
+- **The command line** draws skills, files and prompts, queries them and reads answers, as the person has them. No command runs a prompt or writes one.
   The canvas skill's `reference/skills.md` teaches it, and quotes no pull marker: a file that does loses it on its way to a folder.
 - **Elsewhere**: Quick Look and Copy as Image draw the board from the file, each card turned to its thread.
 - **Kit off**: what's there stays drawn, follows its folder, runs and is found and queried; the tools, Insert items, `/skill`, Try It and dropping a
@@ -869,7 +937,8 @@ The disk side (`Folder`) needs no editor: it's given values and says what the bo
   `PulledWordShippedTests` of CompositionTests, whose first test walks every place in the app's window and on the command line together, over a note with
   words, one that's gone, an empty one and one on another board: a new place that says a page's words goes in it.
 - Runs are tested with `ScriptedLanguageModel` and its holds (`RunTests`, `RunHoldsTests`, `ReadingTests`, `KeepingTests`; `Desk` is a
-  board that runs); the thread is `ThreadTests` (what a reply sends, one turn's commands, folding, copies); keeping by the product's arrows and notes is
+  board that runs); an answer typed in, on its card and on its page, is `AnswerEditTests`;
+  the thread is `ThreadTests` (what a reply sends, one turn's commands, folding, copies); keeping by the product's arrows and notes is
   `PromptKeepingShippedTests` of CompositionTests.
 - `PromptKitShippedTests` of CompositionTests is the parts together on the shipped board, none a stand-in: a skill made, linked, fed by a formula, saved,
   tried, and asked again once a note changes.

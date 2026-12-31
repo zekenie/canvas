@@ -99,8 +99,8 @@ extension CanvasEditor {
 
     /// The row a point found is on, where it stands alone (`hoveredRow`).
     func rowHit(on hit: SelectableHit, at point: CGPoint) -> PartAddress? {
-        guard hit.isOnShape, let record = document[hit.id], registry.isParted(record.kind), !registry.isAllItsOneRow(record.kind),
-              !drawsSkeleton(of: hit.id), let row = shapeContext.geometry(of: hit.id)?.parts.shownFrame(atY: point.y), row.isConnectable,
+        guard hit.isOnShape, let record = document[hit.id], registry.isPointedInto(record.kind), !registry.isAllItsOneRow(record.kind),
+              !drawsSkeleton(of: hit.id), let row = shapeContext.geometry(of: hit.id)?.parts.shownFrame(atY: point.y),
               registry.standsAlone(part: row.id, of: record) else { return nil }
         return PartAddress(hit.id, part: row.id)
     }

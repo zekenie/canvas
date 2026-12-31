@@ -22,7 +22,8 @@ In the guide, `docs/plugin-system.md`: [Capabilities](../plugin-system.md#capabi
   named for the first commit's name where nothing else names it) to put its selection there as a text view would (a caret, a double-click's word),
   and the editor keeps as `editingStartPoint` and `editingStartClickCount` while editing lasts; Selection's double-click passes its press and count,
   a click on the only selected shape of an `Editable` kind edits it from the release (tldraw's: that press waits for the drag threshold, as a face's does,
-  and a read-only shape is only selected), each only for a press on the shape itself (on what's drawn for it outside, a title's pill, a click doesn't edit,
+  and a read-only shape is only selected, but where it opens to be read),
+  each only for a press on the shape itself (on what's drawn for it outside, a title's pill, a click doesn't edit,
   and a double-click passes its point, which a view reads only where it takes it for its name: LineRows' title, [line rows](line-rows.md);
   a note's view takes a point outside its frame for none), and not for the click that brings the window forward (`Pointer.activatesWindow`,
   from `CanvasView.acceptsFirstMouse`); Return and a placement pass none, and the view chooses as it always has (an `EditingTextView` puts it there with
@@ -45,13 +46,17 @@ In the guide, `docs/plugin-system.md`: [Capabilities](../plugin-system.md#capabi
   Opening a shape edits it only where its kind says so (`Editable.opensByEditing`, true by default, which Selection's `canOpen`,
   `open` and a click on the only shape selected ask, and `beginEditing` doesn't): false for a kind edited only as it's put down, to be named (`NamedAsPlaced`,
   [titles](titles.md): a frame, a subboard, a database), where Return, a double-click and a click go on meaning what they did.
+  A read-only shape isn't edited: the try is refused, and one that becomes read-only ends its session.
+  Where its kind says it's read there (`Editable.opensToRead(_:at:in:)`, false by default; `editor.opensToRead(_:at:)`) it opens all the same, by the same
+  clicks, no try to change it, and stays open as the board changes: its view is one that writes nothing, for words to be selected and copied (an answer
+  on a locked prompt: [prompts](prompts.md#an-answer-typed-in)).
   Two `Editable` hooks shape the end of a session: `discardsWhenEditingEnds(_:)` (default false),
   asked by `endEditing` after the view has saved and before the step closes, deletes the shape inside the open editing step so a shape placed and left empty
   nets to nothing (no step), and is not asked when an undo, redo, command, draw (`endEditing(discarding: false)`),
   board switch or file put in place ends the session, nor while any action is under way (`UndoHistory.isInAction`): that action owns the step;
   `editingStepName` (default nil: "Typing") names the step a session opens (`UndoHistory.editingBegan(stepName:)`),
   an action's own name (a placement's "Add ...") winning.
-  Tests: CanvasTests' EditingHooksTests (a fixture slip).
+  Tests: CanvasTests' EditingHooksTests (a fixture slip), and the clicks on a locked one in SelectionTests' OpeningTests (a plaque).
   Services hear editing end, however it ends (Escape, a click elsewhere, another board, an undo), what it wrote committed (`EditorService.editingDidEnd`),
   its step closed unless what ended it is an action still under way (an undo about to apply a step, a command, a draw, a file put in place),
   so a service that answers it waits a turn (`editor.scheduler`): a type's sync takes its words as done then.

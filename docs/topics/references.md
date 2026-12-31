@@ -557,8 +557,10 @@ In the guide, `docs/plugin-system.md`: [References](../plugin-system.md#referenc
   An arrow at a pill is level, whatever its other end (`ShapeGeometry.isMetLevel`, [arrows](arrows.md)), unless it was aimed at a spot of it (⌥)
   or is half of a relationship's one line;
   one at a mirror is drawn as one at its original would be.
-  Expand makes room as a table gaining a row does (`ReferenceDefinition` is `MakesRoomAsItGrows`:
-  what is below the pill in its container or on its board moves down in the step; an original that grows later lays the mirror out larger with no commit,
+  Expand makes room as a table gaining a row does, and Collapse gives it back
+  (`ReferenceDefinition` is `MakesRoomAsItGrows`, its mirror what's `opened(_:)`:
+  what is below the pill in its container or on its board moves down in the step, and up again as it's collapsed;
+  an original that grows later lays the mirror out larger with no commit,
   which pushes nothing).
   A shape drawn as part of another there (`ShapeGeometry.isHidden`: a bundle's member arrow) is neither drawn nor hit through the mirror,
   as on its own board (`shownPaintOrder` leaves `index.hidden` out).

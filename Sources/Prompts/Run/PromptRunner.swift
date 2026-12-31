@@ -97,8 +97,7 @@ public final class PromptRunner {
 
     /// The runs of one of a prompt's turns: those under way, or else what's kept of it.
     func runs(of turn: PartID, on prompt: ShapeID) -> [PromptRun] {
-        if let press = presses[prompt], press.turn == turn { return press.rows.map(\.run) }
-        return editor.file.answers(to: turn).map(PromptRun.init)
+        editor.promptRuns(of: turn, on: prompt, live: presses[prompt].flatMap { $0.turn == turn ? $0.rows.map(\.run) : nil })
     }
 
     func isRunning(_ prompt: ShapeID) -> Bool { presses[prompt]?.isLive == true }
@@ -122,7 +121,7 @@ public final class PromptRunner {
         guard let turns = shown(prompt)?.turns else { return nil }
         guard let turn else { return turns.reversed().lazy.compactMap { self.answer(of: prompt, to: $0.id) }.first }
         let runs = runs(of: turn, on: prompt)
-        let run = read(of: turn, on: prompt).map { runs[$0] } ?? runs.first { $0.phase == .ended(.finished) } ?? runs.first { !$0.text.isEmpty }
+        let run = read(of: turn, on: prompt).map { runs[$0] } ?? runs.first(where: \.isWhole) ?? runs.first { !$0.text.isEmpty }
         return run.flatMap { $0.text.isEmpty ? nil : (turn, $0.text) }
     }
 
@@ -223,7 +222,14 @@ public final class PromptRunner {
     private func put(_ asked: any PromptAsking, _ press: PromptPress, _ request: PromptRequest, on prompt: ShapeID, beside: Press?) {
         guard let shown = shown(prompt) else { return }
         let requests = request.runs
-        let turn = PromptTurn(text: asked.text, blanks: asked.askedBlanks, heard: request.heard), kept = press.turn.map { editor.file.answers(to: $0) } ?? []
+        var turn = PromptTurn(text: asked.text, blanks: asked.askedBlanks, heard: request.heard)
+        var kept = press.turn.map { editor.file.answers(to: $0) } ?? []
+        // The answers beside one that's asked again alone go with it as they read, what came of them and what the person made of it.
+        if let only = press.only, let was = press.turn.flatMap({ id in shown.turns.first { $0.id == id } }) {
+            turn.edited = was.edited.filter { $0.run != only }
+            // Pasted from another file, the person's words are all there is of them: each keeps its place, with nothing under it.
+            if kept.isEmpty { kept = Array(repeating: PromptAnswer(at: Date()), count: was.editedRuns) }
+        }
         let onBefore = board?.aimed(at: prompt).showsBefore == true, index = press.turn.flatMap { id in shown.turns.firstIndex { $0.id == id } } ?? shown.turns.count
         // What a reply to one of several answers leaves be: the others' threads, each where it was.
         let last = press.turn == nil && press.only != nil ? shown.turns.last.map { runs(of: $0.id, on: prompt) } ?? [] : []
@@ -479,9 +485,10 @@ public final class PromptRunner {
             FileRead(path: path, file: read.file ?? row.request?.files.first { $0.path.text == path }?.file, tokens: ModelTokens.estimate(read.text),
                      text: keep(read.text, for: prompt), home: read.skill)
         }
+        let went = (row.request?.earlier ?? []).filter(\.isEdited).map { ($0.turn.description, KeptAnswers.id(of: $0.claude)) }
         return PromptAnswer(text: row.run.text, outcome: outcome, reason: row.run.reason, model: row.run.model, effort: row.request?.effort ?? "",
                      filled: row.run.filled, from: row.run.from, message: row.request.map { keep($0.message, for: prompt) } ?? "", read: row.run.read,
-                     carried: carried, seconds: row.run.seconds > 0 ? row.run.seconds : row.sent.map { Date().timeIntervalSince($0) } ?? 0, at: Date())
+                     carried: carried, went: Dictionary(went) { first, _ in first }, seconds: row.run.seconds > 0 ? row.run.seconds : row.sent.map { Date().timeIntervalSince($0) } ?? 0, at: Date())
     }
 
     // MARK: Stopping

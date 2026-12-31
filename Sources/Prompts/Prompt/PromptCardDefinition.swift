@@ -131,8 +131,14 @@ extension PromptCardDefinition: CustomSkeleton {
 extension PromptCardDefinition: Editable {
     var editingStepName: String? { "Typing" }
 
+    /// A locked card's answers are read where they are, their words selected and copied.
+    func opensToRead(_ shape: ShapeRecord<PromptCard>, at point: CGPoint?, in context: ShapeContext) -> Bool {
+        guard let state = context.service(PromptState.self), case .claude(let turn) = state.placeToOpen(shape, at: point) else { return false }
+        return state.answer(of: turn, on: shape.id) != nil
+    }
+
     /// The box of the words typed in, with the room a tint takes either side of them: the rows stay where they are, to be pressed. An answer's are
-    /// selected on the whole card.
+    /// typed in on the whole card.
     func editingFrame(of shape: ShapeRecord<PromptCard>, in context: ShapeContext) -> CGRect? {
         let frame = context.frame(of: shape), metrics = PromptMetrics(shape, in: context)
         guard metrics.back == nil, let place = context.service(PromptState.self)?.typing(in: shape.id), let words = metrics.words(of: place.turn) else { return frame }
@@ -144,7 +150,7 @@ extension PromptCardDefinition: Editable {
         // The words are the front's.
         context.service(PromptBoard.self)?.look(at: shape.id) { $0.isTurned = false }
         switch state.placeToOpen(shape, at: context.startPoint) {
-        case .claude(let turn): return reading(turn, of: shape, context, state) ?? typing(shape, context, at: nil)
+        case .claude(let turn): return answering(turn, of: shape, context, state) ?? typing(shape, context, at: nil)
         case .you(let turn): return typing(shape, context, at: turn)
         case .box: return typing(shape, context, at: nil)
         }
@@ -156,17 +162,13 @@ extension PromptCardDefinition: Editable {
         return EditingView(view: editor, firstResponder: editor.textView)
     }
 
-    private func reading(_ turn: PartID, of shape: ShapeRecord<PromptCard>, _ context: EditContext<PromptCard>, _ state: PromptState) -> EditingView? {
-        guard let board = context.service(PromptBoard.self) else { return nil }
-        let corner = context.frame?.origin ?? .zero, press = context.startPoint.map { CGPoint(x: $0.x - corner.x, y: $0.y - corner.y) }
-        let picks = context.service(PromptPicks.self), id = shape.id
-        return AnswerReadingView(turn, of: id, in: state, board: board, at: press, selectingWord: context.startClickCount > 1, run: { [weak picks] in
-            context.end()
-            picks?.run(id)
-        }, end: { [weak state] in
-            context.end()
-            state?.goBack(to: id)
-        }).map { EditingView(view: $0, firstResponder: $0.first) }
+    /// Nil where the turn has no words of an answer.
+    private func answering(_ turn: PartID, of shape: ShapeRecord<PromptCard>, _ context: EditContext<PromptCard>, _ state: PromptState) -> EditingView? {
+        let id = shape.id
+        guard let picks = context.service(PromptPicks.self), let run = state.answer(of: turn, on: id)?.run else { return nil }
+        let surface = CardAnswerSurface(AnswerPlace(prompt: id, turn: turn, run: run), context, in: state, of: picks.editor) { [weak picks] in picks?.run(id) }
+        let editor = AnswerEditor(surface, in: state)
+        return EditingView(view: editor, firstResponder: editor.first ?? editor)
     }
 }
 

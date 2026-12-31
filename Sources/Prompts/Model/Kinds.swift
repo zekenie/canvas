@@ -259,13 +259,14 @@ public struct PromptCard: BoxShapeProps, Equatable {
     public init() { self.init(frame: .zero) }
 }
 
-/// What was asked once: its words and what was in their blanks. Asked anew, it has another id, so what was answered to it is never changed.
+/// What was asked once: its words and what was in their blanks. Asked anew, it has another id, so what was answered to it stays its own.
 public struct PromptTurn: SchemaDefined, Hashable {
     public static let properties = Properties<PromptTurn> {
         Property("id", \.id).required()
         Property("text", \.text)
         Property("blanks", \.blanks)
         Property("heard", \.heard)
+        Property("edited", \.edited)
     }
     /// A part of its card: a copy keeps it, and so has its answers.
     public var id: PartID
@@ -273,17 +274,41 @@ public struct PromptTurn: SchemaDefined, Hashable {
     public var blanks: [PromptBlank]
     /// The cards it held, as they were when it was asked. Empty for words not asked yet.
     public var heard: [PromptHeard]
+    /// Its answers the person wrote over, as they read now. What came stays as it came, among the file's (`KeptAnswers`).
+    public var edited: [EditedAnswer]
 
-    public init(id: PartID = PartID(), text: MentionText = "", blanks: [PromptBlank] = [], heard: [PromptHeard] = []) {
+    public init(id: PartID = PartID(), text: MentionText = "", blanks: [PromptBlank] = [], heard: [PromptHeard] = [], edited: [EditedAnswer] = []) {
         self.id = id
         self.text = text
         self.blanks = blanks
         self.heard = heard
+        self.edited = edited
     }
     public init() { self.init(text: "") }
 }
 
 extension PromptTurn: ShapeNaming {}
+
+/// One of a turn's answers as the person has it, in place of what came: which of its runs' it is, by its place, and all of its words.
+public struct EditedAnswer: SchemaDefined, Hashable {
+    public static let properties = Properties<EditedAnswer> {
+        Property("run", \.run)
+        Property("text", \.text).required()
+    }
+    public var run: Int
+    public var text: String
+
+    public init(run: Int = 0, text: String) {
+        self.run = run
+        self.text = text
+    }
+    public init() { self.init(text: "") }
+
+    /// Letter for letter: one word spelled two ways is an edit, as its offsets differ.
+    public static func == (a: EditedAnswer, b: EditedAnswer) -> Bool { a.run == b.run && a.text.utf8.elementsEqual(b.text.utf8) }
+}
+
+extension EditedAnswer: ShapeNaming {}
 
 /// A card as a turn held it when it was asked: what it was called, the words that stood in the sentence for it, and what it sent. Everything said
 /// of the turn afterwards goes by this, never by the board.

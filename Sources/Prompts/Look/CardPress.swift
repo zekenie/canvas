@@ -17,6 +17,8 @@ public struct CardPress {
     var rows: [CGRect] = []
     /// The card that's lit while the pointer or the keys are on it.
     public var lights: ShapeID?
+    /// The place of the card it opens, where a hover tells it apart (`ShapePart.row`).
+    public var row: PartID?
     public var press: @MainActor (CanvasEditor) -> Void
     /// What a double-click does in place of what it would to the card; nil for that.
     var doublePress: (@MainActor (CanvasEditor) -> Void)?
@@ -79,7 +81,7 @@ extension PluginRegistrar {
         }
         shapeParts(on: P.self, order: order, named: name) { editor, shape in
             presses(editor, shape).map { press in
-                ShapePart(id: press.id, title: press.title, role: press.role, rect: press.rect, lights: press.lights.map { [$0] } ?? [], press: press.press)
+                ShapePart(id: press.id, title: press.title, role: press.role, rect: press.rect, lights: press.lights.map { [$0] } ?? [], row: press.row, press: press.press)
             }
         }
     }

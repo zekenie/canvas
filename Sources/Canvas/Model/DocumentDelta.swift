@@ -353,8 +353,21 @@ struct OutsideNews {
         taken.boards.formUnion(under)
         taken.shapes.formUnion(taken.file.shapeIDs(on: under))
         taken.file.removeBoards(under)
-        for (key, value) in fileValues { taken.file.fileValues[key] = value }
+        for (key, value) in fileValues where key != RoomTaken.key { taken.file.fileValues[key] = value }
+        if fileValues.keys.contains(RoomTaken.key) { letGoOfPlaced(in: &taken.file) }
         return taken
+    }
+
+    /// What was open in a file kept from before the commit gives back what it had pushed by then, but for what the outside put somewhere or
+    /// took out (`Transaction.letGoOfPlaced`): the value as it is now says it only of what's open now.
+    private func letGoOfPlaced(in file: inout CanvasFile) {
+        let now = (fileValues[RoomTaken.key] as? Boxed<TakenRoom>)?.value ?? RoomTaken.defaultValue
+        var room = file.fileValues[RoomTaken.self]
+        for (id, one) in wrote where one.now.map({ $0.record.box?.origin != one.was?.record.box?.origin }) ?? true {
+            room.letGo(id) { now.holds(id, pushedBy: $0) }
+        }
+        room.tidy { wrote[$0].map { $0.now != nil } ?? true }
+        file.fileValues[RoomTaken.self] = room
     }
 
     /// The file as it is, which has it.
@@ -408,7 +421,10 @@ extension DocumentDelta {
             if first.differs(from: last, in: touched) { boards[other] = WholeBoard(before: first, after: last) }
         }
         return DocumentDelta(changes, on: board, boards: boards, unreadableBoards: unreadableBoards,
-                             fileValues: fileValues.filter { news.fileValues.index(forKey: $0.key) == nil })
+                             fileValues: fileValues.reduce(into: [:]) { values, one in
+                                 let isNews = news.fileValues.index(forKey: one.key) != nil
+                                 values[one.key] = isNews ? FileValue(before: before.file.fileValues[one.key], after: after.file.fileValues[one.key]) : one.value
+                             })
     }
 }
 
@@ -424,7 +440,7 @@ extension DocumentDelta.Builder {
         for other in before.boards.union(after.boards) where other != board && !holds(other) && before.file[other].differs(from: after.file[other], in: touched) {
             boardsBefore[other] = before.file[other]
         }
-        for (key, now) in news.fileValues where fileValuesBefore.index(forKey: key) != nil { fileValuesBefore[key] = Held(held: now) }
+        for key in news.fileValues.keys where fileValuesBefore.index(forKey: key) != nil { fileValuesBefore[key] = Held(held: before.file.fileValues[key]) }
     }
 }
 

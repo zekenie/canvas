@@ -19,8 +19,17 @@ protocol PageSurface: AnyObject {
     var walksPresses: Bool { get }
     func service<S: EditorService>(_ type: S.Type) -> S?
     func update(_ change: (inout SkillFile) -> Void)
-    /// Escape, ⌘↩: the typing is over.
+    /// Whether the words are a file's. An answer's are only words: no link in them is a pill, no list opens at `@`, `=` or `{{`, and nothing is
+    /// pulled in.
+    var isPage: Bool { get }
+    /// What VoiceOver calls the text.
+    var label: String { get }
+    /// Whether the words are drawn quiet, as those of an answer that's been replaced are.
+    var isQuiet: Bool { get }
+    /// Escape: the typing is over.
     func end()
+    /// ⌘↩: the same, unless it's more.
+    func commit()
     func showCaret(_ rect: CGRect, in view: NSView)
     /// The page composed as it's typed on, told which part of it is by `say`.
     func sheet(of shape: ShapeRecord<SkillFile>) -> PageSheet
@@ -31,6 +40,13 @@ protocol PageSurface: AnyObject {
     func press(_ pill: PagePill, clicks: Int)
     /// What ⌘↓ and ⌫ do at a stop over something pressed; nil for nothing.
     func keys(of press: CardPress) -> (below: (@MainActor () -> Void)?, remove: (@MainActor () -> Void)?)
+}
+
+extension PageSurface {
+    var isPage: Bool { true }
+    var label: String { "Page" }
+    var isQuiet: Bool { false }
+    func commit() { end() }
 }
 
 /// The card on the board.

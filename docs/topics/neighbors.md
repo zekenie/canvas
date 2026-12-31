@@ -64,6 +64,17 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
   `hops`, optional, is the query for what ⌘ numbers, in the light's color; a light with none numbers nothing.
   Arrows' two have it and it is their arrows alone, with no `stands-for`: a pill is not numbered for what it stands for,
   which ⌘↓ goes to ([references](references.md)); mentions' and types' have none.
+  Arrows' two follow `page-link` as they do an arrow (a skill's page to the files and notes its words name, [prompts](prompts.md)).
+  A third light of Arrows', unlisted (`NeighborLight.isListed` false), has no keys and Pointed To By's color: `:edge-to(X, page-link)`,
+  so a plain hover of a file or a note also lights what links to it.
+  No list and no told light takes an unlisted one.
+  `registry.neighborLights` has unlisted ones after the rest; what counts the shipped lights filters by `isListed`.
+  **A line that is no shape** (a skill's arrows) takes its light by asking: `editor.lineTint(from:at:to:at:)` (`LineTint.swift`),
+  with the rows its two ends are in.
+  It's lit where an end is a hop past the other along a light's `direction`, by what the reach, the pin, the told light
+  or ⌘'s numbers show, in the color of the farther end's step; where rows were come in at, only those are on the way.
+  A line that is in several rows at once (a section, and the line in it) has all that they divided among them, no stronger than its hop is.
+  It is worked out once for each thing shown, and only when asked.
   The shipped six, by their keys a plain hover what a shape points to, ⌥ what points to it (and what is of a type, whose `is-a` edges run to it),
   ⌃⌥ its mentions both ways: Points To (green, `ArrowStyle.pointsToLight`, no keys: `:edge-from(X, arrow|stands-for), :end-of(X, arrow)`,
   between `:starts-at(X, arrow)`), Pointed To By (purple, `ArrowStyle.pointedToByLight`, ⌥:

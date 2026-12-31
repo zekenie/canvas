@@ -6,8 +6,8 @@ import TextEditing
 import Titles
 
 /// A file typed in: a text view on each slot of its sheet, the fields above the page and the part of the page that was pressed, over its
-/// card or its full page (`PageSurface`), which draws the rest. Its bounds are the sheet's box in world units.
-final class PageEditorView: NSView, NSTextViewDelegate {
+/// card or its full page (`PageSurface`), which draws the rest. Its bounds are the sheet's box in world units. An answer is typed in with it too.
+class PageEditorView: NSView, NSTextViewDelegate {
     private let surface: any PageSurface
     /// The editor's own, which go with it: the view may be there for a moment after.
     private weak var hooks: PageHooks?
@@ -43,9 +43,11 @@ final class PageEditorView: NSView, NSTextViewDelegate {
 
     init(surface: any PageSurface) {
         self.surface = surface
-        hooks = surface.service(PageHooks.self)
-        looks = surface.service(PageLooks.self)
-        board = surface.service(PromptBoard.self)
+        if surface.isPage {
+            hooks = surface.service(PageHooks.self)
+            looks = surface.service(PageLooks.self)
+            board = surface.service(PromptBoard.self)
+        }
         super.init(frame: .zero)
         clipsToBounds = true
         guard let shape = surface.shape, shape.props.isPage else {
@@ -183,9 +185,10 @@ final class PageEditorView: NSView, NSTextViewDelegate {
         text.place = frame.rect
         text.page = surface.shapeID
         text.slot = slot
+        text.isQuiet = surface.isQuiet
         load(frame.lines, into: text)
         text.delegate = self
-        text.onCommit = { [weak self] in self?.surface.end() }
+        text.onCommit = { [weak self] in self?.surface.commit() }
         text.isEditable = !surface.isReadOnly
         text.typed = { [weak self, weak text] trigger, location in
             guard let self, let text else { return }
@@ -202,7 +205,7 @@ final class PageEditorView: NSView, NSTextViewDelegate {
         if case .field(let field) = slot {
             text.setAccessibilityLabel(field.key)
         } else {
-            text.setAccessibilityLabel("Page")
+            text.setAccessibilityLabel(surface.label)
         }
         texts[slot] = text
         addSubview(text)
@@ -677,9 +680,23 @@ final class PageEditorView: NSView, NSTextViewDelegate {
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in self?.follow() }
         }
-        guard let props, isBeingTypedIn else { return }
-        if !PageSheet.isSameBytes(props.0, known) {
-            show(props.0)
+        guard let props else { return wordsWent() }
+        guard isBeingTypedIn else { return }
+        read(props.0)
+    }
+
+    /// There are no such words any more.
+    func wordsWent() {}
+
+    /// The same of what says no change of itself: an answer that's still coming.
+    func readAnew() {
+        guard !isTyping, !isWriting, isBeingTypedIn, let text = surface.shape?.props.text else { return }
+        read(text)
+    }
+
+    private func read(_ text: String) {
+        if !PageSheet.isSameBytes(text, known) {
+            show(text)
         } else if sheet != nil {
             refresh()
         }

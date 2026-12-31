@@ -17,7 +17,7 @@ public struct NeighborDetailsPlugin: ListedPlugin {
     public var id: PluginID { .neighborDetails }
 
     public func register(into registrar: inout PluginRegistrar) {
-        registrar.service { NeighborList(editor: $0, lights: $0.registry.neighborLights) }
+        registrar.service { NeighborList(editor: $0, lights: $0.registry.neighborLights.filter(\.isListed)) }
         // Every shape is inside something, holds something or is connected: the tab is on every shape.
         registrar.forEveryShape { every in
             every.details {

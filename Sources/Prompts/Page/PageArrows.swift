@@ -1,6 +1,7 @@
 import AppKit
 import Canvas
 import Geometry
+import Neighbors
 import Palette
 import Selection
 import Titles
@@ -34,6 +35,27 @@ final class PageArrows {
     private var entries: [ShapeID: CGFloat] = [:]
 
     init(editor: CanvasEditor) { self.editor = editor }
+
+    /// Each page's places, read only once something is lit: a key typed in one page reads none of the others.
+    private var places: [ShapeID: (text: String, rows: PageRows)] = [:]
+
+    private func rows(of page: ShapeID) -> PageRows? {
+        guard let file = editor.document[page]?.typed(as: SkillFile.self)?.props, file.isPage else { return nil }
+        if let kept = places[page], kept.text == file.text { return kept.rows }
+        let rows = PageSheet.rows(of: file.text)
+        places[page] = (file.text, rows)
+        return rows
+    }
+
+    /// The places of its page an arrow's words are in, and those of the file they name (none: the file as a whole, as where they name
+    /// its title or a heading it hasn't got).
+    func ends(of arrow: PageArrow) -> (from: [PartID], to: [PartID]) {
+        guard let rows = rows(of: arrow.id.page) else { return ([], []) }
+        let from = arrow.links.flatMap { rows.parts(at: $0.range.lowerBound) }
+        let to = arrow.links.compactMap { $0.anchor.map(PageRows.id(heading:)) }
+        guard to.count == arrow.links.count, let there = self.rows(of: arrow.id.target)?.rows, to.allSatisfy({ id in there.contains { $0.id == id } }) else { return (from, []) }
+        return (from, to)
+    }
 
     func arrows(in skill: ShapeID) -> [PageArrow] {
         if let kept = kept[skill] { return kept }
@@ -168,8 +190,8 @@ extension PageArrows: EditorService {
     func boardDidChange(_ change: BoardChange, in editor: CanvasEditor) { forget() }
 }
 
-/// Each skill's arrows, on its floor, so a card in an arrow's way covers it and no arrow is over anyone's words: in the accent, and over the
-/// others, the one the keys or the pointer are on and those to the file that's pointed at.
+/// Each skill's arrows, on its floor, so a card in an arrow's way covers it and no arrow is over anyone's words: in their light's color,
+/// over the others, those on the way of what's lit, and in the accent the one the keys or the pointer are on.
 struct PageArrowOverlay: CanvasOverlay {
     var space: OverlaySpace { .floor }
 
@@ -180,15 +202,29 @@ struct PageArrowOverlay: CanvasOverlay {
         guard !shown.isEmpty else { return }
         let focused = editor.focusedPart?.id.base as? PageArrow.ID
         let pointed = editor.hoveredButton?.base as? PageArrow.ID
-        let isLit = { (arrow: PageArrow) in arrow.id == focused || arrow.id == pointed || editor.hovered == arrow.id.target }
+        // What an arrow is lit in: the accent while the keys or the pointer are on it, else the light it is on the way of, as a
+        // connection's is (`lineTint`).
+        let isLit = editor.mayTintLines
+        let lit = shown.map { arrow -> NSColor? in
+            if arrow.id == focused || arrow.id == pointed { return PromptStyle.accent }
+            guard isLit else { return nil }
+            let ends = arrows.ends(of: arrow)
+            return editor.lineTint(from: arrow.id.page, at: ends.from, to: arrow.id.target, at: ends.to)
+        }
         context.cg.saveGState()
         context.cg.setLineCap(.butt)
         context.cg.setLineJoin(.round)
-        for lit in [false, true] {
-            for (page, arrows) in Dictionary(grouping: shown.filter { isLit($0) == lit }, by: \.id.page) {
-                context.cg.setAlpha(context.dimmedOpacity(of: page))
-                draw(arrows.map(\.route), lit ? PromptStyle.accent : PageArrowStyle.color, width: lit ? PageArrowStyle.litWidth : PageArrowStyle.width, in: context.cg)
-            }
+        let rest = context.dimmedRestOpacity
+        // Those as faint are one path, so where they run together while the board recedes they're no stronger for it.
+        let unlit = Dictionary(grouping: zip(shown, lit).filter { $0.1 == nil }.map(\.0)) { min(rest, context.dimmedOpacity(of: $0.id.page)) }
+        for (alpha, arrows) in unlit {
+            context.cg.setAlpha(alpha)
+            draw(arrows.map(\.route), PageArrowStyle.color, width: PageArrowStyle.width, in: context.cg)
+        }
+        for (arrow, color) in zip(shown, lit) {
+            guard let color else { continue }
+            context.cg.setAlpha(context.dimmedOpacity(of: arrow.id.page))
+            draw([arrow.route], color, width: PageArrowStyle.litWidth, in: context.cg)
         }
         context.cg.restoreGState()
     }
@@ -215,10 +251,33 @@ enum PageArrowStyle {
     /// In view points, how near one is pressed.
     static let press: CGFloat = 6
     static let removeLink = "Remove Link"
+    /// The band on the place of a page the pointer is on, in view points and the accent's opacity: a table's row's.
+    static let bandInset: CGFloat = 2
+    static let bandRadius: CGFloat = 5
+    static let bandOpacity: CGFloat = 0.16
     static func arrow(to path: String) -> String { "Arrow to \(path)" }
 }
 
 extension CanvasCommand {
     /// The link whose arrow has the keys taken out of its page.
     static let removeLink: CanvasCommand = "removeLink"
+}
+
+/// The place of a page the pointer is on (`PointedShape`), banded as the row a connection would start at is on a table, and as
+/// far inside it as the core rings a row at a light's far end: what says which section or line the lights are of.
+struct PageRowOverlay: CanvasOverlay {
+    var space: OverlaySpace { .world }
+
+    func draw(in context: OverlayContext) {
+        let editor = context.editor
+        guard let row = editor.hoveredRow, let part = row.part, editor.document[row.shape]?.kind == SkillFile.kind, context.draws(row.shape),
+              let frame = context.shapes.geometry(of: row.shape)?.parts.frame(part) else { return }
+        let zoom = context.zoom, offset = context.worldDrawingOffset(of: row.shape), inset = PageArrowStyle.bandInset / zoom
+        let rect = frame.rect.offsetBy(dx: offset.x, dy: offset.y).insetBy(dx: inset, dy: inset)
+        guard rect.width > 0, rect.height > 0 else { return }
+        let radius = min(PageArrowStyle.bandRadius / zoom, rect.width / 2, rect.height / 2)
+        context.cg.setFillColor(PromptStyle.accent.withAlphaComponent(PageArrowStyle.bandOpacity).cgColor)
+        context.cg.addPath(CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil))
+        context.cg.fillPath()
+    }
 }

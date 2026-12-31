@@ -43,7 +43,7 @@ struct PromptStandings: QueryFileFact {
 
     /// What each run of the last turn said, where there's more than one.
     func answers(of prompt: AnyShapeRecord) -> [String] {
-        let last = prompt.typed(as: PromptCard.self)?.props.turns.last.map { kept[$0.id].filter { !$0.passed } } ?? []
+        let last = prompt.typed(as: PromptCard.self)?.props.turns.last.map { kept[$0].filter { !$0.passed } } ?? []
         return last.count > 1 ? last.map(\.text) : []
     }
 
@@ -52,7 +52,7 @@ struct PromptStandings: QueryFileFact {
         guard let turns = prompt.typed(as: PromptCard.self)?.props.turns, turns.count > 1 else { return [] }
         return turns.map { turn in
             var members: [String: JSON] = ["you": .string(turn.said(filled: [:]) { noted[$0] }.plainText())]
-            let said = kept[turn.id].filter { !$0.text.isEmpty }
+            let said = kept[turn].filter { !$0.text.isEmpty }
             if let answer = said.first(where: { $0.outcome == .finished }) ?? said.first { members["claude"] = .string(answer.text) }
             return .object(members)
         }

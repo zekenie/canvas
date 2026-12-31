@@ -44,8 +44,17 @@ extension Editable {
     func erasedDiscardsWhenEditingEnds(_ record: AnyShapeRecord) -> Bool {
         record.typed(as: Props.self).map { discardsWhenEditingEnds($0.props) } ?? false
     }
+    func erasedOpensToRead(_ record: AnyShapeRecord, at point: CGPoint?, in context: ShapeContext) -> Bool {
+        record.typed(as: Props.self).map { opensToRead($0, at: point, in: context) } ?? false
+    }
     func erasedEditingFrame(of record: AnyShapeRecord, in context: ShapeContext) -> CGRect? {
         record.typed(as: Props.self).flatMap { editingFrame(of: $0, in: context) }
+    }
+}
+
+extension PointedShape {
+    func erasedPointedRows(of record: AnyShapeRecord) -> [PartName]? {
+        record.typed(as: Props.self).map { pointedRows(of: $0) }
     }
 }
 
