@@ -17,7 +17,7 @@ In the guide, `docs/plugin-system.md`: [Highlights](../plugin-system.md#highligh
   Selecting would do it by taking the person's selection, and drawing something by changing their board; a highlight does neither.
 - **When an agent does it** is the skills' to say, not the command's: the canvas skill has it point, with the pointer, at wherever it is about to work,
   every time and unasked (the owner: "use these whenever and where ever it is working"), once for each place rather than for each shape or run,
-  as every one of them can take the view there (SKILL.md, "The loop" and "Pointing something out").
+  as every one of them can take the view there (SKILL.md, "The loop" and "Pointing something out"; the styles and options are in `reference/showing.md`).
   canvas-github, canvas-pr, canvas-digest and canvas-ingest each say where that is in their own steps, as an agent may read one of them alone.
   Looking something up for itself is a query, which moves nothing.
 - **The module** (`Sources/Highlights`, platform, an agent command; `HighlightsPlugin`, id `highlights`): one command, one service and what draws it.

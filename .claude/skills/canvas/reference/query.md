@@ -26,6 +26,7 @@ The examples on this page are all about one file, the story below. Each block ta
 - [Yes or no, and counts](#yes-or-no-and-counts)
 - [Groups and sums](#groups-and-sums)
 - [From English](#from-english)
+- [A judgment a query can't make](#a-judgment-a-query-cant-make)
 - [Errors](#errors)
 - [What the language refuses](#what-the-language-refuses)
 - [Honest limits](#honest-limits)
@@ -654,7 +655,7 @@ Words the app's plugins add, as this app has them. Without a plugin, its words a
 - `:typed-over` is a shape that says something else than its type's formula: a value typed there, or a formula of its own ([formulas.md](formulas.md#on-one-shape)). `:typed-over("averageOrder")` is of that value alone, by its key or the name a person sees; `:typed-over("color")` of a color, held or worked out by a formula of its own, where its type gives one by a formula; a name no formula gives finds nothing, and the run doesn't say so. What its type would give it is said by neither `computed` nor a test; clear the value (`null`) and the answer is back. A value of a shape's own, that no type of it names, is over nothing.
 - **A relationship is read by the arrow's type.** `sticky-note[relationship]` is the relationship types, `arrow:is-a("Employment")` the relationships of one (the arrow is a thing of that type, as a note is), and the notes at their ends are `:end-of` and `:start-of` of the arrows: `:end-of(arrow:is-a("Employment"):starts-at("Ann"))` is where Ann works, `:start-of(arrow:is-a("Employment"):ends-at("Acme"))` who works at Acme. A value a relationship holds is read as a note's is: `arrow:is-a("Employment")[fieldValues.since<"2022-01-01"]`. Never put the type as an edge word's second argument: a title in quotes after a comma is not an edge type, and `:edge-to("Acme", "Employment")` is refused (`bad_argument`), with the form to write when a shape is titled Employment. [relationships.md](relationships.md) runs them all on a story of its own.
 - `:selected` is what the person had selected as the query started.
-- `:scope`, `:scope-start` and `:scope-end` are the shape a type's rule is checking and an arrow's ends, for a chip's query in `$rules` (SKILL.md): a query of its own is asked about no shape, so `canvas query` refuses them (`unsupported`).
+- `:scope`, `:scope-start` and `:scope-end` are the shape a type's rule is checking and an arrow's ends, for a chip's query in `$rules` ([types.md](types.md#rules-in-english)): a query of its own is asked about no shape, so `canvas query` refuses them (`unsupported`).
 - `:route("POST /orders/{id}/refunds")` is the APIs with that endpoint, by its method and whole path (its path prefix's header and its own), and an `endpoint` taken out of an API that is it: a parameter in braces matches a parameter of any name, a path with no method any method, and a method is read in any case, and a parameter inside a segment (`{name}.json`) counts too. A route with no path (`:route("POST")`) or two is refused (`bad_argument`). Each row says the endpoints it matched, `"routes": ["POST /orders/{id}/refunds"]`. [engineering.md](engineering.md) asks it of a board of tables and APIs.
 - `:grouped-with(S)` follows groups: shapes the person (or `canvas draw`'s `group`) grouped are selected as one, and the word finds the others in a shape's group, the outermost one, on every board, never the shape itself. `:grouped-with(*)` is every shape in a group. A group is its shapes on one board, two or more.
 
@@ -825,6 +826,18 @@ What leaves the machine: the question, what the app's queries can name (`query-v
 Use it to pass on the person's own question. When you know what to ask, write the query yourself: you see a refusal and fix it in one step. [../query-prompt.md](../query-prompt.md) is what the app tells Claude, word for word, with how to give yourself what it's given; its direction procedure for edge words is the one above.
 
 Its refusals, besides a query's: `no_model` (the app has no language model), `not_signed_in` (the app isn't signed in to Claude) and `key_rejected`, `model_failed` (Claude couldn't be reached, or didn't answer; the error's `transient` says whether trying again may work), `declined`, `unanswerable` (no query can say it: where shapes sit, how they look, or a sum, an average or another number worked out from values; the message says why, and of a number it gives the `canvas calculate` command that works it out, to read and run; a question that finds the shapes to add up can go with `--sum` and `--by`, as a query does), and `unusable_answer` (Claude's query was refused twice, or refused once after 40 seconds, or its answer wasn't a query; the error's `query` is what it wrote last). Each hint says what to do, and writing the query yourself always works.
+
+## A judgment a query can't make
+
+`canvas decide '<query>' "<question>"` asks the app's decision model a yes-or-no question about each shape a query finds, each on its own and with what is around it (its types and their words, where it is, what's beside it, its edges). It lists them with how likely each is a yes, highest first: `rows` of `id`, `title` and `yes`, with `count` and the `model` that answered.
+
+```bash
+canvas decide --board 2 ':is-a("Listing")' "Does the seller say what work was done on the car?"
+```
+
+- It stores nothing and changes nothing, so the user sees none of it. A check they should keep seeing belongs in a rule on the type ([types.md](types.md#rules-in-english)).
+- It asks at most `--limit` shapes (50; up to 500), the first the query finds, and warns when there were more.
+- Without a TypeSafe key it is refused (`no_key`): ask the user to save one in Settings.
 
 ## Errors
 

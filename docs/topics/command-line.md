@@ -248,7 +248,10 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   whose test holds the page's `via` snippet to what `canvas query` answers); a file's first line `<!-- board: <name> -->` names its board among `skillStories`,
   each the board of exactly one file, and a file with none runs on a new board), CompositionTests' SkillTests runs through `canvas` as built,
   query.md's words and edge types to `canvas query-vocabulary` and its blocks to the design's table of every construct (`StoryQuery.table`),
-  and SKILL.md's description to 1,024 characters; its `query-prompt.md` carries `--ask`'s prompt (`Shipped/ask-prompt.txt`) byte for byte,
+  and SKILL.md's description to 1,024 characters.
+  SKILL.md is read whole for any drawing, so it holds only what every drawing needs, under 24,000 bytes, and says when to read each page in `reference/`,
+  where the rest goes (SkillTests hold both).
+  Its `query-prompt.md` carries `--ask`'s prompt (`Shipped/ask-prompt.txt`) byte for byte,
   which QueryPromptTests hold (`scripts/query-prompts/copy_prompt.py` rewrites it): a change to either language, its messages, the shipped kinds,
   words or edge types, or the prompt changes the skill too.
   After a timeout `canvas` hangs up, which cancels what looks for it (a query, `--ask`); the app may still have run what it was sent (`timed_out`'s hint says
@@ -266,7 +269,7 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   Refusals: the query's own (`AutomationError(_:in:)`, with its place), a blank question `invalid_params`, `no_queries`, `no_model` (no decision model,
   or no LanguageRules to build a state with), and the model's first failure (`no_key` and `key_rejected` with where to save a key,
   `model_failed` with `details.transient`, `cancelled`), every other call cancelled.
-  The canvas skill teaches it (SKILL.md, "One question of many shapes").
+  The canvas skill teaches it (`reference/query.md`, "A judgment a query can't make").
 - **`canvas calculate`** (FormulaCommands, platform, an agent command, on Automation, Queries, Formulas and Topology; `FormulaCommandsPlugin`,
   shipped after `DecisionCommandsPlugin`; `canvas calculate [<query>|-] <formula>|- [--limit <number>] [--why]`, a board command, `runAsync:`):
   a formula worked out for every shape a query finds, or for none, and what it came to; nothing is drawn, kept or asked of a model, and no step opens.
@@ -298,13 +301,13 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   `canvas help calculate` lists the functions as the app has them (`describedBy:`, which Automation asks once the registry is whole:
   `FormulaFunctionTable(registry:)`).
   Refusals: the query's own (`AutomationError(_:in:)`), a blank formula `invalid_params`, `no_queries`, `no_formulas`.
-  The canvas skill teaches it (SKILL.md "One question of many shapes", `reference/formulas.md` "Asking without drawing").
+  The canvas skill teaches it (`reference/formulas.md`, "Asking without drawing").
 - **`canvas checkpoint`, `checkpoints` and `rewind`** (Checkpoints, platform, an agent command, on Automation, the core's file states and Draw's names;
   `CheckpointsPlugin`, shipped after `FormulaCommandsPlugin`): the file kept as an agent's turn begins, and put back as one undo step:
   [checkpoints](checkpoints.md).
 - **`canvas highlight [<what>]...`** (Highlights, platform, an agent command, on Automation, Find's words, the queries and Neighbors' edge pill;
   `HighlightsPlugin`, shipped last): something pointed out to the person for a moment, on any board of the file: [highlights](highlights.md).
-  The canvas skill teaches it (SKILL.md, "Pointing something out"), and every skill has an agent point at where it is about to work.
+  The canvas skill teaches it (SKILL.md, "Pointing something out", and `reference/showing.md`), and every skill has an agent point at where it is about to work.
 - **`canvas changes apply|discard`** (Engineering's `EngineeringCommandsPlugin`, the one product module with a command;
   `[--shape <name>]... [--dry-run]`, a board command, `run:`): what's marked on the kit's cards and on arrows made so, or taken back, on every
   board of the file or of the shapes named ([engineering](engineering.md), "Changes marked").
@@ -713,7 +716,7 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   and the places several take down one side of a shape or a card, `RowLandings`), so a dry run's is a guess there, either way; `canvas apply` asks nothing.
   Nothing is bent or routed, and no query word finds them (a query never reads where shapes are).
   AutomationTests' `drawLinesTests` and CompositionTests' `drawLinesShippedTests` hold it;
-  the skill's "Edges are arcs" and reference/language.md's warnings say it.
+  the skill's "Arrows" and reference/language.md's warnings say it.
 - **Rows as names** (DrawScript's `EdgeStatement.fromRow`/`toRow`, `DeleteStatement.row`, `ShapeName.rowMark`, `writtenRow`, `parsingRow`;
   Draw's `Drawing.part(named:of:said:)` over `Drawing.row(named:among:said:fold:)`): a row is named with a dot outside the quotes, since titles hold dots:
   `"orders".customer_id`, `."POST /orders"` quoted, `#<id>.id` in one word, `"shop" > "orders".id`; in an edge's ends, in `delete`, and in a mention in a text,
@@ -1194,7 +1197,7 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   `zoom` in percent (to a tenth), `region` (the part of the board in it, `[[x, y], [width, height]]` in world units, as a draw's `at`:
   `BoardPicture.framing(in:)`), and `warnings` where the zoom draws skeletons (`Framing.drawsSkeletons`:
   no words) or what it's about isn't all in the picture (`Framing.about` outside `region`).
-  The canvas skill teaches it (SKILL.md, Looking at the board).
+  The canvas skill teaches it (SKILL.md's loop, and `reference/showing.md`).
 
 ## Testing
 
@@ -1334,7 +1337,7 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   and one whose place refuses what's moved in (a fixture `registrar.admission`, [containers](containers.md)):
   a run that settles a shape into a place that refuses it, not locked, is `cannot_contain`, "isn't taken where it would go",
   naming the place unless the verdict named none, then the place's words (the transaction's `refusalNotes`), where a locked one is `read_only`;
-  the shipped plugin that refuses so is Constraints ([constraints](constraints.md)), and the canvas skill says it (SKILL.md's `draw-error` block and
+  the shipped plugin that refuses so is Constraints ([constraints](constraints.md)), and the canvas skill says it (`reference/types.md`'s `draw-error` block and
   `reference/language.md`'s `cannot_contain` row); `"tile"` or `"link"` may be written there, never a shipped id),
   with test plugins in the owners' place (`DrawSupport.swift`: `namesPlugin`, `edgesPlugin`, `checksPlugin`, `drawEditor`, `drawn`, `refused`),
   undo and a file of boards among them (`DrawFileTests.swift`); TitleNamesTests, PortEdgesTests (channels of their own),
@@ -1403,7 +1406,7 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   a frame and an edge (only a note can be a type, with `schema:`), through Types' `TypeNamesPlugin` ([types](types.md));
   a quoted value for any list of text is a list of that one item (Draw's `KindVocabulary.value(of:)`);
   a type is not made private by `schema:` (`private: true` beside it says so).
-  The skill says so (SKILL.md and reference/language.md); `canvas kinds` says `JSON [text] (<Title> of a type or shape)` after `is`.
+  The skill says so (reference/types.md and reference/language.md); `canvas kinds` says `JSON [text] (<Title> of a type or shape)` after `is`.
   `relationship: true` marks a type as a relationship type and `endRule: {needed: true}` is an edge's rule for the end it is (both are added properties,
   so attributes with no engine code; `endRule` is joined with what the arrow holds member by member, `null` taking a member away,
   by `FieldValuesPlugin`'s writer); `fieldValues: {…}` is written as an object and joined with what the note, subboard, frame or arrow holds,
@@ -1448,7 +1451,7 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   `RelationshipLines`) which of the edges it laid out the app draws as the halves of one line through a node,
   a relationship type with one end on each side whose far ends are two shapes (read from the end records alone, `ArrowRole`),
   and answers them as `lines` ([drawings](drawings.md)); without one it says none.
-  The skill's page for it is `reference/relationships.md`, one story that SkillTests run, with SKILL.md's tables and the language reference's table of an edge's
+  The skill's page for it is `reference/relationships.md`, one story that SkillTests run, with the language reference's table of an edge's
   keys held to `canvas kinds`.
   TypeNamesTests (`fieldValuesDrawTests`: the merge alone, through draw, a dry run, a row's problems, the unnamed members, a type restated in the same run,
   `@[Title]` stored as the text it is), AutomationTests' `drawValueWriterTests` (a fixture property and writer), `drawReportTests` (a fixture report),
@@ -1472,7 +1475,7 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   the places that keep the holder among their sources, and the containers `InheritedConstraints`' `readers` names, Types' being the instances of the type,
   since a place with no list yet is kept in no table), so the report says, once the answers land,
   what the new list brings to a breaker already in a frame of the type (no line: the run found nothing of it); a run that writes no holder asks nothing of this.
-  The skill says so (SKILL.md, after the frame's example, with a block of each: a type with `$constraints` and a frame of it, a bug drawn there,
+  The skill says so (reference/types.md, "What a frame accepts", with a block of each: a type with `$constraints` and a frame of it, a bug drawn there,
   a note moved in refused; reference/language.md's `cannot_contain` row, reference/query.md's `:invalid`);
   CompositionTests' `constraintsShippedTests` hold the draw (a type's list drawn, reaching its frame, a shape drawn there said,
   a type's list written reaching a breaker already there, a move refused) and SkillTests run its blocks.

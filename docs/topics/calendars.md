@@ -185,7 +185,8 @@ Related: [kits](kits.md), [host slots](host-slots.md) (files a plugin starts), [
   All of them ask `CalendarBoard.offer(for:)`: a day that's over, a file that is a record, a locked block and a meeting have none.
   Nothing else gives a shape a calendar: `on-calendar` is read-only in the schema, so no script can.
   An agent that moves, renames or deletes a block that is on one does the same to its event, as the person would.
-  Nothing a command answers says so, so the canvas skill does (SKILL.md, on calendar files): it has an agent look first (`canvas query '[on-calendar]'`),
+  Nothing a command answers says so, so the canvas skill does (`reference/calendars.md`, which SKILL.md sends an agent to
+  before it changes a calendar file): it has an agent look first (`canvas query '[on-calendar]'`),
   and ask before what would remove an event, as one that undo makes again has only the name and the time (CalendarShippedTests).
 - **Two things are kept, told apart so that undo is never taken for the calendar's doing.**
   `OnCalendar` (the property `on-calendar`) says on the block which calendar the person put it on: a step like any other, undone as one.

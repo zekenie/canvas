@@ -4,7 +4,7 @@ A **formula** is a value the app works out from other shapes: the average of a c
 
 **A formula always fills something with a name**: a field of a type (`averageOrder`), or a value of one shape (`cost`). No shape is a number by itself, so a formula says which of a shape's values it reads: `sum(inside.points)`, never `sum(inside)`.
 
-A formula gives a value. A rule in English ([SKILL.md](../SKILL.md#titles-are-names)) says what should be true of a shape, and a model judges it. A constraint says which shapes a place accepts, as a query. When nothing has to be judged, write a formula, [for a rule too](#a-rule-as-a-formula).
+A formula gives a value. A rule in English ([types.md](types.md#rules-in-english)) says what should be true of a shape, and a model judges it. A constraint says which shapes a place accepts, as a query. When nothing has to be judged, write a formula, [for a rule too](#a-rule-as-a-formula).
 
 The examples on this page are one story, drawn in order on a board of its own. A block tagged `draw` is a script run for real, one tagged `query` is a query as you'd send it, whose first line, a comment, says what it answers, and one tagged `calculate` is a formula worked out as `canvas calculate` does, its comment saying the answer (`/* answer: 48.5 */`) or, after one that says which shapes (`/* query: "Acme" */`), each shape's (`/* answers: "Acme" 48.5 */`). What prints is cut to what formulas add.
 

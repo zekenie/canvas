@@ -590,19 +590,19 @@ extension PromptWalk {
         try step("Read and edit a long page") {
             let page = try require(SkillContents(of: try w.named("canvas"), on: editor.document)?.main?.id)
             w.look(at: [page])
-            try press("Honest limits", of: page, titled: "SKILL.md")
-            expect(editor.shapeParts(of: page).contains { $0.title == "Honest limits, expanded" }, "\(editor.shapeParts(of: page).map(\.title))")
+            try press("What will bite you", of: page, titled: "SKILL.md")
+            expect(editor.shapeParts(of: page).contains { $0.title == "What will bite you, expanded" }, "\(editor.shapeParts(of: page).map(\.title))")
             // Into the part that's open, at its end.
             if hands == .pointer {
                 w.look(at: [page])
-                let next = try w.part("Reference", of: page).rect
+                let next = try w.part("The other pages", of: page).rect
                 w.click(at: CGPoint(x: next.maxX - 24, y: next.minY - 14))
             } else { w.press(.escape, .return, Chord(.down, .command)) }
             let was = editor.document[page]?.typed(as: SkillFile.self)?.props.text ?? ""
             w.type("\nMine.")
             let now = editor.document[page]?.typed(as: SkillFile.self)?.props.text ?? ""
             // Its last lines are a list, which goes on.
-            expect(now.count == was.count + 8 && now.contains("\n- Mine.\n\n## Reference"), "\(was.count) → \(now.count): \(now.components(separatedBy: "Mine.").first?.suffix(80) ?? "")")
+            expect(now.count == was.count + 8 && now.contains("\n- Mine.\n\n## The other pages"), "\(was.count) → \(now.count): \(now.components(separatedBy: "Mine.").first?.suffix(80) ?? "")")
             w.press(.escape)
             w.look(at: [page])
             // The whole of it, filling the window.

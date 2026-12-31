@@ -345,8 +345,9 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
             let server = try startCommandServer(boards: [board], frontmost: board)
             defer { server.stop() }
             let examples = try skillExamples(in: file)
-            // reference/kinds.md is written from canvas kinds, and has no examples to run.
-            expect(!examples.isEmpty || file.hasSuffix("/reference/kinds.md"), "\(file) has examples")
+            // reference/kinds.md is written from canvas kinds; calendars.md needs a person's calendar, and showing.md's commands draw nothing.
+            let withoutExamples = ["kinds.md", "calendars.md", "showing.md"]
+            expect(!examples.isEmpty || withoutExamples.contains((file as NSString).lastPathComponent), "\(file) has examples")
             for written in examples {
                 ran += 1
                 // A page's sample ids stand for the shapes its last query found, wherever the blocks write them.
@@ -391,6 +392,15 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
         expectEqual((filesOnStory["query-story"] ?? []).map { ($0 as NSString).lastPathComponent }, ["query.md"], "reference/query.md runs on the story")
         expectEqual((filesOnStory["reference-story"] ?? []).map { ($0 as NSString).lastPathComponent }, ["references.md"], "reference/references.md runs on its story")
     },
+    test("SKILL.md, which is read whole for any drawing, stays under 24,000 bytes, about 8,000 tokens: what only some drawings need is a page it points to") {
+        let skill = try String(contentsOfFile: "\(skillFolder)/SKILL.md", encoding: .utf8)
+        expect(skill.utf8.count < 24_000, "SKILL.md is \(skill.utf8.count) bytes: move what only some drawings need to a page in reference/")
+        // query-prompt.md is reached from reference/query.md.
+        for file in try skillFiles().dropFirst() {
+            let page = "reference/\((file as NSString).lastPathComponent)"
+            expect(skill.contains("(\(page)"), "SKILL.md says when to read \(page)")
+        }
+    },
     test("SKILL.md's description fits the frontmatter's 1,024 characters, says both what draws and what reads, and names both ways of asking a formula") {
         let skill = try String(contentsOfFile: "\(skillFolder)/SKILL.md", encoding: .utf8)
         let lines = skill.components(separatedBy: "\n")
@@ -434,8 +444,8 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
         }
     },
     test("a style of canvas highlight says what it is for in the same words in the skill as in the command's help, and the skill names every option of it") {
-        let skill = try String(contentsOfFile: "\(skillFolder)/SKILL.md", encoding: .utf8), spec = try require(ShippedPlugins.registry(model: ScriptedLanguageModel()).automationCommands.first { $0.name == "highlight" })
-        let start = try require(skill.range(of: "## Pointing something out\n")), section = String(skill[start.upperBound...].components(separatedBy: "\n## ")[0])
+        let skill = try String(contentsOfFile: "\(skillFolder)/reference/showing.md", encoding: .utf8), spec = try require(ShippedPlugins.registry(model: ScriptedLanguageModel()).automationCommands.first { $0.name == "highlight" })
+        let start = try require(skill.range(of: "## Pointing\n")), section = String(skill[start.upperBound...].components(separatedBy: "\n## ")[0])
         let help = spec.help().split(whereSeparator: \.isWhitespace).joined(separator: " ")
         for style in HighlightStyle.allCases {
             let words = try require(style.schemaDescription)
@@ -479,7 +489,7 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
         let edgeKeys = try require(markdownTables(in: reference).first { table in table.contains { backticked($0[0]) == ["from:"] } }, "the table of an edge's keys")
         let written = Set(edgeKeys.dropFirst().compactMap { backticked($0[0]).first })
         for key in EdgeKey.allCases { expect(written.contains("\(key.rawValue):"), "the reference's table of an edge's keys has \(key.rawValue):") }
-        expect(skill.contains("share: true") && skill.contains(#"share: "Checkout""#), "SKILL.md teaches share:")
+        expect(reference.contains("share: true") && skill.contains("reference/language.md#through-a-reference"), "the reference teaches share:, and SKILL.md points to it")
         expect(skill.contains("canvas measure -"), "SKILL.md points to measure")
 
         let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())

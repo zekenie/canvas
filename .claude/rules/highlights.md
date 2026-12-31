@@ -21,7 +21,7 @@ Details: [docs/topics/highlights.md](../../docs/topics/highlights.md). Search it
 - It is nobody's selection, writes nothing in the file and is no undo step.
 - The view never moves while the person types or drags (`isBusy`): a label at its edge leads there.
 - Everything drawn is a function of the time (`HighlightClock`): a look keeps no clock of its own, and no frame is asked for once it is still.
-- A style is a case of `HighlightStyle`, one description and a folder with its `HighlightLook`. The description is the same words in the code, `canvas help highlight` and the canvas skill (SKILL.md, "Pointing something out"): SkillTests hold them together.
+- A style is a case of `HighlightStyle`, one description and a folder with its `HighlightLook`. The description is the same words in the code, `canvas help highlight` and the canvas skill (`reference/showing.md`): SkillTests hold them together.
 - It knows no shipped kind: a row, words and a line are told by what the core and Find say of a shape.
 
 ## Sections

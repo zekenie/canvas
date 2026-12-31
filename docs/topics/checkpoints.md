@@ -43,7 +43,7 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   The answer: `{rewound: {id, name?}, removed, restored, reverted, board: {shows, showsPath}, dryRun?}`,
   the shapes taken out (made since), put back (deleted since) and put back as they were (changed since), counted from the two files.
   Every checkpoint stays, so an attempt a rewind took back is a rewind to a checkpoint made after it away; a rewind, an agent's, holds no later one back.
-- **The skill** (SKILL.md, the paragraph after the result's rows): a checkpoint as every turn that changes a board begins, named for what was asked;
+- **The skill** (SKILL.md's loop, and `reference/redrawing.md`, "Going back"): a checkpoint as every turn that changes a board begins, named for what was asked;
   on "not like that", this turn's checkpoint, then a rewind to the last turn's, then the drawing again; ask before `--force`.
   Turns are the agent's to mark: the app can't see them, and Claude Code's own rewind runs no hook the app could follow.
 

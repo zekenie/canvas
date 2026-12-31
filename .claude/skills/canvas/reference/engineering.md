@@ -181,7 +181,7 @@ data-type "Money" right of "RefundRule" fields: "cents int\ncurrency string"
 - **A field of a field** is a line starting with a dot under it (`.email string`), or its whole name (`approver.email string`); the parent is an `object`, or `object[]` for a list of them. What two types share, or has a name in the code, is a type of its own.
 - **An enum** is its values, one a line (`"\"open\"\n\"paid\""`); **another name for a type** is one line, `= Card | Transfer`.
 - **`// words` as the first line** say what the type is, and after a field what it is for (only its card shows it).
-- **It is a type as a note with a `schema:` is** ([types](../SKILL.md)): notes can be `is:` it, a method, an endpoint or a query names it by its title, and its JSON Schema is `schema:`, which its fields are read from and written to. Write `fields:`; write `schema:` when JSON Schema is what you have. What it extends is `is: "Base"`.
+- **It is a type as a note with a `schema:` is** ([types](types.md)): notes can be `is:` it, a method, an endpoint or a query names it by its title, and its JSON Schema is `schema:`, which its fields are read from and written to. Write `fields:`; write `schema:` when JSON Schema is what you have. What it extends is `is: "Base"`.
 
 A statement joins its fields onto the type's by name, so it names only what it changes and the fields it leaves out stay; a line says all of its field but what it's for. `delete "RefundRule".most` takes a field out, and the fields of it. It has no arrows at its fields: what it's made of is named in them, and a method or an endpoint that takes it names it too.
 
