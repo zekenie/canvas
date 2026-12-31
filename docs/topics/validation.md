@@ -38,7 +38,8 @@ In the guide, `docs/plugin-system.md`: [A tab of status lines: Validation's Issu
   and an open shape's (an arrow's) is on its line, so its ring is 3 out of it, both sides of the line and once round what is closed in it
   (the box its pill or its words are in: no second ring inside that one, over the pill's padding) (its kind's `indicatorPath`,
   read through the core's `registry.indicatorPath(of:in:)`, grown by `CGPath.grownOutward(by:isClosed:)`, the core's path arithmetic,
-  which also stands any outline that isn't a rect off its shape, and kept per shape until the shape or its outline changes, or the zoom by more than a tenth,
+  which also stands any outline that isn't a rect off its shape, and kept per shape until the shape or its outline changes,
+  or an open shape's line as it is drawn (an arrow stops over a title that wasn't there: [arrows](arrows.md)), or the zoom by more than a tenth,
   or the standoff, or the tinted outset, `ValidationRings`), and is a rounded rect around the bounds, grown the same, for a shape under 32 points on screen;
   zoomed out (`OverlayContext.drawsSkeletons`), a map of where the problems are among thousands,
   each closed shape's is a ring around the bounds with square corners, grown from no outline (an open shape's, an arrow's, follows its line as in full,

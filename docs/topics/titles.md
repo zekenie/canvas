@@ -154,6 +154,8 @@ In the guide, `docs/plugin-system.md`: [A horizontal plugin](../plugin-system.md
 - `TitleNamesPlugin` (`TitleNames.swift`, Titles' own, filling Draw's `DrawNames`) gives `canvas draw` what a shape is called,
   the property a title is written to, whether a kind derives its names, and how a written title is folded ([command line](command-line.md));
   a list without Draw leaves it out.
+- An arrow that comes down onto a shape's pill stops over it, or, with no room there, has its head under it, over the shape: the arrow's doing
+  (`CoveredEnds`, [arrows](arrows.md)), which goes by `adornmentFrames(of:)` and knows no title.
 - `editor.titlePillRect(of:)` (Titles.swift, beside `TitlePill`) is the rect of a shape's pill, or its tab without what follows the title there, in world units,
   at the zoom now, where the shape is (not where a shake draws it): the `textRect` of the `TitlePill` or `TitleTab` among `adornmentFrames(of:)`,
   nil where the shape shows none (a plain untitled one, a look that hides the pill, a shape drawn as a skeleton with no tab, where its title is its cover,

@@ -88,6 +88,8 @@ In the guide, `docs/plugin-system.md`: [Testing plugins](../plugin-system.md#tes
   a note's own `/`, the bar over a selection at the window's bottom and among skeletons; and `Name1-in-a-note`, `Name2-in-the-bar`,
   a thing's name typed after the `/`: `/idea` listing what the commands can do with a type and a frame of that name),
   the list drawn under the bar's `/` or `@` (`GalleryStage.openBar(on:typing:)`, `pictureWithBarList(_:under:)`).
+  `GalleryArrowHeads.swift` (`arrowHeadStates`, the `Head-` files, one a zoom) is arrows that come down onto notes and onto expanded references,
+  cards far apart and close together ([arrows](arrows.md)); `arrowHeadsShippedTests` hold the same board.
   The list's rows are drawn under the plain appearance, not the list window's vibrant one, which draws a translucent line (a separator) as a blend and so dark.
   `GalleryConstraints.swift` (`constraintStates`, files `Cons-*` and `Cons-minute-*`, the first minute of constraints:
   [constraints](constraints.md)) is Constraints' and `GalleryConstraintsBoard.swift` (`constraintBoardStates`,

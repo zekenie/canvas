@@ -35,10 +35,12 @@ extension ArrowDefinition: ShapeDefinition {
         let width = detail?.width ?? ArrowStyle.strokeWidth, isFaint = detail?.look?.isFaint == true
         // Close up, among many that lead out of the view (`ArrowCrowd`): its line, its ends and its words, each as strong as it is there.
         let fade = context.fade(of: shape.id)
+        // Its heads clear of the titles they come down on (`CoveredEnds`); shown through another shape there are none to be under.
+        let cleared = context.shownThrough == nil ? cleared(shape, in: context.shapes) : nil
         let body: CGPath, ends: [CGPath]
         cg.saveGState()
         if isFaint { cg.setAlpha(ArrowStyle.faintOpacity) }
-        if let drawing = detail?.drawing {
+        if let drawing = drawing(of: kept, cleared: cleared) {
             // A level arrow, or one with a look: what its kept geometry drew, its body, heads and marks, worked out nothing again.
             let laid = context.isEditing ? editedLabel(of: shape, on: arrowGeometry(of: shape, in: context.shapes), in: context.shapes)
                                          : kept.flatMap(ArrowLabels.laid(from:))
@@ -46,9 +48,9 @@ extension ArrowDefinition: ShapeDefinition {
             (body, ends) = (drawing.body, [drawing.heads, drawing.marks])
         } else {
             // As the kept geometry has it: an end of a relationship type is its part of the line through the pill (`EndLine`), worked out once.
-            let geometry = arrowGeometry(shape.props, detail: detail, in: context.shapes)
+            let geometry = cleared ?? arrowGeometry(shape.props, detail: detail, in: context.shapes)
             // The label as the kept geometry has it (asked of Adornments' layout input once, not each frame); while it is edited, as it is edited.
-            let laid = context.isEditing ? editedLabel(of: shape, on: geometry, in: context.shapes)
+            let laid = context.isEditing ? editedLabel(of: shape, on: arrowGeometry(of: shape, in: context.shapes), in: context.shapes)
                                          : kept.flatMap(ArrowLabels.laid(from:))
             if let laid { clip(cg, around: laid.frame, reaching: geometry.bodyPath.boundingBoxOfPath, width: width) }
             (body, ends) = (geometry.bodyPath, [geometry.arrowheadsPath(strokeWidth: width)])
@@ -162,12 +164,13 @@ extension ArrowDefinition: ShapeDefinition {
         // A bundle's member is hit as its lead.
         if context.geometry(of: shape.id)?.isHidden == true { return false }
         let margin = ArrowStyle.hitMargin / context.zoom + ArrowStyle.strokeWidth / 2
-        if arrowGeometry(of: shape, in: context).distance(to: point) <= margin { return true }
+        if drawnGeometry(of: shape, in: context).distance(to: point) <= margin { return true }
         return labelFrame(of: shape, in: context)?.contains(point) ?? false
     }
 
-    /// How far `hitTest` reaches past the body (its geometry's bounds): half the stroke, and the margin.
-    var hitMargin: HitMargin { HitMargin(world: ArrowStyle.strokeWidth / 2, view: ArrowStyle.hitMargin) }
+    /// How far `hitTest` reaches past its geometry's bounds: half the stroke and the margin, and the gap at its end, which a head under a
+    /// title is brought down into (`CoveredEnds`).
+    var hitMargin: HitMargin { HitMargin(world: ArrowGeometry.boundGap + ArrowStyle.strokeWidth / 2, view: ArrowStyle.hitMargin) }
 
     /// The body and its heads; with a label, the body less the label's cut, and the cut's outline
     /// (tldraw's indicator).
@@ -204,12 +207,13 @@ extension ArrowDefinition: StrokedShape {
         let label = labelFrame(of: shape, in: context)
         func add(_ body: CGPath) { path.addPath(label.map { body.cuttingOut(ArrowLabels.cut($0)) } ?? body) }
         // A level arrow's, or one with a look's, as it is kept: its marks are outlined too (as tldraw's indicator holds its heads).
-        if let drawing = drawn?.arrowDetail?.drawing {
+        let cleared = cleared(shape, in: context)
+        if let drawing = drawing(of: drawn, cleared: cleared) {
             add(drawing.body)
             path.addPath(drawing.heads)
             path.addPath(drawing.marks)
         } else {
-            let geometry = arrowGeometry(of: shape, in: context)
+            let geometry = cleared ?? arrowGeometry(of: shape, in: context)
             add(geometry.bodyPath)
             path.addPath(geometry.arrowheadsPath(strokeWidth: ArrowStyle.strokeWidth))
         }
@@ -220,15 +224,17 @@ extension ArrowDefinition: StrokedShape {
     func bodyPath(of shape: ShapeRecord<Arrow>, in context: ShapeContext) -> CGPath {
         let drawn = context.geometry(of: shape.id)
         if drawn?.isHidden == true { return CGMutablePath() }
-        return drawn?.arrowDetail?.drawing?.whole ?? arrowGeometry(of: shape, in: context).bodyPath
+        let cleared = cleared(shape, in: context)
+        return drawing(of: drawn, cleared: cleared)?.whole ?? (cleared ?? arrowGeometry(of: shape, in: context)).bodyPath
     }
 
     /// Its heads, or the marks its look puts at its ends.
     func endsPath(of shape: ShapeRecord<Arrow>, in context: ShapeContext) -> CGPath {
         let drawn = context.geometry(of: shape.id), path = CGMutablePath()
         if drawn?.isHidden == true { return path }
-        guard let drawing = drawn?.arrowDetail?.drawing else {
-            return arrowGeometry(of: shape, in: context).arrowheadsPath(strokeWidth: ArrowStyle.strokeWidth)
+        let cleared = cleared(shape, in: context)
+        guard let drawing = drawing(of: drawn, cleared: cleared) else {
+            return (cleared ?? arrowGeometry(of: shape, in: context)).arrowheadsPath(strokeWidth: ArrowStyle.strokeWidth)
         }
         path.addPath(drawing.heads)
         path.addPath(drawing.marks)
@@ -242,7 +248,7 @@ extension ArrowDefinition: BrushHitTesting {
     /// bound shape. A brush that reaches its label selects it too, as tldraw's filled label does.
     func brushHitTest(_ brush: CGRect, on shape: ShapeRecord<Arrow>, in context: ShapeContext) -> Bool {
         if context.geometry(of: shape.id)?.isHidden == true { return false }
-        let geometry = arrowGeometry(of: shape, in: context)
+        let geometry = drawnGeometry(of: shape, in: context)
         if geometry.crosses(brush.polygon) { return true }
         return labelFrame(of: shape, in: context)?.intersects(brush) ?? false
     }
@@ -253,7 +259,7 @@ extension ArrowDefinition: HandleProviding {
     /// else where the arrow is drawn to end, at its tip or at its start on the card's edge, so that none lies on a shape's words with
     /// nothing to say what it is (a deviation from tldraw). The bend handle hides when it would crowd an end.
     func handles(of shape: ShapeRecord<Arrow>, in context: ShapeContext) -> [HandleLocation<ArrowHandle>] {
-        let geometry = arrowGeometry(of: shape, in: context)
+        let geometry = drawnGeometry(of: shape, in: context)
         let camera = context.camera
         let middle = camera.toView(geometry.middle)
         // Half of an arc through a relationship type's pill has no bend of its own: the pill is dragged to bend it.
@@ -319,7 +325,7 @@ extension ArrowDefinition: HandleProviding {
         if case .terminal(let end) = handle {
             isTip = isAtTip(end, of: shape, in: editor.shapeContext)
             if isTip || editor.shapeContext.geometry(of: shape.id)?.arrowDetail?.line?.hubEnd == end {
-                point = arrowGeometry(of: shape, in: editor.shapeContext).visiblePoint(at: end)
+                point = drawnGeometry(of: shape, in: editor.shapeContext).visiblePoint(at: end)
             }
         }
         let drag = ArrowHandleDragSession(arrowID: shape.id, handle: handle,
@@ -548,8 +554,8 @@ struct BindingHintsOverlay: CanvasOverlay {
         let drag = editor.session as? ArrowHandleDragSession
         guard editor.currentToolID == .select || drag != nil,
               let id = drag?.arrowID ?? editor.selection,
-              let arrow = editor.document[id]?.typed(as: Arrow.self)?.props else { return }
-        let geometry = ArrowDefinition().arrowGeometry(arrow, detail: overlay.shapes.geometry(of: id)?.arrowDetail, in: overlay.shapes)
+              let record = editor.document[id]?.typed(as: Arrow.self) else { return }
+        let arrow = record.props, geometry = ArrowDefinition().drawnGeometry(of: record, in: overlay.shapes)
         let zoom = overlay.zoom
         let lineWidth = ArrowStyle.bindingHintWidth / zoom
         let context = overlay.cg

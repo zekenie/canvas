@@ -17,6 +17,29 @@ struct Rules: CanvasPlugin {
     func register(into registrar: inout PluginRegistrar) { body(&registrar) }
 }
 
+/// An open shape whose line is drawn to end where `end` says, its outline as it was: as an arrow stops over a title that wasn't there.
+struct Stem: ShapeProps {
+    static let kind: ShapeKind = "stem"
+    static let properties = Properties<Stem> {}
+}
+
+@MainActor final class StemEnd { var end = CGPoint(x: 150, y: 150) }
+
+struct StemDefinition { let drawn: StemEnd }
+
+extension StemDefinition: ShapeDefinition {
+    func render(_ shape: ShapeRecord<Stem>, in context: RenderContext) {}
+    func geometry(of shape: ShapeRecord<Stem>, in context: ShapeContext) -> ShapeGeometry {
+        ShapeGeometry(outline: [CGPoint(x: 50, y: 50), CGPoint(x: 150, y: 150)], isClosed: false)
+    }
+    func indicatorPath(of shape: ShapeRecord<Stem>, in context: ShapeContext) -> CGPath {
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: 50, y: 50))
+        path.addLine(to: drawn.end)
+        return path
+    }
+}
+
 struct TinyBoxDefinition: ShapeDefinition {
     func render(_ shape: ShapeRecord<Tiny>, in context: RenderContext) {}
 }
@@ -492,6 +515,25 @@ struct OneAtATime: CanvasOverlay {
         lit.tinted = []
         draw()
         expectEqual(engine.ringsGrown, 3, "and again when it's gone")
+        #endif
+    },
+    test("an open shape's ring is grown again when its line is drawn to end elsewhere, its record and outline as they were") {
+        #if DEBUG
+        let drawn = StemEnd()
+        let h = try EditorHarness(plugins: [FixturesPlugin(), ValidationPlugin(), Rules { r in
+            r.shape(StemDefinition(drawn: drawn))
+            r.validate(Stem.self) { _, _ in [.error("always")] }
+        }])
+        h.add(Stem())
+        let engine = try require(h.editor.validation), size = CGSize(width: 200, height: 200)
+        /// Whether the ring goes round the line's end as its outline has it: 3 past it, along it.
+        @MainActor func reachesEnd() -> Bool { let p = pixel(renderBitmap(h.editor, size: size), at: CGPoint(x: 152, y: 152)); return p[0] > 200 && p[1] < 170 }
+        expect(reachesEnd())
+        _ = reachesEnd()
+        expectEqual(engine.ringsGrown, 1, "kept")
+        drawn.end = CGPoint(x: 110, y: 110)
+        expect(!reachesEnd(), "round the line as it is drawn now")
+        expectEqual(engine.ringsGrown, 2)
         #endif
     },
     test("the shape being edited isn't outlined, since what it says is still being written; once editing ends, it is") {

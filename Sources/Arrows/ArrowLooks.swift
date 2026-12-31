@@ -167,7 +167,8 @@ struct ArrowDrawing: @unchecked Sendable {
         self.triangles = triangles
         let straight = CGMutablePath()
         if straightensFarOut {
-            let length = min(max(geometry.start.distance(to: geometry.end) / 5, detail.width), detail.width * 3)
+            let length = ArrowStyle.headLength(on: geometry.start.distance(to: geometry.end), width: detail.width,
+                                               atBothEnds: geometry.startArrowhead && geometry.endArrowhead)
             for end in [ArrowEnd.start, .end] where end == .start ? geometry.startArrowhead : geometry.endArrowhead {
                 let tip = geometry.visiblePoint(at: end), base = tip.moved(toward: geometry.visiblePoint(at: end.opposite), by: length)
                 straight.move(to: base.rotated(around: tip, by: .pi / 6))

@@ -13,6 +13,12 @@ enum ArrowStyle {
     static let strokeWidth: CGFloat = 3.5
     /// The longest a head is, in stroke widths.
     nonisolated static let headStrokes: CGFloat = 3
+    /// How long a head is on a body `body` long, drawn `width` wide: `headStrokes` widths, and on a short one half of it (a third with a head at
+    /// each end), never under a width. A deviation from tldraw's arcs, which give a head a fifth of the body, so that one under 52 long, as
+    /// between cards close together, came down to a nub hardly wider than its line; tldraw's elbow arrows give it half their last stretch.
+    nonisolated static func headLength(on body: CGFloat, width: CGFloat, atBothEnds: Bool) -> CGFloat {
+        min(max(body / (atBothEnds ? 3 : 2), width), width * headStrokes)
+    }
     /// How strong one whose look is faint is: its line, and its words, which have to be read.
     static let faintOpacity: CGFloat = 0.42
     static let faintTextOpacity: CGFloat = 0.75

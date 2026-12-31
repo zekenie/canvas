@@ -768,6 +768,50 @@ public struct ArrowGeometry: Sendable {
         return (arc.point(at: (t0 + t1) / 2) - (a + b) / 2).dot(axis)
     }
 
+    // MARK: - An end drawn elsewhere along the body
+
+    /// The same arrow with its end at `end` drawn `distance` back along the body from where it is, or, under 0, that far on past it, the way
+    /// it comes in (`CoveredEnds`: clear of what stands over the shape it ends at). Its handles, its middle and its bend are as they were.
+    func drawn(back distance: CGFloat, at end: ArrowEnd) -> ArrowGeometry {
+        var moved = self
+        switch path {
+        case .straight:
+            let point = visiblePoint(at: end) + inward(at: end) * distance
+            if end == .start { moved.start = point } else { moved.end = point }
+        case .curved(let arc, let startT, let endT):
+            guard arc.length > 0 else { return self }
+            let step = distance / arc.length
+            let (from, to) = end == .start ? (startT + step, endT) : (startT, endT - step)
+            moved.path = .curved(handleArc: arc, startT: from, endT: to)
+            (moved.start, moved.end) = (arc.point(at: from), arc.point(at: to))
+        case .level:
+            guard let line = levelLine else { return self }
+            let further: CubicChain
+            if distance < 0 {
+                let tip = visiblePoint(at: end), beyond = tip + inward(at: end) * distance
+                further = CubicChain(end == .start ? [CubicChain.line(from: beyond, to: tip)] + line.pieces : line.pieces + [CubicChain.line(from: tip, to: beyond)])
+            } else {
+                let measure = line.measured()
+                further = end == .start ? line.trimmed(from: measure.parameter(atLength: distance), to: 1)
+                                        : line.trimmed(from: 0, to: measure.parameter(atLength: measure.length - distance))
+            }
+            moved.levelLine = further
+            (moved.start, moved.end) = (further.start, further.end)
+        }
+        return moved
+    }
+
+    /// How far along the visible body, from its end opposite `end`, it crosses the closed polygon's edges, in order.
+    func lengths(toward end: ArrowEnd, crossing polygon: [CGPoint]) -> [CGFloat] {
+        let length = bodyLength
+        let fromStart: [CGFloat] = switch path {
+        case .straight: intersections(ofSegmentFrom: start, to: self.end, withPolygon: polygon).map { $0 * length }
+        case .curved(let arc, let startT, let endT): intersections(of: arc.trimmed(from: startT, to: endT), withPolygon: polygon).map { $0 * length }
+        case .level: levelLine.map { line in line.intersections(withPolygon: polygon).map { line.trimmed(from: 0, to: $0).length } } ?? []
+        }
+        return (end == .end ? fromStart : fromStart.map { length - $0 }).sorted()
+    }
+
     // MARK: - Drawing paths
 
     public var bodyPath: CGPath {
@@ -805,9 +849,9 @@ public struct ArrowGeometry: Sendable {
     }
 
     /// The point the arrowhead's wings are swung from: back along the body from the tip by the
-    /// head's length. On a curve it's measured as a chord, so the head follows the curve in.
+    /// head's length (`ArrowStyle.headLength`). On a curve it's measured as a chord, so the head follows the curve in.
     private func arrowheadBase(at end: ArrowEnd, strokeWidth: CGFloat) -> CGPoint {
-        let length = min(max(bodyLength / 5, strokeWidth), strokeWidth * ArrowStyle.headStrokes)
+        let length = ArrowStyle.headLength(on: bodyLength, width: strokeWidth, atBothEnds: startArrowhead && endArrowhead)
         let tip = visiblePoint(at: end)
         switch path {
         case .straight:

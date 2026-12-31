@@ -785,7 +785,7 @@ struct ValidationOverlay: CanvasOverlay {
 /// rounded corners and an arrow's its line, and a selected shape's accent line is never under its
 /// ring, nor a lit shape's tint; a rounded rect around the bounds, grown the same, for a shape small
 /// on screen. Growing an outline takes path arithmetic, so each shape's ring is kept until the shape
-/// or its outline changes, or the zoom by more than a tenth (the padding is view points:
+/// or its outline (an open shape's line, as it is drawn) changes, or the zoom by more than a tenth (the padding is view points:
 /// `ValidationStyle.ringZoomTolerance`), or the standoff, or the tinted rings, and dropped once the
 /// shape has no issues.
 @MainActor
@@ -793,6 +793,9 @@ final class ValidationRings {
     private struct Ring {
         let record: AnyShapeRecord
         let outline: [CGPoint]
+        /// What it was grown from of an open shape, whose line may be drawn to end elsewhere with its outline as it was (an arrow, clear of
+        /// a title: Arrows' `CoveredEnds`); nil for a closed one.
+        let line: CGPath?
         let zoom: CGFloat
         let standoff: CGFloat
         let outset: CGFloat
@@ -810,17 +813,17 @@ final class ValidationRings {
     /// its padding outside that, so a closed shape's is grown by both, and by `outset`, how far
     /// (view points) the tinted rings round it reach beyond where the selection's line stands.
     func ring(of record: AnyShapeRecord, geometry: ShapeGeometry, in shapes: ShapeContext, standoff: CGFloat, outset: CGFloat) -> CGPath {
-        let zoom = shapes.zoom
+        let zoom = shapes.zoom, bounds = geometry.bounds
+        let followsOutline = min(bounds.width, bounds.height) * zoom >= ValidationStyle.outlineMinSide
+        let line = followsOutline && !geometry.isClosed ? shapes.registry.indicatorPath(of: record, in: shapes) : nil
         if let ring = rings[record.id], ring.standoff == standoff, ring.outset == outset,
-           abs(zoom / ring.zoom - 1) < ValidationStyle.ringZoomTolerance, ring.outline == geometry.outline, ring.record == record {
+           abs(zoom / ring.zoom - 1) < ValidationStyle.ringZoomTolerance, ring.outline == geometry.outline, ring.line == line, ring.record == record {
             return ring.path
         }
         let lift = geometry.isClosed ? standoff : 0
         let pad = (lift + ValidationStyle.padding + outset) / zoom
-        let bounds = geometry.bounds
         let path: CGPath
-        if min(bounds.width, bounds.height) * zoom >= ValidationStyle.outlineMinSide,
-           let outline = shapes.registry.indicatorPath(of: record, in: shapes), !outline.isEmpty {
+        if followsOutline, let outline = line ?? shapes.registry.indicatorPath(of: record, in: shapes), !outline.isEmpty {
             // Everything within the padding of the outline (and of what it stands off by), and inside
             // it for a closed shape, or inside what is closed in an open one (the box an arrow's pill
             // or words are in): its edge is the outline grown by that, once round each.
@@ -833,7 +836,7 @@ final class ValidationRings {
             let radius = min((ValidationStyle.cornerRadius + lift + outset) / zoom, reach.width / 2, reach.height / 2)
             path = CGPath(roundedRect: reach, cornerWidth: radius, cornerHeight: radius, transform: nil)
         }
-        rings[record.id] = Ring(record: record, outline: geometry.outline, zoom: zoom, standoff: standoff, outset: outset, path: path)
+        rings[record.id] = Ring(record: record, outline: geometry.outline, line: line, zoom: zoom, standoff: standoff, outset: outset, path: path)
         return path
     }
 

@@ -27,6 +27,7 @@ Details: [docs/topics/arrows.md](../../docs/topics/arrows.md), 90k characters. S
 - Arrows see other shapes only as `ConnectableShape`; the arrow code knows no channel (`ArrowPortsPlugin`'s rule does) and no relationship.
 - Read a bound shape's container through `shapes.shape`, never `shapes.document`: reading the document ties every row-bound arrow to every commit (`bundleTests` holds it).
 - Layout reads other connections' records and answers (`labelWidth`, `laidOut`), never their geometry, so no arrow's layout waits on another's label.
+- On screen an arrow is its `drawnGeometry`, not the kept.
 - Far away one line stands for several arrows, and a crowd leading out of the view is thinned; a marked arrow (`editor.isMarked`) is always itself, and a board of `ArrowStyle.closedCrowd` (100) arrows or fewer merges none at any zoom.
 - The fixtures come only from the POC, via `scripts/record-poc-fixtures.sh` (re-running it must change nothing, on the macOS that recorded them).
 - A request by name (`ConnectionRequest.fromPart`) binds the rows it names; a row to itself is refused.

@@ -208,6 +208,30 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   Nothing of it is asked while no card is up.
   tldraw has no such thing.
   ArrowsTests' `raisedEndTests` hold it, zoomed in and out.
+- **A head that comes down onto a title** (`CoveredEnds`, `ArrowDefinition.cleared(_:in:)`; a departure from tldraw): a shape's title stands over its top
+  edge as a pill, one size on screen and drawn over the whole canvas ([titles](titles.md), [adornments](adornments.md)), right where a head stops, so an arrow
+  into a titled note was a plain line.
+  Such an arrow is drawn to end at the pill, a head's gap off it (`boundGap` and half the line), as it ends at a reference's pill,
+  which is part of its shape's outline.
+  What counts is any of the shape's adornments (`adornmentFrames(of:)`: the pill, the chips after it, a tab, a bar) that covers the head
+  or lies across the line, and only for a headed end, bound and not exact, whose tip is over the shape's top edge.
+  With no room over it for a head and as much again of line (`ArrowStyle.clearedStrokes`, 4 strokes, from the start, or from the arrow's own words),
+  as between cards close together or zoomed out, the line goes on behind the pill and the head is under it, brought down as near the shape's edge as keeps
+  its point off it.
+  It is how the arrow is drawn at this zoom, nothing else: the kept geometry reads no camera (one that did would be worked out again on every pan)
+  and ends at the shape, and so do its bounds, its bend's handle and its label's place.
+  What goes by the line on screen goes by the drawn one (`drawnGeometry(of:in:)`): `render`, the outline, hits, the brush, a handle at a tip, the dashed line.
+  A head under a title is past its kept bounds, by less than the gap at its end, so the arrow's `hitMargin` reaches as far.
+  Skeletons are left alone, as their titles are drawn on their shapes; so is an arrow shown through a mirror.
+  tldraw leaves a frame's heading out of where an arrow ends (`includeLabels: false` in `straight-arrow.ts` and `curved-arrow.ts`, v5.0.1) and paints
+  the arrow over it; a head drawn over a pill here would strike out the title's words.
+  `editor.drawnArrowGeometry(of:)` says the drawn one.
+  ArrowsTests' `coveredEndTests` hold where it ends, CompositionTests' `arrowHeadsShippedTests` that each head is seen on notes and references, 200% to 25%.
+- **A head is half of a short line** (`ArrowStyle.headLength`; a departure from tldraw): three strokes long, and on a line under six strokes half of it,
+  a third with a head at each end, never under a stroke.
+  tldraw's arcs give a head a fifth of the line (`arrowheads.ts`, v5.0.1; its elbow arrows half their last stretch), so one between cards 40 apart,
+  as draw's `tight` puts a reference under a note, came down to a nub hardly wider than its line.
+  The full drawing, the looks and the skeletons go by the one rule.
 - **End marks** (a departure from tldraw, whose heads are one of nine stored per end, `TLArrowShape.ts`, drawn in `arrowheads.ts`, with no crow's foot,
   double bar or set-back bar and circle, v5.0.1): `ArrowMarks` (pure, nonisolated, measured from the frames:
   arrow-look §0) draws each end's mark along the line from its visible end by length, square to the line where it is, at the line's width: `many`,

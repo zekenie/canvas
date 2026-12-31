@@ -66,8 +66,9 @@ extension ArrowDefinition: CustomSkeleton {
                 body.add(to: cg)
                 cg.strokePath()
                 if startHead || endHead {
-                    if startHead { body.addHead(at: .start, strokeWidth: ArrowStyle.strokeWidth, to: cg) }
-                    if endHead { body.addHead(at: .end, strokeWidth: ArrowStyle.strokeWidth, to: cg) }
+                    let both = startHead && endHead
+                    if startHead { body.addHead(at: .start, strokeWidth: ArrowStyle.strokeWidth, atBothEnds: both, to: cg) }
+                    if endHead { body.addHead(at: .end, strokeWidth: ArrowStyle.strokeWidth, atBothEnds: both, to: cg) }
                     cg.fillPath()
                 }
             }
@@ -196,18 +197,17 @@ struct ArrowSkeleton {
     /// The heads it has, each the closed triangle it's filled as.
     func heads(startHead: Bool, endHead: Bool, strokeWidth: CGFloat) -> CGPath {
         let path = CGMutablePath()
-        if startHead { addHead(at: .start, strokeWidth: strokeWidth, to: path) }
-        if endHead { addHead(at: .end, strokeWidth: strokeWidth, to: path) }
+        if startHead { addHead(at: .start, strokeWidth: strokeWidth, atBothEnds: startHead && endHead, to: path) }
+        if endHead { addHead(at: .end, strokeWidth: strokeWidth, atBothEnds: startHead && endHead, to: path) }
         return path
     }
 
     /// The three points of a head at `end`, in the order it's drawn: a wing, the tip, where the body
     /// ends, and the other wing, the render's (`ArrowGeometry.arrowheadsPath`), each swung 30° off
-    /// the body from the point a head's length back along it, measured as a chord on an arc. A head
-    /// is a fifth of the body, between one and three stroke widths.
-    private func head(at end: ArrowEnd, strokeWidth: CGFloat) -> (wing: CGPoint, tip: CGPoint, otherWing: CGPoint) {
+    /// the body from the point a head's length (`ArrowStyle.headLength`) back along it, measured as a chord on an arc.
+    private func head(at end: ArrowEnd, strokeWidth: CGFloat, atBothEnds: Bool) -> (wing: CGPoint, tip: CGPoint, otherWing: CGPoint) {
         let tip = end == .start ? start : self.end
-        let length = min(max(self.length / 5, strokeWidth), strokeWidth * ArrowStyle.headStrokes)
+        let length = ArrowStyle.headLength(on: self.length, width: strokeWidth, atBothEnds: atBothEnds)
         let base: CGPoint
         if let arc {
             let step = 2 * asin(min(1, length / (2 * arc.radius))) / abs(arc.sweep)
@@ -219,8 +219,8 @@ struct ArrowSkeleton {
     }
 
     /// A head at `end`, added to the context's path, closed: a triangle from the tip to the wings.
-    func addHead(at end: ArrowEnd, strokeWidth: CGFloat, to cg: CGContext) {
-        let head = head(at: end, strokeWidth: strokeWidth)
+    func addHead(at end: ArrowEnd, strokeWidth: CGFloat, atBothEnds: Bool, to cg: CGContext) {
+        let head = head(at: end, strokeWidth: strokeWidth, atBothEnds: atBothEnds)
         cg.move(to: head.wing)
         cg.addLine(to: head.tip)
         cg.addLine(to: head.otherWing)
@@ -228,8 +228,8 @@ struct ArrowSkeleton {
     }
 
     /// The same head as a closed subpath of `path`.
-    private func addHead(at end: ArrowEnd, strokeWidth: CGFloat, to path: CGMutablePath) {
-        let head = head(at: end, strokeWidth: strokeWidth)
+    private func addHead(at end: ArrowEnd, strokeWidth: CGFloat, atBothEnds: Bool, to path: CGMutablePath) {
+        let head = head(at: end, strokeWidth: strokeWidth, atBothEnds: atBothEnds)
         path.move(to: head.wing)
         path.addLine(to: head.tip)
         path.addLine(to: head.otherWing)
