@@ -298,8 +298,8 @@ public struct LayoutSolution: Sendable, Equatable {
     /// on them, so it paints above them, and it isn't kept within them. Each is where the boxes
     /// leave it: one a restated box takes along (`Free.carries`), moved as far as that box moves.
     public var zones: [[LayoutProblem.Obstacle]]
-    /// Each box slid along an axis its placement leaves free, to stay inside what holds it (`in "F"`,
-    /// or `inside`), in the order it happened.
+    /// Each box slid along an axis its placement leaves free, or further on the way its direction sends it,
+    /// to stay inside what holds it (`in "F"`, or `inside`), in the order it happened.
     public var slides: [Slide]
 
     /// `zones` nil: none for any box.
@@ -311,7 +311,8 @@ public struct LayoutSolution: Sendable, Equatable {
     }
 
     /// A free box that would have crossed its holder's edge on the axis its placement leaves free (a
-    /// lone direction centers it there), and was slid along it until it was inside.
+    /// lone direction centers it there), or stopped short of the holder on its direction's own (a gap is
+    /// a minimum), and was slid along it until it was inside.
     public struct Slide: Sendable, Equatable {
         /// Its place in `free`.
         public var box: Int

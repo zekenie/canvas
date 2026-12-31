@@ -149,11 +149,11 @@ subboard "Payments" below "API" description: "Taking money, and giving it back"
 sticky-note "Refund policy" in "Payments" text: "Within 30 days, to the card that paid"
 ```
 
-- **To line shapes up across frames**, hold each to its own frame's side and `level with` the shape in the other. `right of` a shape in another frame holds its gap from that shape, and where that lands outside this frame it fails as `no_room`, however big this frame is:
+- **To line shapes up across frames**, place one against the shape in the other. It goes on past its gap until it's inside its own frame, level with that shape, and a warning says so:
 
 ```draw
 frame "Done" right of "Sprint 3" top level with "Sprint 3" size: 340x560
-sticky-note "Fix sign-out" in "Done" right of "Done" left (gap: 40) level with "Fix the login" text: "Shipped on Monday"
+sticky-note "Fix sign-out" in "Done" right of "Fix the login" text: "Shipped on Monday"
 ```
 
 ### Arrows

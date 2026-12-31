@@ -157,7 +157,16 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   when the shape has more to say on the axis (a corner, an alignment, a direction against several shapes that move apart:
   those are settled as region alignments, never as the centering the slide gives up), or when a trial solve with the slide's edge still finds the bounds
   contradicting (a list held across: the refusal then names X, as before the slide); a slid shape is then separated from siblings as any shape is (slid,
-  then pushed, both said), and drawn again it is `unchanged`; with no other placement, and not in X already, against its top-left, 40 in,
+  then pushed, both said), and drawn again it is `unchanged`.
+  A shape a direction sends toward X that stops short of it (`in "F2" right of "A"`, A in the frame before F2: the gap past A ends between the two)
+  goes on that way until it is inside, as a gap is a minimum, and the same warning says so (`Solver.goOn`: X's edge, the gap in, is one more bound the way
+  the direction's is, kept only where a trial solve of it leaves X where it was and the shape inside; never for a shape an alignment fixes on the axis,
+  nor for one out past the far side, which is too big for X or sent away from it).
+  Shapes placed alike `in` different containers are a list in each, never one across them (`Solver.findLists`), so one that goes on takes none out of its own.
+  Every slide is tried before any shape is refused, as one may be out only because a shape it lines up with, further down the script, is.
+  A shape that no size of X would hold, as what it's placed against lies past the edge it went out by, is `no_room` naming the placement
+  (`"N" is in "F2", and left of "A" puts it outside "F2"`: `Solver.sentOut`), never told to make X bigger.
+  With no other placement, and not in X already, against its top-left, 40 in,
   a clause written `in "X"`, the next free place from there, so what it is kept clear of is no push to say: `ShapeItem.landsWhereFree`),
   `no_room` when it doesn't fit, saying what all that goes in X needs of it (`Solver.holderNeed`: the list whole, with what X holds,
   solved again with X far bigger) and the line to restate X with, `Holder.restating`, as the script writes it; and in X once put down,

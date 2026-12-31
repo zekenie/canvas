@@ -211,11 +211,12 @@ let hub = ("Hub", rect(0, 0, 200, 100))
         expectEqual(draw(Array(repeating: #"card inside "Z" top-left"#, count: 5).joined(separator: "\n"), on: Board([("Z", rect(0, 0, 800, 836))])).error?.message, nil)
         expect(draw(Array(repeating: #"card inside "Z" top-left"#, count: 5).joined(separator: "\n"), on: Board([("Z", rect(0, 0, 800, 835))])).error != nil, "a point shorter is refused")
     },
-    test("held (in), a box stays within its holder wherever its placements put it there, and may overlap it; out of it, it's no_room") {
+    test("held (in), a box stays within its holder wherever its placements put it there, and may overlap it; short of it, it goes on until it's inside, and says so; sent away from it, it's no_room") {
         // Z (0, 0, 800 × 600) holds nothing else, so it's no zone; B is left of it.
         let z = rect(0, 0, 800, 600), b = rect(-300, 100, 200, 100)
         let obstacles = [LayoutProblem.Obstacle(id: 0, rect: z), LayoutProblem.Obstacle(id: 1, rect: b)]
         let far = try shape(#"card right of "B" (gap: 340)"#).clauses[0], near = try shape(#"card right of "B""#).clauses[0]
+        let away = try shape(#"card left of "B""#).clauses[0]
         let held = { (clause: Clause, holder: Bool) in
             LayoutProblem(free: [LayoutProblem.Free(line: 1, name: "\"N\"", size: CGSize(width: 200, height: 100),
                                                     clauses: [LayoutProblem.ResolvedClause(clause, refs: [.fixed(1)])],
@@ -227,13 +228,19 @@ let hub = ("Hub", rect(0, 0, 200, 100))
         expectRect(within.rects[0], rect(240, 100, 200, 100))
         expectEqual(within.pushes, [], "what holds it isn't in its way")
         expect(try held(far, false).solve().rects[0].minX >= 800, "without, it's pushed out")
-        let outside = held(near, true)
+        // A gap past B is -20, short of Z's inset: a gap is a minimum, so it goes on to 40.
+        let short = try held(near, true).solve()
+        expectRect(short.rects[0], rect(40, 100, 200, 100))
+        expectEqual(short.slides, [LayoutSolution.Slide(box: 0, way: .right, inside: .fixed(0))])
+        expectEqual(short.pushes, [])
+        // Left of B is away from Z, whatever Z's size.
         do throws(ScriptError) {
-            _ = try outside.solve()
+            _ = try held(away, true).solve()
             expect(false, "placed out of what holds it")
         } catch {
             expectEqual(error.reason, .noRoom)
-            expectEqual(error.message, #""N" is in "Z", and there's no room left in "Z""#)
+            expectEqual(error.message, #""N" is in "Z", and left of "B" puts it outside "Z""#)
+            expectEqual(error.hint, #"place it against "Z", or against a shape in it"#)
         }
     },
     test("held (in), a box that crosses its holder's edge only on the axis a lone direction centers it on slides along it, keeping its side, and says so; one that does not fit, or has another say on that axis, is no_room") {

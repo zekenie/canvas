@@ -1,6 +1,6 @@
 # Skill token loading and progressive disclosure
 
-Claude Code session `1115b0bc-00f8-4fc6-b86e-34d5c2077467`, 2026-12-31 04:12 to 2026-12-31 21:33 UTC, on `claude/exciting-feynman-9ec2de`.
+Claude Code session `1115b0bc-00f8-4fc6-b86e-34d5c2077467`, 2026-12-31 04:12 to 2026-12-31 22:03 UTC, on `claude/exciting-feynman-9ec2de`, `main`, `no-room-across-frames`.
 
 Condensed: the owner's messages, questions and answers, the assistant's prose, plans, agent briefs and git commands. Tool output is left out.
 
@@ -218,3 +218,142 @@ python3 scripts/lint.py; echo "$(( $(wc -c < .claude/skills/canvas/SKILL.md)/3 )
 canvas query --board 2 --limit 2 '[title]' | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['count'],len(d['rows']),d.get('warnings'))"
 git add -A && git commit -qm "WIP slim canvas skill" && git rebase main 2>&1 | tail -2; git status --short | head
 python3 .claude/skills/history/condense.py --self
+
+[2026-12-31 21:33] ASSISTANT:
+Taking a second pass over the change; checking two last places in the code.
+
+[2026-12-31 21:33] COMPACTED:
+(the context was summarized here)
+
+[2026-12-31 21:34] ASSISTANT:
+The review found two problems that mattered, and both are fixed. Before landing, I'll rerun the tests on top of the newer main and read the session record, since it gets published.
+
+[2026-12-31 21:39] ASSISTANT:
+All green on the new main: 2,178 tests passed. The record holds only our conversation, nothing private. Committing it as one change:
+
+[2026-12-31 21:39] GIT:
+set -e; cat ~/.claude/projects/-Users-zekenie-code-native-canvas/memory/work-in-worktree.md | tail -25
+R=history/sessions/2026-12-31-skill-token-loading-and-progressive-disclosure-1115b0bc
+git add -A; git reset -q --soft main
+cat > /private/tmp/claude-501/s/678127392166/scratchpad/msg.txt <<EOF
+The canvas skill loads 6k tokens, not 25.6k: SKILL.md keeps what every drawing needs, and the rest is a page read when it's needed
+
+An agent that drew one sticky note read the whole of SKILL.md first: calendars, constraints, highlight options and all, in paragraphs of up to
+700 tokens. The owner found what agents drew with it poor, and thought fewer tokens might help rather than hurt, so there was no
+before-and-after eval: the page was cut first, then tried.
+
+What only some drawings need is on four new pages: types.md, calendars.md, showing.md (pictures and pointing) and redrawing.md (going back, and
+what the person changed). canvas decide is in query.md. What tables, APIs, references and zones had twice is cut, as engineering.md,
+references.md and language.md say it already. SKILL.md opens with which page to read for which job. That a change in a calendar file can delete
+a real event stays there, since an agent that missed the page could do harm.
+
+Two things are new, for the drawings: the loop ends with taking a picture and fixing what looks wrong, and the page says what a poor drawing
+looks like (a row of identical notes, a path that zigzags).
+
+The old page kept under its 500 lines by having long ones, so SkillTests now hold it under 24,000 bytes and to linking every page.
+
+One trial: a Sonnet agent with only the slim page drew how canvas draw works, clear and correct, on its first real run after four refused dry
+runs. What it lacked went in: lining shapes up across frames, room in a frame, gaps for arrows. A review then fixed which checkpoint to rewind
+to, and that a query lists 100 rows.
+
+Not known: whether agents draw better than with the old page, which nobody ran on the same request. The trial wasn't run again after its fixes.
+A shape placed right of one in another frame is still refused as no_room with a hint to enlarge the frame, which doesn't help; the page says the way round.
+
+Session: $R/
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+EOF
+git commit -qF /private/tmp/claude-501/s/678127392166/scratchpad/msg.txt
+python3 scripts/lint.py && python3 scripts/lint.py --landing
+git show --stat --format='%h %s' HEAD; git fetch -q; git log --oneline HEAD..origin/main; git log --oneline HEAD..main
+
+[2026-12-31 21:39] ASSISTANT:
+The trailer has to sit directly above `Co-Authored-By`, with no blank line between them. Fixing that, then moving main.
+
+[2026-12-31 21:39] GIT:
+set -e; W=$PWD; M=/Users/zekenie/code/native-canvas; F=/private/tmp/claude-501/s/678127392166/scratchpad/msg.txt
+python3 - "$F" <<'EOF'
+import sys
+p=sys.argv[1]; s=open(p).read(); s=s.replace("/\n\nCo-Authored-By","/\nCo-Authored-By"); open(p,'w').write(s)
+EOF
+git commit -q --amend -F $F
+python3 scripts/lint.py --landing
+git -C $M diff --name-only | sort > /tmp/dirty.$$; git diff --name-only main HEAD | sort | comm -12 - /tmp/dirty.$$; rm /tmp/dirty.$$
+git -C $M merge --ff-only claude/exciting-feynman-9ec2de | tail -2
+git -C $M log --oneline -2; git -C $M status --short; git -C $M status -sb | head -1
+echo "slim page on main: $(( $(wc -c < $M/.claude/skills/canvas/SKILL.md)/3 )) tokens"
+ls -la build/boards; ls $M/build/boards | grep -i trial || echo "no trial board in main's folder"; ls -d build/*.app 2>/dev/null; git status --short
+
+[2026-12-31 21:39] ASSISTANT:
+It's on main. Now the usual cleanup. I'll copy the trial board out first, because it lives in this worktree and is open in your app.
+
+[2026-12-31 21:40] ASSISTANT:
+It's on main as `61e79b281`. Using the canvas skill now loads about 6k tokens instead of 25.6k, and new sessions in this repo that start from main get the slim version.
+
+- **Review:** it found two real problems, both fixed. The page could send an agent back to the wrong checkpoint when you say "not like that". It also no longer said that a query lists only 100 shapes by default.
+- **Tests:** all 2,178 passed on top of the latest main.
+- **Your trial board:** I removed this session's worktree and copied "Skill trial" to `build/boards/` in your main folder. The window you have open still points at the old location, so close it and open the copy.
+- **Still unknown:** whether agents draw better now. One trial went well, but nobody ran the old skill on the same request. Your next few real drawings will tell you more than another test would.
+- **Still broken in the app:** placing a note beside one in another frame can be refused as "no room", with advice to enlarge the frame that doesn't help. The skill now tells agents the way around it.
+
+Main is one commit ahead of GitHub, because I haven't pushed. The repo is public and the commit includes a condensed record of this conversation. I read it and found nothing private in it.
+
+Should I push main to GitHub?
+
+[2026-12-31 21:41] USER:
+Yes
+
+[2026-12-31 21:41] GIT:
+git fetch -q origin && echo "to push:" && git log --oneline origin/main..main && echo "on GitHub, not here:" && git log --oneline main..origin/main && git push origin main 2>&1 | tail -3; git fetch -q origin; echo "main $(git rev-parse --short main)  origin/main $(git rev-parse --short origin/main)"
+
+[2026-12-31 21:41] ASSISTANT:
+Pushed. GitHub's main is now at `61e79b281`, the same as yours, and that one commit was all that went up.
+
+One thing is left over from the trial: the app refuses a note placed beside one in another frame with "no room", and its advice to enlarge the frame doesn't help. The skill works around it, but agents will keep running into it until the app is fixed. I'd find out why it fails, then either make it work or have the message give the line to write instead.
+
+Want me to fix that next?
+
+[2026-12-31 21:53] USER:
+yes, fix it
+
+[2026-12-31 21:53] ASSISTANT:
+I'll do this in a fresh worktree off main, and start with why it fails before choosing a fix.
+
+[2026-12-31 21:53] ASSISTANT:
+Two existing tests look like they hold this refusal on purpose, so I'll read those before deciding what should change, along with how a slide is reported.
+
+[2026-12-31 21:57] ASSISTANT:
+The layout tests all pass, and two of my new draw tests fail. Here's what they say:
+
+[2026-12-31 21:58] ASSISTANT:
+The frame paragraph in language.md was already dense, and I've just made it worse. I'll split it into bullets, fix the `inside` wording so it's accurate, and finish the topic text and error table.
+
+[2026-12-31 21:59] ASSISTANT:
+Fixed, and it has a test. Starting the whole suite again on the final code, and running the review alongside it.
+
+[2026-12-31 22:00] ASSISTANT:
+The review found one real problem, and it's the same bug in another form, so I'm fixing it now. That means restarting my test run on the corrected code.
+
+[2026-12-31 22:00] ASSISTANT:
+That passes. I'll add the rule to the language page, record the review fix, and run the whole suite on the final code.
+
+[2026-12-31 22:01] ASSISTANT:
+The fix is written and reviewed. The full test suite is running on it now, and I'll tell you when it finishes.
+
+- **What was wrong:** `right of` means "at least this far", but the app always put the note at exactly that distance. If that spot fell between the two frames, it refused the note and told the agent to enlarge the frame, which couldn't help.
+- **What happens now:** the note keeps going until it's inside its own frame, level with the note it's placed against, and a warning says it moved. This works in all four directions.
+- **When it really can't fit:** if the placement points away from the frame, the message now names that placement and says to place the note against the frame or something in it.
+- **What the review caught:** notes in two different frames, both placed `right of` the same note, were treated as one column, so one was dragged out of its frame. That's fixed too.
+
+The tests for layout in frames pass, including new ones for each of these cases. I also simplified the canvas skill, which no longer needs to teach the workaround.
+
+Nothing is committed yet. It's all in the `no-room-across-frames` worktree.
+
+[2026-12-31 22:03] USER:
+Land
+
+[2026-12-31 22:03] ASSISTANT:
+Landing it. I'll write the session record and commit while the test run finishes, and check where that run has got to.
+
+[2026-12-31 22:03] GIT:
+git fetch -q origin; echo "base $(git merge-base HEAD main | cut -c1-9) main $(git rev-parse --short main) origin $(git rev-parse --short origin/main)"; git log --oneline HEAD..main; git status --short; git -C /Users/zekenie/code/native-canvas status --short; echo "--- tests"; grep -nE '^FAIL|passed, |^FAILED|error:|built ' /private/tmp/claude-501/s/678127392166/scratchpad/nrall.log | cut -c1-220 | tail -70

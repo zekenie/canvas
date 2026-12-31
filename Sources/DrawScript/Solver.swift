@@ -58,7 +58,7 @@ enum Why: Equatable {
     case separation(Int)
     /// A drawing with nothing to hang on, solved with its unplaced shape at the origin.
     case anchor
-    /// A box slid along the axis its placement leaves free, to stay inside what holds it.
+    /// A box slid along the axis its placement leaves free, or on the way its direction sends it, to stay inside what holds it.
     case slide(box: Int, inside: LayoutProblem.Ref)
 }
 
@@ -327,7 +327,8 @@ struct Solver {
     }
 
     /// Boxes placed alike, in script order: two or more stack down the page as one, each the list's
-    /// step below the one before.
+    /// step below the one before. Those kept in different holders are a list in each, as one column can't be in two frames
+    /// (one with no holder said goes with the first).
     mutating func findLists() {
         var keys: [ListKey] = []
         var members: [ListKey: [Int]] = [:]
@@ -339,8 +340,14 @@ struct Solver {
             if members[key] == nil { keys.append(key) }
             members[key, default: []].append(index)
         }
-        for key in keys {
-            guard let list = members[key], list.count > 1 else { continue }
+        let alike = keys.flatMap { key -> [(key: ListKey, list: [Int])] in
+            let all = members[key] ?? []
+            var holders: [LayoutProblem.Ref] = []
+            for case let holder? in all.map({ problem.free[$0].holder?.ref }) where !holders.contains(holder) { holders.append(holder) }
+            guard holders.count > 1 else { return [(key, all)] }
+            return holders.map { holder in (key, all.filter { (problem.free[$0].holder?.ref ?? holders[0]) == holder }) }
+        }
+        for (key, list) in alike where list.count > 1 {
             let gaps = list.map { problem.free[$0].gap }
             // With no one gap said, at least the room a member keeps clear below it (each but the last has one under it).
             let keeps = list.dropLast().map { problem.free[$0].roomBelow }.max() ?? 0
@@ -897,20 +904,29 @@ struct Solver {
     ///
     /// A box that crosses the edge only on the axis its placement leaves free (a lone direction centers
     /// it there) isn't refused when it fits: it slides along that axis until it is inside, and the
-    /// bounds are changed to say so, which is `true` (the caller solves again from them).
+    /// bounds are changed to say so, which is `true` (the caller solves again from them). Nor is one that
+    /// stops short of the edge (`right of` a shape in the holder's neighbor): a gap is a minimum, so it goes on
+    /// the way it was sent until it is inside (`goOn`). Every slide is tried before anything is refused, as a box
+    /// may be out only because one it's lined up with, further down the script, is.
     func keepInside(_ within: [Inside], _ solution: PerAxis<AxisSolution>, _ kept: inout PerAxis<[Bound]>,
                     _ bounds: inout PerAxis<[Bound]>, _ slides: inout [LayoutSolution.Slide]) throws(ScriptError) -> Bool {
-        for entry in within {
+        /// The entries whose box is out, each with its holder's span and where that starts, and whether it is out past that start.
+        let out = within.compactMap { entry -> (entry: Inside, whole: (node: Int, start: CGFloat, length: CGFloat), start: CGFloat, early: Bool)? in
             let axis = entry.axis, whole = span(entry.target, axis, whole: true)
             let at = solution[axis].pos[node(entry.box)], holder = solution[axis].pos[whole.node]
-            guard at > -.infinity, holder > -.infinity else { continue }
-            let start = holder + whole.start, end = start + whole.length
-            guard at < start + entry.gap - Self.slack || at + placed[entry.box][axis] > end - entry.gap + Self.slack else { continue }
-            if let slide = slide(entry, whole, early: at < start + entry.gap - Self.slack, &kept, &bounds) {
+            guard at > -.infinity, holder > -.infinity else { return nil }
+            let start = holder + whole.start, early = at < start + entry.gap - Self.slack
+            guard early || at + placed[entry.box][axis] > start + whole.length - entry.gap + Self.slack else { return nil }
+            return (entry, whole, start, early)
+        }
+        for (entry, whole, _, early) in out {
+            if let slide = slide(entry, whole, early: early, &kept, &bounds) ?? goOn(entry, whole, early: early, solution, &kept, &bounds) {
                 slides.append(slide)
                 return true
             }
-            let box = problem.free[entry.box]
+        }
+        for (entry, whole, start, early) in out {
+            let axis = entry.axis, box = problem.free[entry.box]
             let holderName = name(entry.target.ref)
             var clear: [String] = [], apart: [String] = [], lines = [box.line]
             for separation in separations where separation.axis == axis && separation.moved.contains(entry.box) {
@@ -928,6 +944,11 @@ struct Solver {
                 }
             }
             let fits = placed[entry.box][axis] + 2 * entry.gap <= whole.length + Self.slack
+            // Sent away from its holder by a shape that isn't in it: no size of the holder's is the answer.
+            if fits, clear.isEmpty, apart.isEmpty, let sent = sentOut(entry, start: start, end: start + whole.length, early: early, solution) {
+                throw ScriptError(line: lines.max()!, reason: .noRoom, "\(box.name) is \(entry.written), and \(sent) puts it outside \(holderName)",
+                                  hint: "place it against \(holderName), or against a shape in it")
+            }
             // Only a shape can be made bigger: a script can't widen the view, or the board.
             let grows = if case .fixed(let holder) = entry.target.ref { problem.fixed[holder].word == nil } else { true }
             if grows, explainsRoom, let need = holderNeed(entry, whole: whole) {
@@ -1044,8 +1065,54 @@ struct Solver {
             (kept, bounds) = (savedKept, savedBounds)
             return nil
         }
-        let way: Direction = axis == .x ? (early ? .right : .left) : (early ? .below : .above)
-        return LayoutSolution.Slide(box: entry.box, way: way, inside: entry.target.ref)
+        return LayoutSolution.Slide(box: entry.box, way: Self.way(axis, early: early), inside: entry.target.ref)
+    }
+
+    /// Which way a box that is out past its holder's start (or its end) goes to be inside.
+    static func way(_ axis: Axis, early: Bool) -> Direction {
+        axis == .x ? (early ? .right : .left) : (early ? .below : .above)
+    }
+
+    /// A box a direction sends toward its holder that stops before it is inside (`in "F2" right of "A"`, A in the frame before
+    /// F2: a gap past A is still short of F2) goes on until it is, as a gap is a minimum: the holder's edge, the gap in, is one
+    /// more bound on it, the same way as its direction's. Nil when it can't: it doesn't fit, it's out the other way, a placement
+    /// fixes exactly where it sits on the axis, or going on would take the holder along or take it out past the other edge.
+    func goOn(_ entry: Inside, _ whole: (node: Int, start: CGFloat, length: CGFloat), early: Bool, _ solution: PerAxis<AxisSolution>,
+              _ kept: inout PerAxis<[Bound]>, _ bounds: inout PerAxis<[Bound]>) -> LayoutSolution.Slide? {
+        let axis = entry.axis, me = node(entry.box), size = placed[entry.box][axis]
+        guard size + 2 * entry.gap <= whole.length + Self.slack, solution[axis].upper[me] != early else { return nil }
+        // Its own placements on the axis: each a minimum, held from one side only, and one of them toward the holder.
+        let mine = bounds[axis].filter { own($0.why, entry.box) != nil }
+        let after = Set(mine.filter { $0.to == me }.compactMap { own($0.why, entry.box) })
+        let before = Set(mine.filter { $0.from == me }.compactMap { own($0.why, entry.box) })
+        guard after.isDisjoint(with: before), !(early ? after : before).isEmpty else { return nil }
+        let why = Why.slide(box: entry.box, inside: entry.target.ref)
+        let edge = early
+            ? Bound(from: whole.node, to: me, weight: whole.start + entry.gap, why: why)
+            : Bound(from: me, to: whole.node, weight: size + entry.gap - (whole.start + whole.length), why: why)
+        guard let trial = try? solveAxis(bounds[axis] + [edge], axis), abs(trial.pos[whole.node] - solution[axis].pos[whole.node]) <= Self.slack else { return nil }
+        let start = trial.pos[whole.node] + whole.start, at = trial.pos[me]
+        guard at >= start + entry.gap - Self.slack, at + size <= start + whole.length - entry.gap + Self.slack else { return nil }
+        kept[axis].append(edge)
+        bounds[axis].append(edge)
+        return LayoutSolution.Slide(box: entry.box, way: Self.way(axis, early: early), inside: entry.target.ref)
+    }
+
+    /// The placement, as written, that sends a box out of its holder for good: the first that holds it from going back in on this
+    /// axis, against a shape that lies past the edge it went out by (`left of` a shape that is itself left of the holder; `level
+    /// with` one). Nil if none does.
+    func sentOut(_ entry: Inside, start: CGFloat, end: CGFloat, early: Bool, _ solution: PerAxis<AxisSolution>) -> String? {
+        let axis = entry.axis, me = node(entry.box)
+        // Out past the start, what holds it there is a bound from it (no later than); past the end, one to it (no earlier than).
+        let holding = Set(base[axis].filter { (early ? $0.from : $0.to) == me }.compactMap { own($0.why, entry.box) }
+            + pending.filter { $0.box == entry.box && $0.axis == axis }.map(\.clause))
+        return holding.sorted().first { number in
+            problem.free[entry.box].clauses[number].targets.contains { target in
+                let across = span(target, axis, whole: true), from = solution[axis].pos[across.node] + across.start
+                guard target.ref != entry.target.ref, from.isFinite else { return false }
+                return early ? from + across.length <= start + Self.slack : from >= end - Self.slack
+            }
+        }.map { problem.free[entry.box].clauses[$0].written }
     }
 
     // MARK: Region alignments
