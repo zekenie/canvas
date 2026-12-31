@@ -34,6 +34,9 @@ struct FormulaWordsFacts: Equatable, Sendable {
         var here: String?
     }
 
+    /// Said after what a formula fills where that may be a list.
+    static let takesSeveral = "It takes one value or several: give several as a list, never joined."
+
     /// The words, as typed.
     var words: String
     /// What the formula fills.

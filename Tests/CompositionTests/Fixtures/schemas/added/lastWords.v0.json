@@ -1,0 +1,80 @@
+{
+  "examples": [
+    {
+      "pulls": [
+        {
+          "deleted": true,
+          "id": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6578",
+          "lines": [
+            {
+              "source": "5C942044-EACB-4379-8224-8678087A7961",
+              "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 283"
+            }
+          ],
+          "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6588",
+          "note": "D806593E-3BCD-4EDF-89F4-C561C1881567",
+          "words": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 7264"
+        }
+      ]
+    }
+  ],
+  "schema": {
+    "$defs": {
+      "core.shape-id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "pulls": {
+        "default": [],
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "deleted": {
+              "default": false,
+              "type": "boolean"
+            },
+            "id": {
+              "type": "string"
+            },
+            "lines": {
+              "default": [],
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "source": {
+                    "$ref": "#/$defs/core.shape-id"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": ["text"],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "name": {
+              "default": "",
+              "type": "string"
+            },
+            "note": {
+              "$ref": "#/$defs/core.shape-id"
+            },
+            "words": {
+              "default": "",
+              "type": "string"
+            }
+          },
+          "required": ["id"],
+          "type": "object"
+        },
+        "type": "array"
+      }
+    },
+    "type": "object"
+  },
+  "steps": []
+}

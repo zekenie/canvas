@@ -188,6 +188,17 @@ In the guide, `docs/plugin-system.md`: [A horizontal plugin](../plugin-system.md
   TitlesTests' `titleFieldTests` hold it on a sign of the test's own (the field on the pill's row at 100%, 200% and 50%, the font the pill's in world units,
   presses only on the chip; each change the title in the session's step, Return, Escape and Tab, a blank title none, the chip growing; put down by its tool,
   named in "Add Sign").
+- **A double-click on the pill types the title** (`PillNaming.swift`), on every kind that holds `TitleProperty`, the dim placeholder of one with no name
+  included: it's how a person names a shape, so it never opens the shape or its words, which a double-click on the shape itself does.
+  Titles takes it through Selection's `DecorationDoubleClicks` point.
+  Where the kind's own editor reaches the point (`editor.editingFrame(of:)` of a `NamedAsPlaced` kind, or of one that types its rows under its name),
+  that editor begins, from the point; else the field is a card over the pill (`CanvasCard`, the pill's size at the zoom), each change the title,
+  one step "Rename Note" until Return, Escape, Tab or a press elsewhere closes it.
+  A kind whose own editor takes its pill without covering it says so itself, asked before Titles' (a skill's page: its path, `SKILL.md`'s the skill's name).
+  A shape that can't change takes no name, and the double-click is the shape's.
+  A derived title isn't typed, so a kind with one has none of this.
+  Keys have `/title` and the panel's header.
+  TitlesTests' `pillNamingTests` hold it.
 - **Named as it's put down** (`NamedAsPlaced.swift`, 2026-12).
   A titled box kind with nothing else to type on the canvas lands with the caret in its name, as a table does,
   rather than with a placeholder a person must find the panel to fill: a frame, a subboard and the engineering kit's database,
@@ -206,6 +217,8 @@ In the guide, `docs/plugin-system.md`: [A horizontal plugin](../plugin-system.md
   board, and a shape made from another (Turn into Subboard) asks for no name.
   Renamed later it's the panel's header, `/title`, or a step "Rename Frame" where something begins its editing.
   TitlesTests' `titleFieldTests` hold it on the sign and on a yard, whose title is a tab; CompositionTests' `makingShapesShippedTests` on every kind that ships.
+  `fixedName` holds what's typed to a shape of name as it's typed (a skill's), and `didName` is told how typing ended.
+  The caret stays after what was typed, wherever in the name that is, and what an input method is still composing isn't fixed until it's done.
 - The title's text in Find names its shape (`TitleFindPlugin`'s `names: true`, U1): Find's row for a hit elsewhere in a titled shape leads with it
   ([find](find.md)).
   A `TitleField`'s `placeholder` ("Table", "Enum", "API") is readable; each kit kind passes its own, so a new enum's pill reads "Enum" dimmed,

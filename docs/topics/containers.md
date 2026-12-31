@@ -83,6 +83,43 @@ In the guide, `docs/plugin-system.md`: [Containers](../plugin-system.md#containe
   each container put down then takes in what it lands on, `settle(container:)` (also after a resize: its members hanging over its edge,
   and the shapes at its level it reaches, each alone, read-only ones skipped); both hand back the nudges, what's carried included (`Settlement.nudges`),
   for `editor.glide`.
+  A kind may say three things of its own shapes, each defaulting to the above.
+  `takesInWhatItLandsOn` false: one put down or resized takes nothing in, so `settle(container:)` judges only what's in it
+  and every other shape stays where it is, under or across it (what's put down on it is still judged and goes in).
+  `contentInsets` (`ContentInsets`, strips along its sides, none by default): what it keeps its contents out of, a line of buttons along its foot.
+  `registry.contentRoom(of:)` is the box less those, and it is what a shape must fit and is nudged into, the gap inside, wherever the box was
+  (settling, a drag's outline, an insert at a point or beside a shape, `/move-to`,
+  a resize's and a nudge's stop); which container a shape is mostly inside, and how it's
+  nudged out, still go by the box.
+  `contentSpacing` (`ContentSpacing`, nil by default): nothing put down in it lies on what it holds directly, by the shapes' frames and what stands over
+  each (`over`, room for a name); near is clear.
+  What does once it's nudged in goes to where it was let go, if only the box's right or foot kept it from there and it's clear; else to the nearest place
+  with the spacing round it, in the room or past its right or its foot, where the container grows to it: a short way out is taken over a far one inside
+  (`ContainerRule.clearPlace`, `Transaction.cleared`).
+  Several put down together go as one, by the box round them.
+  Such a container grows, so it takes what's let go on it whatever its size (`Site.grows`, asked of `settle(_:)` and a drag's outline alone): more than
+  half of as much of the box as could be over the container at once puts it in, it is never nudged up or left past it, and the container grows down and
+  right to hold it.
+  Several let go together go in as one by that rule over their summed area; where none holds most of them and it holds some of them, each is judged alone,
+  so what was let go on it goes in and nothing far off is pulled after it.
+  A resize and `settle(container:)` keep the rule of what fits.
+  As it grows, by a drop or by making room, what it pushes below is left `ContentSpacing.below` under its edge (`roomKept(belowGrown:)`), the room a
+  name's pill takes, as between two things in it.
+  It's asked by every `settle` (a drop, a placement, a paste, a key's nudge, `/move-to`), but with `apart: false`: a duplicate settles on what it's a copy
+  of, and is moved off it next.
+  A resize and `settle(container:)` don't ask it.
+  A container grown, by making room or `grow(_:toHold:inset:)`, keeps the strips clear past what it holds, and one put down around shapes
+  (`enclose`) is that much larger on those sides (`ContainerChoicesTests`).
+  A nudge over a strip takes the shape the rest of the way out, as one over the edge does.
+  `canvas draw`'s own layout of a container's contents does not read the insets: what it puts over a strip is nudged clear of it as it settles, and said.
+  A rule may keep a shape when it's deleted alone: `registrar.keepsOnDelete(P.self) { shape, transaction in why }`, asked by `delete` of each
+  shape asked for (never of what a handler or the cascade deletes), nil letting it go.
+  One whose container is deleted too goes with it unasked, and so does one that goes with a board's owner.
+  One in a container that stays is asked about, though a container farther out goes (a frame round it lets go of both).
+  One its own transaction made isn't kept, and what takes back what an earlier transaction of the step put down
+  (Escape of a drag's copies or of a shape being placed) says `takeBack(_:)`, which nothing keeps from.
+  A kept shape is refused as a read-only one is: noted in `refusedShapes`, what the rule says in `refusalNotes`,
+  so it shakes, VoiceOver hears why, and the rest asked for go.
   How far either nudged each shape, and making room pushed it (below), is the commit's `ChangeSet.displaced`: past where anyone put it.
   So is where a plugin's own layout writes shapes (`transaction.arrange(_:on:)`: a day's hours, [scheduling](scheduling.md)).
   `transaction.rejoin(ids)` is the rule's in or out alone, for shapes something other than a place put where they are (a time on a day's hours):
@@ -285,6 +322,29 @@ In the guide, `docs/plugin-system.md`: [Containers](../plugin-system.md#containe
   its insert's own ask too) and the same not said (new, let in), a corral put back moved into a deep-refusing one before the disc it holds, with no settle,
   judged carrying it as the transaction ends (refused whole; with a settle after, asked no more), a corral resized over a refused disc leaving it out silently,
   a shape staying where it is never asked, new shapes asked with no place they leave, and none asked with no judge.
+- A drop target (`registrar.dropTarget`, `Canvas/Tools/DropTargets.swift`) is a plugin's say that what's dragged over a part of a shape would be taken by it
+  instead of moved: the core names no kind and no part.
+  `TranslatingSession` asks at every event past the drag threshold, before the container hint, with `ids` what's dropped (its roots) and the pointer;
+  asked with those still on the board, and once more at the release, which goes by that answer (what was lit may have gone since the pointer last moved).
+  The first in plugin order that answers is the one (one naming a shape being dragged, or gone, counts as none), a kit's gone while the kit is off.
+  The shape is the hint and its part `hintedPart`; no container is outlined meanwhile.
+  It's asked before a translation taker (a card that keeps what's dropped on it, [editor](editor.md)): where a part takes what's dragged the taker isn't
+  given it, `editor.dropTargetID` is nil, and `editor.refusesDrop` says what's dragged would go back.
+  The release puts what was dragged back where it was, gliding, and runs `take` in a transaction of the press's step, named `step`:
+  the step holds what `take` changed and nothing of the move, and a `take` that changes nothing leaves no step.
+  `take` may delete what it takes.
+  A read-only target isn't lit, and takes nothing: released on it, what was dragged goes back, the press leaves no step (`endWasRefused`) and it shakes,
+  as a read-only container.
+  A shape that won't have what's over it answers `DropTarget.refusing(_:saying:)`: it isn't lit, and let go there what was dragged goes back, shakes,
+  and why is heard.
+  No snapping guides are drawn while a drop target answers, as what's let go there goes back.
+  It runs at every drag event, on every board: it asks the shape index (`shape(at:)`, `paintOrder(in:)`) nothing until it knows a shape of its kind is
+  there to find, as the index works out what has moved when asked (Prompts' `KindOnBoard`; the stand-in and query drag benchmarks hold it).
+  Escape is a drag's: back where it was.
+  Shapes just put down (`PlacingSession`) and copies being dragged (`TranslatingSession(…, takesDrops: false, …)`, Selection's ⌥-drag) only move.
+  A drag has no key, so a plugin that takes a drop gives keys another way.
+  What's dragged is drawn over a target, or a hinted container, that is painted over it ([drawing](drawing.md), `CarriedOverHint`).
+  CanvasTests' "Drop targets" hold it.
 - Keys step through containers (Selection's, [selection](selection.md#moving-between-shapes); a container is `registry.isContainer`,
   `registry.container(of:in:)` says what holds a shape): Tab and ⌥⌘ with an arrow go among the shapes in the container all the selected shapes are in (else the
   board's own), never leaving it, ⌘↓ or Return on a container that neither opens (`ShapeOpening`) nor edits (`Editable`), a frame,

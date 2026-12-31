@@ -102,6 +102,7 @@ In the guide, `docs/plugin-system.md`: [Slash commands](../plugin-system.md#slas
   while the list lists a command for it (not "No matches") and, with it closed, while the shape offers the command now (`SlashCommandLine.nameRange`),
   and what it's given in the lighter shade, only if the command accepts it (`/lock now`, which stays text, marks `/lock` alone);
   so a line Return would run looks unlike one that is only text; nothing is marked in a view that can't be written.
+  What the view marks of its own text (`highlighting`: a prompt's blanks) stays marked, the command's marks laid over it.
   A `/` typed (not pasted, not composed, not an undo) on an empty line, at the text's start or right after a line break and with nothing after it,
   opens the list while the view is editable, no other caret list is open and the shape offers a command;
   at the start of a line that has text (the line is evaluated whole, so a command chosen there would take that text with it), mid-line,
@@ -123,6 +124,8 @@ In the guide, `docs/plugin-system.md`: [Slash commands](../plugin-system.md#slas
   a key in a note on 10,000 notes and 29 seconds for the first key in the bar for every shape,
   `/move-to`'s rule dropping all 10,000 into each frame it was asked of; one search and four took 25 ms and some 570 ms, debug build,
   CompositionTests' budget test); a command that takes words would match any query, so it lists none (`/title`, `/query`, `/bulk-create`).
+  Choices read late (from disk) are asked again when their plugin says `editor.slashCommands?.choicesDidChange()`: an open list fills in,
+  the row picked staying picked (`SlashCommandState.watch`).
   Such a row reads as the line it stands for, `is-a Idea` (`SlashCommandStyle.item`), what's typed matched in the argument, its detail the choice's ("2 of 3"),
   else how many shapes it acts on where fewer than the target's, or the shape's (where it is, else its kind) and that count after a `·`, spoken "move-near Idea,
   Note, in Alpha › Beta".

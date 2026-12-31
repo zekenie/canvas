@@ -17,7 +17,7 @@ extension FormulaRun {
             if let answer = try closedValue(of: node, frames) { return answer.map { $0.map(Entry.init(found:)) } }
             return try path(node, frames)
         case .call(let call):
-            guard case .builtIn(let built)? = functions.function(named: call.name)?.implementation, [.first, .last, .sort, .unique].contains(built) else { break }
+            guard case .builtIn(let built)? = functions.function(named: call.name)?.implementation, [.first, .last, .sort, .unique, .take].contains(built) else { break }
             if let answer = try closedValue(of: node, frames) { return answer.map { $0.map(Entry.init(found:)) } }
             return try picked(built, node, call, frames)
         default: break

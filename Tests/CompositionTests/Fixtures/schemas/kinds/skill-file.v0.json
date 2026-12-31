@@ -1,0 +1,178 @@
+{
+  "examples": [
+    {
+      "asset": {
+        "base64": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8200",
+        "firstLines": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1750",
+        "hash": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 4047",
+        "mode": 1,
+        "size": 63
+      },
+      "fold": "opened",
+      "frame": [[89.5, 90.5], [46.5, 45.5]],
+      "links": [
+        {
+          "anchor": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8841",
+          "path": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9439",
+          "target": "75048D66-5D95-44F1-81EE-EE1D152AB379"
+        }
+      ],
+      "open": ["Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9089"],
+      "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9486"
+    },
+    {
+      "asset": {
+        "base64": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5530",
+        "firstLines": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6088",
+        "hash": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1233",
+        "mode": 73,
+        "size": 43
+      },
+      "fold": "line",
+      "frame": [[43.5, 44.5], [88.5, 87.5]],
+      "links": [
+        {
+          "anchor": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9607",
+          "path": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3245",
+          "target": "EA648289-A8ED-4007-812F-FC71D135806F"
+        }
+      ],
+      "open": ["Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5207"],
+      "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1064"
+    },
+    {
+      "asset": {
+        "base64": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3679",
+        "firstLines": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9245",
+        "hash": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2408",
+        "mode": 12,
+        "size": 62
+      },
+      "fold": "card",
+      "frame": [[46.5, 45.5], [63.5, 64.5]],
+      "links": [
+        {
+          "anchor": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5826",
+          "path": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2044",
+          "target": "A1AE96FD-0BFD-444E-8BC8-4E0F9F64641A"
+        }
+      ],
+      "open": ["Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3996"],
+      "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9275"
+    }
+  ],
+  "schema": {
+    "$defs": {
+      "core.point": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "core.rect": {
+        "items": false,
+        "prefixItems": [
+          {
+            "$ref": "#/$defs/core.point"
+          },
+          {
+            "$ref": "#/$defs/core.size"
+          }
+        ],
+        "type": "array"
+      },
+      "core.shape-id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "core.size": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "asset": {
+        "additionalProperties": false,
+        "properties": {
+          "base64": {
+            "type": "string"
+          },
+          "firstLines": {
+            "default": "",
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "mode": {
+            "default": 420,
+            "type": "integer"
+          },
+          "size": {
+            "type": "integer"
+          }
+        },
+        "required": ["size", "hash"],
+        "type": "object"
+      },
+      "fold": {
+        "default": "card",
+        "enum": ["card", "line", "opened"],
+        "type": "string"
+      },
+      "frame": {
+        "$ref": "#/$defs/core.rect"
+      },
+      "links": {
+        "default": [],
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "anchor": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "target": {
+              "$ref": "#/$defs/core.shape-id"
+            }
+          },
+          "required": ["path"],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "open": {
+        "default": [],
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "text": {
+        "contentMediaType": "text/x-canvas-page",
+        "default": "",
+        "type": "string"
+      }
+    },
+    "required": ["frame"],
+    "type": "object"
+  },
+  "steps": []
+}

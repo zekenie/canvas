@@ -319,4 +319,24 @@ private let nowhere = CGPoint(x: 780, y: 480)
         expect(editor == nil)
         for _ in 0..<20 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.002)) }
     },
+    // The call that works a look out holds what asked for it, so what that was to do next still finds it.
+    test("a window closed while a look is being worked out: what was to be looked at next is let be") {
+        var stage: Stage? = try autoreleasepool { try Stage(customers()) }
+        weak let editor = stage?.editor
+        let scheduler = try require(stage).h.scheduler
+        stage?.light.focused = acme
+        stage?.h.wait(0)
+        expect(stage?.faces.isWorking == true)
+        stage?.light.focused = globex
+        var isClosed = false
+        // Behind the task that works it out, which has run as far as its wait.
+        Task { @MainActor in
+            autoreleasepool { stage = nil }
+            expect(editor == nil)
+            scheduler.advance(by: .seconds(1))
+            isClosed = true
+        }
+        spinRunLoop(until: { isClosed })
+        for _ in 0..<20 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.002)) }
+    },
 ])

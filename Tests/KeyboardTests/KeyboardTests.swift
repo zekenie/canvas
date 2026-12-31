@@ -567,19 +567,40 @@ import TestKit
         expectEqual(log.events, ["grow", "add", "add"], "the joining command first while it can run, the key's own when it can't")
         h.hold([])
         expectEqual(h.editor.registry.shortcut(forCommand: "add")?.chord, KeyChord("g", .shift), "its items show the key")
-        expectThrows(RegistryError.invalid(point: "KeyboardShortcuts", reason: "⇧G joins a key that runs no command")) {
+        expectThrows(RegistryError.invalid(point: "KeyboardShortcuts", reason: "⇧G joins no command's key and no key that does something when pressed")) {
             _ = try Registry(plugins: [KeyboardPlugin(), Contributor(id: "x") { r in
                 r.command("add", title: "Add") { _ in }
                 r.shortcut(KeyChord("g", .shift), "Add", joining: ["add"])
             }])
         }
-        expectThrows(RegistryError.invalid(point: "KeyboardShortcuts", reason: "⇧G joins a key that runs no command")) {
+        expectThrows(RegistryError.invalid(point: "KeyboardShortcuts", reason: "⇧G joins no command's key and no key that does something when pressed")) {
             _ = try Registry(plugins: [KeyboardPlugin(), Contributor(id: "x") { r in
                 r.command("add", title: "Add") { _ in }
-                r.shortcut(KeyChord("g", .shift), "Custom") { _ in }
+                r.shortcut(KeyChord("g", .shift), "Held", whileHeld: { _ in }, released: { _ in })
                 r.shortcut(KeyChord("g", .shift), "Add", joining: ["add"])
             }])
         }
+    },
+    test("a command joins a custom key: it takes the key while it can run, else the key does what it did") {
+        let log = KeyLog()
+        var cancels = false
+        let h = try EditorHarness(plugins: [KeyboardPlugin(), Contributor(id: "base") { r in
+            r.shortcut(KeyChord(".", .shift), "Cancel", when: { _ in cancels }) { _ in log.events.append("cancel") }
+        }, Contributor(id: "joiner") { r in
+            r.command("stop", title: "Stop", isEnabled: { _ in log.armed }) { _ in log.events.append("stop") }
+            r.shortcut(KeyChord(".", .shift), "Stop", joining: ["stop"])
+        }])
+        h.hold(.shift)
+        expect(!h.key("."), "neither: the key goes on")
+        cancels = true
+        expect(h.key("."))
+        log.armed = true
+        expect(h.key("."))
+        cancels = false
+        expect(h.key("."))
+        expectEqual(log.events, ["cancel", "stop", "stop"])
+        h.hold([])
+        expectEqual(h.editor.registry.shortcut(forCommand: "stop")?.chord, KeyChord(".", .shift))
     },
     test("a chord is its key, lowercased, and its modifiers; it describes itself as menus show it") {
         expectEqual(KeyChord("V"), "v")

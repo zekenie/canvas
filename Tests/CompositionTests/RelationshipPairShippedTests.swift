@@ -102,7 +102,7 @@ private struct Pair {
         p.click(try p.onHalf(p.from))
         expectEqual(editor.selectedShapeIDs, [p.from])
         expectEqual(editor.outlines.shapes, [p.from])
-        expect(editor.handle(atViewPoint: p.view(try require(editor.arrowGeometry(of: p.from)).startHandle)) != nil, "its end handles")
+        expect(editor.handle(atViewPoint: p.view(try require(editor.arrowGeometry(of: p.from)).visiblePoint(at: .start))) != nil, "its end handles")
         // The other half, with this half selected: the type again (neither it nor its half is selected).
         p.click(try p.onHalf(p.to))
         expectEqual(editor.selectedShapeIDs, [p.hub])
@@ -122,7 +122,7 @@ private struct Pair {
         p.click(try p.onHalf(p.from))
         p.click(try p.onHalf(p.from))
         let geometry = try require(editor.arrowGeometry(of: p.from))
-        let handle = geometry.startHandle
+        let handle = geometry.visiblePoint(at: .start)
         let other = try p.m.center(p.m.layerNote)
         p.m.h.move(to: p.view(handle))
         p.m.h.press()

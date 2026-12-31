@@ -16,9 +16,9 @@ extension CanvasCommand {
     public static func insert(_ tool: ToolID) -> CanvasCommand { CanvasCommand("insert:\(tool.rawValue)") }
 
     /// Insert › New (the kind) Beside, first in Insert, and ⇧↩ (Keyboard's): a shape of the selection's kind put down
-    /// beside it, whichever kind that is (`editor.toolBeside`): the placing tool of the one kind the selected shapes
-    /// are, else the tool a plugin claimed for it (`registrar.insertsBesideByDefault`, StickyNotes' Note). The core
-    /// declares it, run when nothing is being edited.
+    /// beside it, whichever kind that is (`editor.insertBeside`): what places the one kind the selected shapes are
+    /// (its tool, or what it gives without one), else the tool a plugin claimed for it
+    /// (`registrar.insertsBesideByDefault`, StickyNotes' Note). The core declares it, run when nothing is being edited.
     public static let insertBeside: CanvasCommand = "insertBeside"
 }
 
@@ -68,10 +68,10 @@ extension CanvasEditor {
     private func insertionFrame(of placement: Placement, at point: CGPoint) -> CGRect {
         var clicked: [ShapeID] = []
         document.shapes.forEach { if registry.isContainer($0), $0.box?.contains(point) == true { clicked.append($0.id) } }
-        let sites = ContainerRule.sites(clicked, excluding: [], in: document, containingKinds: registry.containingKinds)
+        let sites = ContainerRule.sites(clicked, excluding: [], in: document, of: registry)
         var size = placement.size
         let least = placement.minimumSize
-        if least != .zero, let box = ContainerRule.innermostFirst(sites).first?.box {
+        if least != .zero, let box = ContainerRule.innermostFirst(sites).first?.room {
             let room = CGSize(width: box.width - 2 * Settlement.gap, height: box.height - 2 * Settlement.gap)
             if room.width >= least.width, room.height >= least.height {
                 size = CGSize(width: min(size.width, room.width), height: min(size.height, room.height))
@@ -128,21 +128,53 @@ extension CanvasEditor {
     /// first that places it), else the tool a plugin claimed for any other selection (`registrar.insertsBesideByDefault`:
     /// nothing selected, an arrow, which no tool places, or shapes of several kinds). A tool this file doesn't have
     /// on (a kit that's off here) or the board can't use isn't picked, so a kind of an off kit gets the claim's.
-    /// Nil when neither is available.
+    /// Nil when neither is available, and for shapes of a kind that's placed without a tool (`placedWithoutTool`),
+    /// which `insertBeside` puts down one of.
     public func toolBeside(_ shapes: [ShapeID]) -> ToolID? {
-        var kinds: Set<ShapeKind> = []
-        for id in shapes { if let record = document[id] { kinds.insert(record.kind) } }
-        if kinds.count == 1, let kind = kinds.first, let tool = registry.placingTool(for: kind), canInsert(tool) { return tool }
-        return registry.insertsBesideByDefault.flatMap { canInsert($0) ? $0 : nil }
+        if case .tool(let tool) = whatGoesBeside(shapes) { tool } else { nil }
     }
 
-    /// Whether ⇧↩ can put a shape down beside these shapes (`toolBeside`).
-    public func canInsertBeside(_ shapes: [ShapeID]) -> Bool { toolBeside(shapes) != nil }
+    /// What ⇧↩ puts down beside shapes: a tool's, or a shape of their kind, which no tool places.
+    private enum Beside {
+        case tool(ToolID)
+        case placement(Placement)
+    }
 
-    /// Insert › New (the kind) Beside: what the item is called now, for the tool it would use: "New Table Beside"
-    /// with a selection, "New Note" with none (nothing to be beside); "New Shape Beside" when none is available.
+    private func whatGoesBeside(_ shapes: [ShapeID]) -> Beside? {
+        var kinds: Set<ShapeKind> = []
+        for id in shapes { if let record = document[id] { kinds.insert(record.kind) } }
+        if kinds.count == 1, let kind = kinds.first {
+            if let tool = registry.placingTool(for: kind), canInsert(tool) { return .tool(tool) }
+            if !isBoardReadOnly, !isPlacingLater, let placement = contributions(to: CorePoints.Placements.self, for: kind).first {
+                return .placement(placement)
+            }
+        }
+        return registry.insertsBesideByDefault.flatMap { canInsert($0) ? .tool($0) : nil }
+    }
+
+    /// Whether ⇧↩ can put a shape down beside these shapes (`insertBeside`).
+    public func canInsertBeside(_ shapes: [ShapeID]) -> Bool { whatGoesBeside(shapes) != nil }
+
+    /// Puts down beside these shapes what ⇧↩ does: what a tool places (`toolBeside`), else a shape of their one kind,
+    /// which no tool places, each as `insert(_:beside:)` puts one down. Whether it did.
+    @discardableResult
+    public func insertBeside(_ shapes: [ShapeID]) -> Bool {
+        switch whatGoesBeside(shapes) {
+        case .tool(let tool): insert(tool, beside: shapes)
+        case .placement(let placement): insert(placement, named: "Add \(registry.label(of: placement.kind).name)", beside: shapes) != nil
+        case nil: false
+        }
+    }
+
+    /// Insert › New (the kind) Beside: what the item is called now, for what it would put down: "New Table Beside"
+    /// with a selection, "New Note" with none (nothing to be beside); "New Shape Beside" when there's nothing.
     public func insertBesideTitle(_ shapes: [ShapeID]) -> String {
-        guard let tool = toolBeside(shapes), let label = registry.tools.first(where: { $0.id == tool })?.label else { return "New Shape Beside" }
+        let label: String? = switch whatGoesBeside(shapes) {
+        case .tool(let tool): registry.tools.first { $0.id == tool }?.label
+        case .placement(let placement): registry.label(of: placement.kind).name
+        case nil: nil
+        }
+        guard let label else { return "New Shape Beside" }
         return shapes.isEmpty ? "New \(label)" : "New \(label) Beside"
     }
 }

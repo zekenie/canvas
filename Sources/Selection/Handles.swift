@@ -82,6 +82,8 @@ extension CanvasEditor {
     /// The same, with how far the point is from the handle's center in view points (0 along a side, which has no center), for a
     /// plugin whose own buttons compete with the handles for the press (Ports' dots: the nearer is the one pressed).
     public func handleHit(atViewPoint viewPoint: CGPoint) -> (handle: AnyHashable, distance: CGFloat)? {
+        // What the shape has in front of its selection takes the press (a question hung off a card), whatever handle is under it.
+        if let id = selection, frontOfSelection(of: id)?.contains(camera.toWorld(viewPoint)) == true { return nil }
         let nearest = visibleHandles()
             .map { (handle: $0.handle, distance: $0.point.distance(to: viewPoint)) }
             .filter { $0.distance <= SelectionStyle.handleHitRadius }
@@ -168,7 +170,7 @@ extension PointingHandleSession: Session {
 
 /// The only selected shape's handles, in view points. They show in the select tool, and hide while
 /// anything but a handle's or a canvas button's press, or a resize, is under way: a resize's follow
-/// the box, the one dragged pressed.
+/// the box, the one dragged pressed. Drawn where the shape is (`drawingOffset(of:)`): with it as it glides or shakes.
 struct HandlesOverlay: CanvasOverlay {
     var space: OverlaySpace { .view }
     var followsRaisedShapes: Bool { true }
@@ -184,7 +186,15 @@ struct HandlesOverlay: CanvasOverlay {
         }
         guard editor.currentToolID == .select, let shape = editor.selection, overlay.draws(shape) else { return }
         let radius = SelectionStyle.handleRadius * min(1, overlay.zoom / SelectionStyle.handleFullSizeZoom)
-        for (handle, center) in editor.visibleHandles() {
+        let offset = editor.drawingOffset(of: shape)
+        context.saveGState()
+        defer { context.restoreGState() }
+        // A handle under what the shape has in front of its selection is behind it.
+        var toView = CGAffineTransform(translationX: offset.x - editor.camera.origin.x * overlay.zoom, y: offset.y - editor.camera.origin.y * overlay.zoom)
+            .scaledBy(x: overlay.zoom, y: overlay.zoom)
+        if let front = editor.frontOfSelection(of: shape)?.copy(using: &toView) { context.clip(outside: front) }
+        for (handle, place) in editor.visibleHandles() {
+            let center = CGPoint(x: place.x + offset.x, y: place.y + offset.y)
             func circle(_ radius: CGFloat) -> CGRect {
                 CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
             }

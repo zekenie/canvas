@@ -34,6 +34,8 @@ enum TextEditingStyle {
     static let caretListTextInset: CGFloat = 7
     static let caretListSymbolWidth: CGFloat = 16
     static let caretListGap: CGFloat = 6
+    /// Between a title and its detail in a list as wide as they ask for.
+    static let caretListColumnGap: CGFloat = 20
     static let caretListHighlightRadius = ChromeStyle.itemCorner
     /// The line that sets a `separated` row off from the one above: one point thick, in from the row's text.
     static let caretListSeparatorHeight: CGFloat = 1
@@ -48,6 +50,10 @@ enum TextEditingStyle {
     static let caretListChipSymbolGap: CGFloat = 3
     static let caretListChipHighlightAlpha: CGFloat = 0.15
     static let caretListDetailSize: CGFloat = 11
+    /// A switch row's switch (`CaretListItem.isSwitchOn`), and the space between it and its knob.
+    static let caretListSwitchSize = CGSize(width: 28, height: 16)
+    static let caretListSwitchInset: CGFloat = 1.5
+    static let caretListSwitchOffAlpha: CGFloat = 0.22
     static let caretListHeaderSize: CGFloat = 11
     /// What of a row its detail keeps however long the title: the title comes first, and the
     /// detail takes the rest of the row, or this share of it, whichever is more.

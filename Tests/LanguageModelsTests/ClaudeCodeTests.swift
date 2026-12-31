@@ -46,6 +46,25 @@ import TestKit
         <error>unclosed</error>
         """)
         expectEqual(ClaudeCodeModel.prompt(for: [.user("Hi")]), "Hi")
+        let read = ClaudeCodeModel.prompt(for: [.user("Write it", reading: [.init("a.md", text: "One"), .init("run.sh", refused: "Scripts don’t run here")]), .assistant("Done"), .user("Again")])
+        expectEqual(read, """
+        <earlier_turns>
+        <user>
+        Write it
+        </user>
+        <read path="a.md">
+        One
+        </read>
+        <read path="run.sh">
+        Scripts don’t run here
+        </read>
+        <assistant>
+        Done
+        </assistant>
+        </earlier_turns>
+
+        Again
+        """)
     },
     test("its answer, as Claude Code printed one: the result's text, its stop reason, the tokens written to and read from its cache counted in") {
         try withTemporaryAccount { _, claude in
@@ -65,8 +84,7 @@ import TestKit
         try withTemporaryAccount { _, claude in
             try claude.answer(.print, stdout: ClaudeCodeRecordings.unknownModel, stderr: "[claude-code:unrecognized_model] {}\n", status: 1)
             let failure = try outcome(of: ClaudeCodeModel(claudeCode: claude.claudeCode))
-            guard case let .failure(error) = failure, case let .server(status, _) = error else { return expect(false, "\(failure)") }
-            expectEqual(status, 404)
+            guard case let .failure(error) = failure, case .modelUnavailable = error else { return expect(false, "\(failure)") }
             expectEqual(error.message, "There's an issue with the selected model (claude-nonexistent-9)")
             try claude.answer(.print, stdout: ClaudeCodeRecordings.notLoggedIn, status: 1)
             expectEqual(try outcome(of: ClaudeCodeModel(claudeCode: claude.claudeCode)), .failure(.notSignedIn))
@@ -104,14 +122,22 @@ import TestKit
             (nil, "Failed to authenticate: OAuth session expired and could not be refreshed", .notSignedIn),
             (nil, "OAuth token revoked", .notSignedIn),
             (401, "Invalid bearer token", .notSignedIn),
-            (nil, "You've hit your session limit", .rateLimited),
-            (nil, "Claude AI usage limit reached|1792771200", .rateLimited),
+            (nil, "You've hit your session limit · resets 3:45pm", .usageLimit(message: "You've hit your session limit · resets 3:45pm", resets: nil)),
+            (429, "You've hit your weekly limit", .usageLimit(message: "You've hit your weekly limit", resets: nil)),
+            (nil, "Claude AI usage limit reached|1792771200",
+             .usageLimit(message: "Claude AI usage limit reached|1792771200", resets: Date(timeIntervalSince1970: 1_792_771_200))),
+            (nil, "You've hit your monthly spend limit", .usageLimit(message: "You've hit your monthly spend limit", resets: nil)),
+            (400, "Credit balance is too low", .outOfCredit),
+            (402, "Payment required", .outOfCredit),
+            (404, "model: claude-nonexistent-9", .modelUnavailable("model: claude-nonexistent-9")),
+            (404, "Not found", .server(status: 404, message: "Not found")),
             (nil, "Server is temporarily limiting requests", .rateLimited),
             (429, "Too many requests", .rateLimited),
             (529, "Overloaded", .overloaded),
             (nil, "API Error: Repeated 529 Overloaded errors. The API is at capacity", .overloaded),
             (500, "Internal server error", .server(status: 500, message: "Internal server error")),
-            (400, "prompt is too long", .server(status: 400, message: "prompt is too long")),
+            (400, "prompt is too long", .tooLong),
+            (413, "Request too large", .tooLong),
             (nil, "Unable to connect to API (ENOTFOUND)", .network("Unable to connect to API (ENOTFOUND)")),
             (nil, "Request timed out", .timedOut),
             (nil, "Your account is on hold and can't use Claude Code. View details or appeal.",
@@ -584,7 +610,7 @@ private func signInChanges(_ body: () throws -> Void) rethrows -> Int {
         try withTemporaryAccount { _, claude in
             try claude.hang(.print)
             defer { claude.endAll(.print) }
-            let model = ClaudeCodeModel(model: AnthropicModel.haiku, claudeCode: claude.claudeCode, timeout: 60, turns: ClaudeCodeTurns(limit: 2))
+            let model = ClaudeCodeModel(model: AnthropicModel.haiku, claudeCode: claude.claudeCode, timeout: 60, turns: ModelTurns(limit: 2))
             // The first two have the turns before the others ask: nothing says which of four at once would.
             var calls = (0..<2).map { _ in Call(model) }
             runsFor({ claude.started(.print) == 2 })

@@ -285,8 +285,9 @@ extension CanvasEditor {
     }
 
     /// Where a shape of an `Editable` kind has its editing view, in world units of its own board: the board shown's, but
-    /// for the shape edited through a stand-in, on whichever board it is.
-    func editingFrame(of id: ShapeID) -> CGRect? {
+    /// for the shape edited through a stand-in, on whichever board it is. Edited or not, so what would type over a shape knows
+    /// whether the shape's own editor reaches there.
+    public func editingFrame(of id: ShapeID) -> CGRect? {
         guard editingStandIn != nil, id == editingShapeID else {
             guard let record = document[id], let definition = registry.definition(for: record.kind) as? any Editable else { return nil }
             return definition.erasedEditingFrame(of: record, in: shapeContext)

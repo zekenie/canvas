@@ -121,9 +121,14 @@ public final class FieldWriter {
     /// it only if it differs. A value that comes or goes under a name of a shape's own takes its place in their order
     /// (`fieldOrder`, unless the change says the order itself), and the title, if a field titles the shape, is written in the same
     /// update, so one step holds it all.
-    func write(_ shapes: [ShapeID], name: String?, key: AnyHashable?, _ change: (ShapeID, inout AnyShapeRecord) -> Void) -> Bool {
+    func write(_ shapes: [ShapeID], name: String?, key: AnyHashable?, slot: String? = nil, _ change: (ShapeID, inout AnyShapeRecord) -> Void) -> Bool {
         guard let editor else { return false }
-        let shapes = shapes.filter { id in editor.shape(inFile: id).map { editor.registry.holdsFieldValues($0.kind) } ?? false }
+        // A property's slot is written on whatever takes a formula there, values or none.
+        let shapes = shapes.filter { id in
+            editor.shape(inFile: id).map { record in
+                editor.registry.holdsFieldValues(record.kind) || slot.map { editor.keepsFormula(in: $0, of: record.kind) } == true
+            } ?? false
+        }
         guard !shapes.isEmpty else { return false }
         if shapes.allSatisfy({ editor.isReadOnly(inFile: $0) }) {
             editor.refuseChanges(to: Set(shapes))

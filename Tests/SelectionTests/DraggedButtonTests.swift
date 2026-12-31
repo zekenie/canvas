@@ -3,6 +3,7 @@ import CanvasTesting
 import CoreGraphics
 import Geometry
 import Keyboard
+import Observation
 import Selection
 import TestKit
 
@@ -390,6 +391,26 @@ struct Notch: Hashable, Sendable {
         expectEqual(h.editor.pointerOverCanvas, nil)
         h.move(to: CGPoint(x: 10, y: 10))
         expectEqual(h.editor.pointerOverCanvas, CGPoint(x: 10, y: 10), "back over it")
+    },
+    test("observed, each move tells who read it, the pointer leaving too, and a pointer that hasn't moved doesn't") {
+        let h = try EditorHarness(plugins: [KeyboardPlugin(), SelectionPlugin(), FixturesPlugin()])
+        var told = 0
+        @MainActor func read() {
+            withObservationTracking { _ = h.editor.observedPointerOverCanvas } onChange: { MainActor.assumeIsolated { told += 1 } }
+            expectEqual(h.editor.observedPointerOverCanvas, h.editor.pointerOverCanvas)
+        }
+        h.move(to: CGPoint(x: 10, y: 10))
+        read()
+        h.move(to: CGPoint(x: 10, y: 10))
+        expectEqual(told, 0)
+        h.move(to: CGPoint(x: 11, y: 10))
+        expectEqual(told, 1)
+        read()
+        h.editor.pointerExited()
+        expectEqual(told, 2)
+        withObservationTracking { _ = h.editor.pointerOverCanvas } onChange: { MainActor.assumeIsolated { told += 1 } }
+        h.move(to: CGPoint(x: 20, y: 10))
+        expectEqual(told, 2, "not observed")
     },
     test("leaving the canvas and coming back redraw it, for what's drawn only while the pointer's over it (a port's dots), though nothing's hovered") {
         let h = try EditorHarness(plugins: [KeyboardPlugin(), SelectionPlugin(), FixturesPlugin()])

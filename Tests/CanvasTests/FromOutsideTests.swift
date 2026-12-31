@@ -254,6 +254,17 @@ private struct Week {
         expect(!h.editor.canUndo)
     },
 
+    test("what joins the newest step after a commit from outside leaves what that wrote, when the step is undone") {
+        let h = try harness(Day().file()), a = ShapeID(), b = ShapeID()
+        h.editor.transact { $0.insert(box(a)); $0.insert(box(b)) }
+        h.editor.transact("Move") { $0.update(a) { $0.box?.origin.x = 40 } }
+        h.editor.fromOutside { h.editor.transact { $0.update(a) { $0.box?.size.width = 77 } } }
+        expect(h.editor.undoHistory.joiningNewest { h.editor.byItself { h.editor.transact { $0.update(b) { $0.box?.origin.x = 40 } } } })
+        h.editor.undo()
+        expectEqual([x(h, a), x(h, b)], [0, 0])
+        expectEqual(h.file.record(a)?.box?.width, 77)
+    },
+
     test("the way back from a board follows its owner to another board") {
         let day = Day(), other = ShapeID(), h = try harness(day.file(far: other))
         expect(h.editor.showBoard(day.pBoard))

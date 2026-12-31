@@ -123,6 +123,29 @@ public struct DecorationHit {
     }
 }
 
+/// What a double-click on something drawn for a shape outside it (`DecorationHits`: a title's pill or tab) does, in place of opening
+/// the shape: those for the shape's kind are asked, the kind's own first, with the world point, and the first that answers true has taken it.
+public enum DecorationDoubleClicks {}
+
+extension DecorationDoubleClicks: ExtensionPoint {
+    public typealias Contribution = @MainActor (CanvasEditor, ShapeID, CGPoint) -> Bool
+    public static var owner: PluginID { .selection }
+}
+
+extension ScopedRegistrar {
+    /// What a double-click on what's drawn for these shapes outside them does (see `DecorationDoubleClicks`).
+    public mutating func decorationDoubleClick(_ take: @escaping @MainActor (CanvasEditor, ShapeID, CGPoint) -> Bool) {
+        contribute(take, to: DecorationDoubleClicks.self)
+    }
+}
+
+extension ShapeRegistrar {
+    /// What a double-click on what's drawn for this kind's shapes outside them does, asked before a concern's (see `DecorationDoubleClicks`).
+    public mutating func decorationDoubleClick(_ take: @escaping @MainActor (CanvasEditor, ShapeID, CGPoint) -> Bool) {
+        contribute(take, to: DecorationDoubleClicks.self)
+    }
+}
+
 /// What dragging the selection with ⌥ held moves: copies of it, put down in place when the drag
 /// begins (tldraw's), in the step of the drag. A plugin that can copy shapes returns the copies, selected
 /// by the plugin or not; none claiming it (or an answer of none) leaves the drag moving the shapes
@@ -216,7 +239,7 @@ extension CanvasEditor {
         let copies = copy(self, ids)
         guard !copies.isEmpty else { return TranslatingSession(ids: ids, from: origin, in: self) }
         selectedShapeIDs = copies
-        return CopyDraggingSession(moving: TranslatingSession(ids: copies, from: origin, in: self), copies: copies, from: ids)
+        return CopyDraggingSession(moving: TranslatingSession(ids: copies, from: origin, takesDrops: false, in: self), copies: copies, from: ids)
     }
 }
 
@@ -263,8 +286,7 @@ extension CopyDraggingSession: Session {
         if !kinds.isEmpty { for id in copies { gone.formUnion(document.descendants(of: id, containingKinds: kinds)) } }
         editor.transact {
             // A copy of a locked shape is locked, and this step made it.
-            $0.continuing = gone
-            $0.delete(gone)
+            $0.takeBack(gone)
         }
         editor.selectedShapeIDs = originals.filter { editor.document[$0] != nil }
     }

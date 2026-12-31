@@ -48,7 +48,7 @@ extension Transaction {
         moving.formUnion(readOnlyShapes(boundOnlyTo: moving.union(held.flatMap { document.descendants(of: $0.id, containingKinds: kinds) })))
         // Kept in the container they're all in, where it fits there, as a turned shape is kept in its own.
         var frame = CGRect(origin: bounds.origin, size: size)
-        if let edge = parent.flatMap({ document[$0]?.box }) { frame = Settlement.kept(frame, inside: edge) }
+        if let edge = parent.flatMap({ document[$0] }).flatMap(registry.contentRoom) { frame = Settlement.kept(frame, inside: edge) }
         var record = owner
         record.box = frame
         record.container = parent

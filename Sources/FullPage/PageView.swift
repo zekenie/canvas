@@ -199,11 +199,21 @@ final class PageView: NSView {
     func shapeDidChange(_ changes: ChangeSet) {
         guard gone == nil else { return }
         guard pages.goneName == nil, let record = pages.record, let page = editor.detailPage(of: record) else { return showGone(offersUndo: !changes.restoredStep) }
+        reread(record, page) { body?.refresh(changes) }
+    }
+
+    /// The kind's parts read otherwise now, with no commit (`PageState.partsDidChange(of:)`).
+    func partsDidChange() {
+        guard gone == nil, let record = pages.record, let page = editor.detailPage(of: record) else { return }
+        reread(record, page) {}
+    }
+
+    private func reread(_ record: AnyShapeRecord, _ page: AnyDetailPage, contents: () -> Void) {
         nameThings()
         let picked = list.selectedPart
         let row = list.selectedRow
         parts = page.parts(record, editor)
-        body?.refresh(changes)
+        contents()
         showParts()
         // The part picked was taken out: the one that took its place in the list, else the last there.
         if picked != nil, list.selectedPart == nil, let next = list.part(near: row) {
@@ -263,7 +273,7 @@ final class PageView: NSView {
             chip.frame = CGRect(x: right - width, y: (height - PageStyle.chipHeight) / 2, width: width, height: PageStyle.chipHeight).integral
             right = chip.frame.minX - PageStyle.headerGap
         }
-        var x = beside ? PageStyle.inset(in: header.bounds.width) : back.frame.maxX + PageStyle.backGap
+        var x = beside ? body?.leading(in: header.bounds.width) ?? PageStyle.inset(in: header.bounds.width) : back.frame.maxX + PageStyle.backGap
         icon.isHidden = icon.image == nil
         if !icon.isHidden {
             let size = icon.fittingSize
@@ -320,6 +330,7 @@ final class PageView: NSView {
             body?.go(to: start)
         }
         list.select(body?.spot.part ?? parts.first?.id)
+        if gone == nil, let typing = pages.start?.typing { return body?.focus(typing) ?? () }
         if gone != nil { window?.makeFirstResponder(gone) } else if parts.isEmpty || !focusList() { focusContents() }
     }
 
@@ -367,6 +378,7 @@ final class PageView: NSView {
     func go(to spot: PageSpot) {
         body?.go(to: spot)
         list.select(body?.spot.part)
+        if let typing = spot.typing { body?.focus(typing) }
     }
 
     var spot: PageSpot? { hasShown ? body?.spot : pages.start }

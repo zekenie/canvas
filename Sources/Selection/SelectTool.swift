@@ -138,6 +138,11 @@ extension SelectTool: Tool {
             doubleClick(face.face, editor)
             return
         }
+        // On what's drawn for the shape outside it, a double-click may mean something of its own (a title's pill: its name, typed).
+        if isDoubleClick, !hit.isOnShape,
+           editor.registry.contributions(to: DecorationDoubleClicks.self, for: record.kind).contains(where: { $0(editor, id, pointer.world) }) {
+            return
+        }
         // On an item of a kind that opens its items so (`opensByDoubleClick`), the double-click is the item's.
         if isDoubleClick, hit.isOnShape, editor.doubleClickItem(at: pointer.world, of: id) { return }
         // A double-click goes where the shape's kind says (`GoingByDoubleClick`: a reference's original),

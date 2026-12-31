@@ -153,4 +153,19 @@ import TestKit
         try settle(find, h)
         expectEqual(find.found, [deep])
     },
+    test("another shape's words shown in a text aren't found there but where words run into them, and the text is shown whole") {
+        let id = ShapeID()
+        let h = try findHarness(CanvasFile(root: CanvasDocument(shapes: memos(["zebra crossing"], ids: [id]))), more: [Contributor(id: "borrowed") { registrar in
+            registrar.forShapes(adopting: ShapeCapability("that is a memo") { $0.kind == Memo.kind }) { memos in
+                memos.findableTexts("borrowed", texts: { _, _ in [FindableText(field: "borrowed", text: "see lions roar, lions", borrowed: [4..<14])] },
+                                    rects: { _, _, ranges, _ in ranges.map { _ in [] } })
+            }
+        }])
+        // What's typed, and how many places it's found at.
+        for (words, count) in [("zebra", 1), ("roar", 0), ("lions", 1), ("see lions", 1), ("roar, l", 1), ("e", 3)] {
+            expectEqual(try search(words, in: h).total, count, words)
+        }
+        expectEqual(h.editor.shownTexts(of: id).map(\.text), ["zebra crossing", "see lions roar, lions"])
+        expect(h.editor.findWords("roar", on: id) != nil, "words pointed out are those shown, whoever's they are")
+    },
 ])

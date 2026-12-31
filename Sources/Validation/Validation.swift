@@ -213,6 +213,19 @@ public enum ValidationRules: ExtensionPoint {
     public static var scope: PointScope { .scoped }
 }
 
+/// Whether a shape drawn in full says an issue itself, where it's about: `say` is asked of each issue of a shape in view as it's drawn. A shape that
+/// says all it has gets no ring there; every other face of the issue, and the ring zoomed out, is as ever.
+public struct SaidIssues {
+    let say: @MainActor (AnyShapeRecord, ValidationIssue, CanvasEditor) -> Bool
+}
+
+/// The point `issuesSaid` adds to.
+public enum IssuesSaid: ExtensionPoint {
+    public typealias Contribution = SaidIssues
+    public static var owner: PluginID { .validation }
+    public static var scope: PointScope { .scoped }
+}
+
 extension ShapeRegistrar {
     /// A rule for this kind, with its props typed; `ignoringMoves` for one whose issues follow from
     /// what shapes are, never where, `affected` for one that reads a service, and `touches` for the
@@ -247,6 +260,11 @@ extension ScopedRegistrar {
                                   touches: (@MainActor (ChangeSet, ShapeContext) -> Set<ShapeID>)? = nil,
                                   _ rule: @escaping @MainActor (AnyShapeRecord, ValidationContext) -> [ValidationIssue]) {
         contribute(ValidationRule(ignoringMoves: ignoringMoves, affected: affected, touches: touches, rule), to: ValidationRules.self)
+    }
+
+    /// Whether a shape says an issue of the rules beside it itself, where it's about, so it isn't ringed for it too (`SaidIssues`).
+    public mutating func issuesSaid(_ say: @escaping @MainActor (AnyShapeRecord, ValidationIssue, CanvasEditor) -> Bool) {
+        contribute(SaidIssues(say: say), to: IssuesSaid.self)
     }
 }
 
@@ -658,7 +676,7 @@ enum ValidationStyle {
 
 /// The horizontal draws its own decoration; shapes never know they're invalid. A shape is outlined
 /// in its worst issue's color: red with an error, orange with only warnings, not at all without;
-/// nor while it's being edited, since what it says is still being written. In full, the ring
+/// nor while it's being edited, since what it says is still being written, nor, in full, for what it says itself (`IssuesSaid`). In full, the ring
 /// follows the shape's own outline (`ValidationRings`), as a selection's does, 3 view points outside
 /// where that stands (a closed shape's is `outlineGap` off its edge, so its ring is that and 3 out;
 /// an open one's is on its line), each stroked alone, and outside the rings of tinted outlines the
@@ -690,7 +708,8 @@ struct ValidationOverlay: CanvasOverlay {
             cg.setLineWidth(width)
             cg.setLineJoin(.round)
             for record in shapes {
-                guard record.id != editing, let worst = results[record.id]?.worst, let geometry = context.shapes.geometry(of: record.id) else { continue }
+                guard record.id != editing, let worst = results[record.id].flatMap({ unsaid($0, by: record, in: context.editor) }),
+                      let geometry = context.shapes.geometry(of: record.id) else { continue }
                 let ring = engine.rings.ring(of: record, geometry: geometry, in: context.shapes, standoff: context.editor.outlineGap,
                                              outset: context.tintedOutset(of: record.id))
                 // Where the shape is drawn, so the outline moves with a shaking shape.
@@ -742,6 +761,14 @@ struct ValidationOverlay: CanvasOverlay {
             run = (worst, path)
         }
         if let run { Self.fill(run.path, in: run.severity.color, on: cg) }
+    }
+
+    /// The worst of the issues a shape doesn't say itself (`IssuesSaid`).
+    private func unsaid(_ result: ValidationResult, by record: AnyShapeRecord, in editor: CanvasEditor) -> Severity? {
+        guard let worst = result.worst else { return nil }
+        let said = editor.registry.contributions(to: IssuesSaid.self, for: record.kind)
+        guard !said.isEmpty else { return worst }
+        return result.issues.lazy.filter { issue in issue.severity.shows && !said.contains { $0.say(record, issue, editor) } }.map(\.severity).max()
     }
 
     private static func fill(_ path: CGPath, in color: NSColor, on cg: CGContext) {

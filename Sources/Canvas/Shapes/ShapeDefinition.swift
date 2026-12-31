@@ -29,6 +29,10 @@ public struct ShapeGeometry: Sendable {
     /// its edge and the way out of it there. A connector drawn level (an arrow with an end at a row) enters the shape at the one
     /// facing its other end; empty, at the side it meets. Kept with the rest, so it follows the shape and its parts.
     public var entries: [ShapeEntry]
+    /// Where a line from one of these shapes comes in, in place of `entries`, for a kind that gives each of those joined to it a place
+    /// of its own (a prompt's card, its skills' arrows one under another): nil for a kind that keeps none, empty for one that keeps them and
+    /// has none yet.
+    public var entriesFrom: [ShapeID: [ShapeEntry]]?
     /// The line a shape made of rows has of its own over them, in world units, for a kind with one (an API's server): it is the
     /// shape as a whole, as each row is its own. An end let go on it is at the shape, not a row, and a connector to the shape as a
     /// whole is aimed at it and drawn level, so it never comes in beside a row it says nothing of. Nil for a shape with none.
@@ -43,7 +47,8 @@ public struct ShapeGeometry: Sendable {
 
     public init(outline: [CGPoint], bounds: CGRect? = nil, isClosed: Bool = true, label: CGRect? = nil, labelLead: CGRect? = nil,
                 detail: (any Sendable)? = nil, parts: PartFrames = PartFrames(), entries: [ShapeEntry] = [], line: CGRect? = nil,
-                isMetLevel: Bool = false, isHidden: Bool = false) {
+                isMetLevel: Bool = false, isHidden: Bool = false, entriesFrom: [ShapeID: [ShapeEntry]]? = nil) {
+        self.entriesFrom = entriesFrom
         self.outline = outline
         self.bounds = bounds ?? CGRect(enclosing: outline)
         self.isClosed = isClosed

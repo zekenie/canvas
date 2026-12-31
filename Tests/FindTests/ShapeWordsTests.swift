@@ -196,4 +196,18 @@ import TestKit
         expectEqual(h.editor.texts(near: "zzzz", on: id, limit: 9), ["Shipping is free", "Returns within 30 days", "No refunds on gifts", "Returns"])
         expectEqual(h.editor.texts(near: "free", on: id, limit: 0), [])
     },
+    test("a shape's texts are read whole, each saying whether it names the shape, with no Find opened and on any board") {
+        let id = ShapeID()
+        let (h, says) = try saysHarness("Returns", ["Shipping is free\n  within 30 days", "No refunds"], id: id)
+        let whole = [ShownText(text: "Returns", isName: true), ShownText(text: "Shipping is free\n  within 30 days", isName: false),
+                     ShownText(text: "No refunds", isName: false)]
+        expectEqual(h.editor.shownTexts(of: id), whole)
+        says.name = ""
+        h.editor.find?.textsDidChange(of: [id])
+        expectEqual(h.editor.shownTexts(of: id), Array(whole.dropFirst()), "read again once they are said to have changed")
+        expectEqual(h.editor.shownTexts(of: ShapeID()), [])
+        let pockets = PocketFile(root: ["a plum"], inA: ["a fig"], inA1: ["a ripe pear"], inB: [])
+        let far = try findHarness(pockets.file)
+        expectEqual(far.editor.shownTexts(of: pockets.inA1[0].id), [ShownText(text: "a ripe pear", isName: false)])
+    },
 ])

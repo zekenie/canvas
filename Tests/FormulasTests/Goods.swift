@@ -112,6 +112,17 @@ struct TintFormulas: FormulaTarget {
     }
 }
 
+/// What a shape keeps a formula for, many times over: `$pick:a`, each of as many values as it comes to.
+struct PickFormulas: FormulaTarget {
+    static let name = "pick"
+    static let hasManySlots = true
+    static let holdsSeveral = true
+
+    func caption(of _: String) -> String { "picked" }
+    func typed(on _: AnyShapeRecord) -> FormulaValue? { nil }
+    func problem(with _: FormulaValue) -> FormulaProblem? { nil }
+}
+
 /// Stands for the shapes it cites, but none that is flagged: a link that ends at one ends at each of them.
 struct Buoy: BoxShapeProps {
     static let kind: ShapeKind = "buoy"
@@ -248,7 +259,10 @@ func goodsPlugin() -> Contributor {
                 }
             }
         }
-        registrar.forShapes(holding: Tint.self) { $0.takesFormula(TintFormulas()) }
+        registrar.forShapes(holding: Tint.self) {
+            $0.takesFormula(TintFormulas())
+            $0.takesFormula(PickFormulas())
+        }
         registrar.service { GoodsNames(editor: $0) }
     }
 }

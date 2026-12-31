@@ -36,9 +36,18 @@ public final class MentionContinuation: NSTextAttachment {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 }
 
+/// A character of a host's own thing that's in several, as a pill's name is: one thing to the person, which the caret steps over and an
+/// edit takes whole (`keepingPillsWhole`, `steppingOverPills`).
+@MainActor
+public protocol AttachmentPiece: NSTextAttachment {
+    /// Its place among the thing's characters, from 0, and how many they are.
+    var index: Int { get }
+    var length: Int { get }
+}
+
 /// Where a pill's name breaks, and what each of its pieces says.
 @MainActor
-enum MentionPieces {
+public enum MentionPieces {
     /// A name in pieces, in order.
     struct Broken: Equatable {
         var pieces: [String]
@@ -47,7 +56,7 @@ enum MentionPieces {
     }
 
     /// The name's words, as text breaks between them, each with the space after it: never none.
-    static func words(of label: String) -> [String] {
+    public static func words(of label: String) -> [String] {
         let text = label as NSString
         guard text.length > 0 else { return [""] }
         let tokens = CFStringTokenizerCreate(nil, text, CFRange(location: 0, length: text.length), kCFStringTokenizerUnitLineBreak, nil)
@@ -161,7 +170,7 @@ enum MentionPieces {
 extension NSAttributedString {
     /// The mention whose character, or one of whose pieces, is at `location`, and all of its characters.
     @MainActor
-    func mention(at location: Int) -> (pill: MentionAttachment, range: NSRange)? {
+    public func mention(at location: Int) -> (pill: MentionAttachment, range: NSRange)? {
         guard location >= 0, location < length else { return nil }
         let value = attribute(.attachment, at: location, effectiveRange: nil)
         let start: Int, pill: MentionAttachment
@@ -173,6 +182,66 @@ extension NSAttributedString {
         default: return nil
         }
         return (pill, NSRange(location: start, length: min(pill.length, length - start)))
+    }
+
+    /// Its characters with each pill's pieces as one: the offsets a `MentionReading`, `lineRects(of:)` and the text's
+    /// own runs count in.
+    @MainActor
+    public var foldingPills: String {
+        let folded = NSMutableString(string: string)
+        var pieces: [NSRange] = []
+        enumerateAttribute(.attachment, in: NSRange(location: 0, length: length)) { value, range, _ in
+            if value is MentionContinuation { pieces.append(range) }
+        }
+        for range in pieces.reversed() { folded.deleteCharacters(in: range) }
+        return folded as String
+    }
+
+    /// The characters of the thing one of whose is at `location`: a pill's, or a host's (`AttachmentPiece`).
+    @MainActor
+    public func thing(at location: Int) -> NSRange? {
+        if let mention = mention(at: location) { return mention.range }
+        guard location >= 0, location < length, let piece = attribute(.attachment, at: location, effectiveRange: nil) as? any AttachmentPiece,
+              location >= piece.index else { return nil }
+        return NSRange(location: location - piece.index, length: min(piece.length, length - location + piece.index))
+    }
+
+    /// A range with any pill it has part of whole in it.
+    @MainActor
+    public func keepingPillsWhole(_ range: NSRange) -> NSRange {
+        guard range.location != NSNotFound, range.length > 0 else { return range }
+        var whole = range
+        if let first = thing(at: range.location) { whole = NSUnionRange(whole, first) }
+        if let last = thing(at: NSMaxRange(range) - 1) { whole = NSUnionRange(whole, last) }
+        return whole
+    }
+
+    /// A selection asked for in place of `old`, with neither end inside a pill. By the keys, an end goes on the way it was
+    /// going, to the pill's far side, so a step over a pill is one press and a selection drawn back from one leaves it; by
+    /// the pointer, a selection that reaches into a pill has it.
+    @MainActor
+    public func steppingOverPills(_ range: NSRange, from old: NSRange, isPointing: Bool) -> NSRange {
+        guard range.location != NSNotFound else { return range }
+        /// The pill a place between two characters is inside of.
+        func pill(around place: Int) -> NSRange? {
+            guard let found = thing(at: place), found.location < place else { return nil }
+            return found
+        }
+        let end = NSMaxRange(range), oldEnd = NSMaxRange(old)
+        guard range.length > 0 else {
+            guard let inside = pill(around: end) else { return range }
+            return NSRange(location: end > old.location ? NSMaxRange(inside) : inside.location, length: 0)
+        }
+        var from = range.location, to = end
+        if let inside = pill(around: from) {
+            let leaves = !isPointing && end == oldEnd && from > old.location
+            from = leaves ? NSMaxRange(inside) : inside.location
+        }
+        if let inside = pill(around: to) {
+            let leaves = !isPointing && range.location == old.location && to < oldEnd
+            to = leaves ? inside.location : NSMaxRange(inside)
+        }
+        return NSRange(location: min(from, to), length: max(0, to - from))
     }
 }
 

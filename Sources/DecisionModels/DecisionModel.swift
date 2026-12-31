@@ -132,7 +132,8 @@ public struct DecisionModelError: Error, Equatable, Sendable {
         /// The task asking was cancelled.
         case cancelled
         /// A failure the service said in its own words that none of the others says (Claude Code's,
-        /// possibly empty).
+        /// possibly empty), or one of a language model's that only its words tell apart (a limit,
+        /// no credit).
         case other(String)
     }
 
@@ -158,6 +159,7 @@ public struct DecisionModelError: Error, Equatable, Sendable {
         case .malformedResponse: .malformedResponse
         case .cancelled: .cancelled
         case let .claudeCode(words): .other(words)
+        case .outOfCredit, .usageLimit, .modelUnavailable, .tooLong: .other(error.message)
         }
         self.init(failure, provider: provider)
     }

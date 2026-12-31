@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Programs
 import TestKit
 
@@ -17,14 +18,16 @@ import TestKit
     return url
 }
 
-@MainActor private func ran(_ executable: URL, _ arguments: [String] = [], input: String = "", in folder: URL, timeout: TimeInterval = 10) throws -> Result<ProgramOutput, ProgramFailure> {
+@MainActor private func ran(_ executable: URL, _ arguments: [String] = [], input: String = "", in folder: URL, timeout: TimeInterval = 10,
+                             idleTimeout: TimeInterval? = nil, onOutput: (@Sendable (Data) -> Void)? = nil) throws -> Result<ProgramOutput, ProgramFailure> {
     var result: Result<ProgramOutput, ProgramFailure>?
     Task { @MainActor in
         do throws(ProgramFailure) {
-            result = .success(try await Program.run(executable, arguments, input: Data(input.utf8), environment: Program.environment(for: executable), directory: folder, timeout: timeout))
+            result = .success(try await Program.run(executable, arguments, input: Data(input.utf8), environment: Program.environment(for: executable), directory: folder,
+                                                    timeout: timeout, idleTimeout: idleTimeout, onOutput: onOutput))
         } catch { result = .failure(error) }
     }
-    expect(spinRunLoop(until: { result != nil }))
+    expect(spinRunLoop(until: { result != nil }, timeout: 30))
     return try require(result)
 }
 
@@ -72,6 +75,38 @@ import TestKit
             expectEqual(String(decoding: output.stdout, as: UTF8.self), "hello")
             expectEqual(String(decoding: output.stderr, as: UTF8.self), "oops\n")
             expectEqual(output.status, 3)
+        }
+    },
+    test("what it writes is given as it comes, while it still runs, and is in its output too") {
+        try withFolder { folder in
+            // It writes the second line only once the first has been heard, so hearing it at the end would time out.
+            let go = folder.appending(path: "go", directoryHint: .notDirectory)
+            let tool = try script("echo first; while [ ! -f go ]; do sleep 0.05; done; echo second; echo aside >&2", in: folder)
+            let heard = OSAllocatedUnfairLock(initialState: Data())
+            let output = try ran(tool, in: folder, timeout: 20, onOutput: { chunk in
+                heard.withLock { $0.append(chunk) }
+                FileManager.default.createFile(atPath: go.path, contents: nil)
+            }).get()
+            expectEqual(String(decoding: heard.withLock { $0 }, as: UTF8.self), "first\nsecond\n", "its output, not its errors")
+            expectEqual(String(decoding: output.stdout, as: UTF8.self), "first\nsecond\n")
+        }
+    },
+    test("nothing is given once a run has been answered, though something it started writes on") {
+        try withFolder { folder in
+            let tool = try script("echo done; (sleep 4; echo late) &", in: folder)
+            let heard = OSAllocatedUnfairLock(initialState: Data())
+            _ = try ran(tool, in: folder, onOutput: { chunk in heard.withLock { $0.append(chunk) } }).get()
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 3))
+            expectEqual(String(decoding: heard.withLock { $0 }, as: UTF8.self), "done\n")
+        }
+    },
+    test("one that writes nothing for its idle time is stopped as timed out; one that keeps writing is let run past it") {
+        try withFolder { folder in
+            let quiet = try script("echo once; exec sleep 30", called: "quiet", in: folder)
+            guard case .failure(.timedOut) = try ran(quiet, in: folder, timeout: 25, idleTimeout: 0.5) else { expect(false, "it was let run"); return }
+            let busy = try script("for i in 1 2 3 4 5 6 7 8 9 10 11 12; do echo $i; sleep 0.25; done", called: "busy", in: folder)
+            let output = try ran(busy, in: folder, timeout: 25, idleTimeout: 2).get()
+            expectEqual(String(decoding: output.stdout, as: UTF8.self).split(separator: "\n").count, 12)
         }
     },
     test("one that runs past its time is stopped") {

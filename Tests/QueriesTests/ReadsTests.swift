@@ -90,7 +90,32 @@ let glossaryPlugin = Contributor(id: "glossary") { registrar in
                               read: { text, fact in fact.words[text] ?? text })
 }
 
+let echoType = "text/x-echo"
+
+/// Text read with whose it is.
+enum Echo {}
+extension Echo: ShapeProperty {
+    static let key: PropertyKey = "echo"
+    static var defaultValue: String? { nil }
+    static var keywords: PropertyKeywords<String> { PropertyKeywords().keywords(["contentMediaType": .string(echoType)]) }
+}
+
 @MainActor let readsTests = Suite("What a word reads", [
+    test("a format is told whose text it reads, wherever the text is read: compared, looked in and in a row") {
+        let says = [id(1): "zebra", id(2): "lion"]
+        let h = try choresHarness(plugins: queryPlugins(names: true, words: false, more: [Contributor(id: "echo") { registrar in
+            registrar.declare(Echo.self)
+            registrar.optIn(Chore.self, to: Echo.self)
+            registrar.queryTextFormat(mediaType: echoType, describes: "* reads as the shape's own word", reads: .file, prepare: { _ in says },
+                                      readOf: { text, shape, says in text.replacing("*", with: says[shape] ?? "?") })
+        }]))
+        h.editor.transact { transaction in for shape in [id(1), id(2)] { transaction.update(shape) { $0[Echo.self] = "a *" } } }
+        expectEqual(try matched(#"chore[echo="a lion"]"#, on: h), [id(2)])
+        expectEqual(try matched(#":contains("a zebra")"#, on: h), [id(1)])
+        expectEqual(try matched(#"chore[echo*="*"]"#, on: h), [])
+        expectEqual(try answer(#"chore[echo]"#, on: h).rows.map { $0.properties?["echo"] }, ["a zebra", "a lion"])
+        expect(try plan(#":contains("x")"#, on: h).readsOnlyTheFile)
+    },
     test("a plan says which of its words read the editor, in the order the query uses them, and whether it reads only the file") {
         let h = try wiresHarness()
         let cases: [(query: String, words: [String])] = [

@@ -38,7 +38,7 @@ private func at(_ x: CGFloat, _ y: CGFloat, _ size: CGSize = note) -> CGRect { C
 @MainActor private func link(_ from: ShapeID, _ to: ShapeID) -> AnyShapeRecord { AnyShapeRecord(ShapeRecord(id: ShapeID(), Link(from: from, to: to))) }
 
 @MainActor private func harness(_ records: [AnyShapeRecord], view: CGSize?) throws -> EditorHarness {
-    let h = try EditorHarness(plugins: [FixturesPlugin(), CorralsPlugin(), LinksPlugin(), PilesPlugin(), FreezingPlugin(), TopologyPlugin(), DrawPlugin(), LinesPlugin()],
+    let h = try EditorHarness(plugins: [FixturesPlugin(), CorralsPlugin(), TraysPlugin(), LinksPlugin(), PilesPlugin(), FreezingPlugin(), TopologyPlugin(), DrawPlugin(), LinesPlugin()],
                               file: CanvasFile(root: CanvasDocument(shapes: records)))
     if let view { h.editor.viewportDidResize(to: view) }
     return h
@@ -74,6 +74,13 @@ private struct Shuffled: RandomNumberGenerator {
 }
 
 @MainActor let nearestTests = Suite("The nearest spot", [
+    test("in a container that keeps a strip clear along its foot, never over the strip") {
+        let k = ShapeID(), edge = at(0, 0, CGSize(width: 340, height: 560)), held = box(at(40, 40), in: k)
+        expectEqual(try landed([corral(k, edge), held], from: at(40, 40))?.rect, at(40, 320), "below it, with no strip")
+        let tray = AnyShapeRecord(ShapeRecord(id: k, Tray(edge)))                       // its strip from 520 to 560
+        let spot = try require(try landed([tray, held], from: at(40, 40))?.rect)
+        expect(!spot.intersects(edge), "past its edge, with no room above the strip: \(spot)")
+    },
     test("on a board with nothing else: right of it, below, left, then the corners, in the rows and columns those start; then, the view full, over it") {
         let middle = at(520, 280), view = CGRect(x: 0, y: 0, width: 1300, height: 800)
         let made = try run(8, [box(middle)], from: middle)

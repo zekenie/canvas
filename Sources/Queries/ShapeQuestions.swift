@@ -51,7 +51,7 @@ extension QueryState {
             for type in question.plan.uses.textFormats {
                 guard let format = vocabulary.textFormats[type] else { continue }
                 let prepared = format.prepare(preparation)
-                formats[type] = { format.read($0, prepared) }
+                formats[type] = { format.read($0, record.id, prepared) }
             }
         }
         func read(_ attribute: QueryVocabulary.AttributeEntry) -> JSONValue? {

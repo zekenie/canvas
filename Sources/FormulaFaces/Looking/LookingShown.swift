@@ -167,7 +167,7 @@ extension FormulaLooking {
     private func drive() {
         guard frame == nil, fade != nil || pillOpening < 1 else { return }
         frame = editor.scheduler.schedule(after: FacesStyle.fadeFrame) { [weak self] in
-            guard let self else { return }
+            guard let self, editorIfOpen != nil else { return }
             frame = nil
             if let fade, elapsed(since: fade.start) >= 1 { self.fade = nil }
             editor.setNeedsDisplay()

@@ -138,6 +138,26 @@ Called Search, placed by the Search tool
 
 **via**: `reference` (needs `public`) can stand for it
 
+## `prompt-card`
+
+Called Prompt, placed by the Prompt tool
+
+- **size**: `360x46`
+- **named**: `named`
+
+| attribute | takes |
+|---|---|
+| `effort` | text |
+| `locked` | true\|false |
+| `models` | JSON [text] |
+| `picks` | true\|false |
+| `private` | true\|false |
+| `text` | text (@[Title] mentions) |
+
+**edges**: none
+
+**via**: `reference` (needs `public`) can stand for it
+
 ## `pull-request`
 
 Called Pull Request, placed by the Pull Request tool
@@ -189,6 +209,45 @@ Called Repository, placed by the Repository tool
 | `private` | true\|false |
 | `says` | text (≤ 48) |
 | `saysAbout` | text |
+
+**edges**: none
+
+**via**: `reference` (needs `public`) can stand for it
+
+## `skill`
+
+Called Skill, placed by the Skill tool
+
+- **size**: `468x240`
+- **smallest**: `240x120`; a `size:` under it is refused
+- **holds**: `shapes`; `in "X"` names it
+- **named**: `named`
+
+| attribute | takes |
+|---|---|
+| `asks` | text |
+| `locked` | true\|false |
+| `private` | true\|false |
+
+| edges leave by | channels |
+|---|---|
+| right | `skill-try`, `calls` |
+
+**via**: `reference` (needs `public`) can stand for it
+
+## `skill-file`
+
+Called Skill File
+
+- **size**: `420x100`
+- **named**: `named`
+
+| attribute | takes |
+|---|---|
+| `formulas` | JSON {…} (a formula for each value; on a type, for every shape of it) |
+| `locked` | true\|false |
+| `private` | true\|false |
+| `text` | text |
 
 **edges**: none
 

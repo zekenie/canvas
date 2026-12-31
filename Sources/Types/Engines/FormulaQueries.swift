@@ -24,8 +24,8 @@ final class FormulaQueries {
     /// The properties that take a formula, by what a query calls them (`color`) and the name their answers move under (`$color`): a test
     /// of one reads what a formula gave a shape where it holds none.
     static func properties(in registry: Registry) -> [String: String] {
-        Dictionary(registry.contributions(to: FormulaTargets.self).map { target in
-            let slot = type(of: target.value).slot
+        Dictionary(registry.namedFormulaTargets.map { target in
+            let slot = type(of: target).slot
             return (String(slot.dropFirst()), slot)
         }, uniquingKeysWith: { first, _ in first })
     }

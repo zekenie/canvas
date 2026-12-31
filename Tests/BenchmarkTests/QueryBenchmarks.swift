@@ -11,6 +11,7 @@ import GitHub
 import LanguageModels
 import Locking
 import Mentions
+import Prompts
 import Queries
 import QueryCommands
 import QueryLanguage
@@ -1066,8 +1067,9 @@ let rowsListed = 10_000
         var plugins = shippedPlugins(pasteboard)
         let first = try require(plugins.firstIndex { $0.id == .queries }), last = try require(plugins.firstIndex { $0.id == .queryCommands })
         plugins.removeSubrange(first...last)
-        // And the kits' words for agents and what GitHub says, which fill Queries' points from after the kits.
-        plugins.removeAll { [.engineeringAgents, .engineeringTypes, .gitHubValues].contains($0.id) }
+        // And the kits' words for agents and what GitHub says, which fill Queries' points from after the kits, and the Prompt kit, whose
+        // pulled lines are formulas.
+        plugins.removeAll { [.engineeringAgents, .engineeringTypes, .gitHubValues, .promptKit, .prompts, .promptFind, .promptAgents].contains($0.id) }
         let without = try Registry(plugins: plugins)
         expect(!without.answersQueries && shipped.answersQueries)
         for size in sizes {
@@ -1163,8 +1165,10 @@ let rowsListed = 10_000
     test("containers cost a query what they hold: a board whose shapes are all held two deep within the scan's, the walks' and the rows' budgets, and one without them what it did beside a kind that holds shapes") {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
-        // The shipped list without frames and the engineering kit (its databases), so with no kind that holds shapes, and as it ships.
-        let bare = try Registry(plugins: shippedPlugins(pasteboard).filter { ![.framing, .engineering, .engineeringFind, .engineeringTypes, .engineeringAgents].contains($0.id) })
+        // The shipped list without frames, the engineering kit (its databases) and the Prompt kit (its skills), so with no kind that holds shapes, and as it ships.
+        let bare = try Registry(plugins: shippedPlugins(pasteboard).filter {
+            ![.framing, .engineering, .engineeringFind, .engineeringTypes, .engineeringAgents, .promptKit, .prompts, .promptFind, .promptAgents].contains($0.id)
+        })
         let shipped = try Registry(plugins: shippedPlugins(pasteboard))
         let holding = try Registry(plugins: shippedPlugins(pasteboard) + [CorralsPlugin()])
         let scan = #"\#(StickyNote.kind.rawValue)[text*="note" i]:not(:inside(*))"#

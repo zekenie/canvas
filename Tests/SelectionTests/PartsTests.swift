@@ -89,6 +89,35 @@ import TestKit
 }
 
 @MainActor let partsTests = Suite("Parts of a shape", [
+    test("what the focused part lights is known to whoever draws what's pointed at, until the focus goes") {
+        let h = try EditorHarness(plugins: [KeyboardPlugin(), SelectionPlugin(), FixturesPlugin(), Contributor(id: "lights") { registrar in
+            registrar.forShapes(adopting: .box) { box in
+                box.shapeParts { editor, shape in
+                    [ShapePart(id: "about", title: "About", rect: shape.box ?? .zero, lights: editor.document.shapes.map(\.id).filter { $0 != shape.id }) { _ in }]
+                }
+            }
+        }])
+        let a = h.add(Box(CGRect(x: 0, y: 0, width: 80, height: 60))), b = h.add(Box(CGRect(x: 200, y: 0, width: 80, height: 60)))
+        h.editor.selection = a
+        expectEqual(h.editor.focusedPartLights, [])
+        expect(h.editor.focusPart("about", of: a))
+        expectEqual(h.editor.focusedPartLights, [b])
+        h.editor.selection = b
+        expectEqual(h.editor.focusedPartLights, [])
+    },
+    test("a plugin puts the focus on a part of a shape: the shape selected, the part's ring, and a press of it by Return") {
+        let w = try PartsWindow()
+        expect(w.editor.focusPart("left", of: w.a))
+        expectEqual(w.editor.selectedShapeIDs, [w.a])
+        expectEqual(w.editor.focusedPart?.title, "Left")
+        expect(w.editor.pressFocusedPart())
+        expectEqual(w.log.pressed, ["Left"])
+        // No such part, on this shape or another: nothing moves.
+        expect(!w.editor.focusPart("nothing", of: w.b))
+        expect(!w.editor.focusPart("right", of: w.b), "a box too narrow for it")
+        expectEqual(w.editor.selectedShapeIDs, [w.a])
+        expectEqual(w.editor.focusedPart?.title, "Left")
+    },
     test("⌥Tab focuses the first part in reading order, ⌥⇧Tab the last; ⌥Tab and ⌥⇧Tab step round the parts, each undoing the other, every part shown") {
         let w = try PartsWindow()
         let walk = w.walk()
@@ -180,6 +209,21 @@ import TestKit
         walk.press(.optionBackTab)
         expectEqual(walk.focus.id, "canvas/A/Handle")
         expect(w.editor.cameraTarget.toWorld(w.editor.unobscuredViewport).contains(handle), "brought into view")
+    },
+    test("a part as wide as its shape is lit whole, its ring inside it: nothing is drawn outside its rect") {
+        let stretch = CGRect(x: 100, y: 120, width: 200, height: 40)
+        let h = try EditorHarness(plugins: [KeyboardPlugin(), SelectionPlugin(), FixturesPlugin(), Contributor(id: "a-stretch") { registrar in
+            registrar.shapeParts(on: Box.self, named: "stretch") { _, _ in [ShapePart(id: "stretch", title: "Stretch", rect: stretch, isStretch: true) { _ in }] }
+        }])
+        let box = h.add(Box(CGRect(x: 100, y: 100, width: 200, height: 160))), size = CGSize(width: 800, height: 500)
+        h.editor.selection = box
+        let selected = renderBitmap(h.editor, size: size)
+        expect(h.editor.focusPart("stretch", of: box))
+        let focused = renderBitmap(h.editor, size: size)
+        let inside = h.editor.camera.toView(stretch.insetBy(dx: 8, dy: 8))
+        expectEqual(changedPixels(selected, focused, in: inside), Int(inside.width * inside.height), "all of it")
+        expectEqual(changedPixels(selected, focused, in: CGRect(x: 90, y: 162, width: 220, height: 90)), 0)
+        expectEqual(changedPixels(selected, focused, in: CGRect(x: 90, y: 90, width: 220, height: 29)), 0)
     },
     test("the ring goes where its shape is drawn, as a shake or a glide carries the shape and its chips") {
         let w = try PartsWindow()

@@ -90,7 +90,12 @@ struct EntryKey: Hashable {
 @MainActor
 public struct ContextMenuContribution {
     let entries: [ErasedEntry]
+    /// Whether a point is over the part of a shape its items are for (`contextMenu(_:overPart:)`); nil: they're for the shape.
+    var isOverPart: MenuPartTest?
 }
+
+/// Whether a point (world units) is over a part of a shape that has a menu of its own.
+public typealias MenuPartTest = @MainActor (ShapeID, CGPoint, CanvasEditor) -> Bool
 
 /// An item or submenu over any record: hidden for a record it can't read. A class, so the items one
 /// contribution gives several shapes can tell they're the same (a `perform` then runs once).
@@ -101,6 +106,8 @@ final class ErasedEntry {
     let isShown: @MainActor (AnyShapeRecord) -> Bool
     /// What the editor is asked besides, for a shape (`MenuItem`'s `shownIn`); nil, nothing.
     let isShownIn: (@MainActor (ShapeID, CanvasEditor) -> Bool)?
+    /// What it's called over one shape (`MenuItem`'s `titledFor`).
+    let titledFor: (@MainActor (ShapeID, CanvasEditor) -> String?)?
     let content: Content
     let stepName: String?
     let systemImage: String?
@@ -134,6 +141,7 @@ final class ErasedEntry {
         let shown = entry.isShown
         isShown = { read($0).map(shown) ?? false }
         isShownIn = entry.isShownIn
+        titledFor = entry.titledFor
         switch entry.content {
         case .item(let isEnabled, let isChecked, let action):
             var checked: (@MainActor (AnyShapeRecord) -> Bool)?
@@ -225,6 +233,19 @@ extension PluginRegistrar {
     /// Items for a kind another plugin registers. Typed as the kind's own.
     public mutating func contextMenu<P: ShapeProps>(_: P.Type, @MenuBuilder<P> _ items: () -> [MenuEntry<P>]) {
         contribute(ContextMenuContribution(P.self, items()), to: ShapeContextMenus.self, for: .kind(P.kind))
+    }
+
+    /// Items for a part of a kind's shape (one turn of a talk): a menu opened over one, where `isOver` says so, lists what that part can
+    /// do and nothing of the shape's, whoever's items those are, as long as one of these applies. Anywhere else they're items of the shape's
+    /// like any other, so one that only makes sense for a part runs a command whose rule says so.
+    ///
+    ///     registrar.contextMenu(Talk.self, overPart: { talk, point, editor in editor.turn(at: point, of: talk) != nil }) {
+    ///         MenuItem(command: .deleteTurn)
+    ///     }
+    public mutating func contextMenu<P: ShapeProps>(_: P.Type, overPart isOver: @escaping MenuPartTest, @MenuBuilder<P> _ items: () -> [MenuEntry<P>]) {
+        var contribution = ContextMenuContribution(P.self, items())
+        contribution.isOverPart = isOver
+        contribute(contribution, to: ShapeContextMenus.self, for: .kind(P.kind))
     }
 
     /// Items over an added property's value, on the shapes of every kind that holds it, whatever its

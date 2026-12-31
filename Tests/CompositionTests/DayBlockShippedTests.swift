@@ -8,6 +8,7 @@ import Frames
 import Geometry
 import GitHub
 import Mentions
+import Prompts
 import Scheduling
 import Selection
 import StickyNotes
@@ -98,6 +99,38 @@ private let dayStart: Date = {
 }()
 
 @MainActor let dayBlockShippedTests = Suite("Time set aside on a day, as shipped", [
+    test("over empty hours nothing says a block would be made of what a skill keeps; a note over a skill's page there goes to the page") {
+        let desk = try BlockDesk(), editor = desk.editor
+        editor.turn(PromptKit.self, on: true)
+        var skill = ShapeRecord(Skill(frame: CGRect(x: desk.meeting.minX - 700, y: desk.meeting.minY, width: 400, height: 300)))
+        skill[TitleProperty.self] = "tidy"
+        editor.transact { transaction in
+            transaction.insert(skill)
+            transaction.addFile(SkillFile(frame: CGRect(x: desk.meeting.minX - 676, y: desk.meeting.minY + 40, width: 340, height: 100), text: "# Hi\n"),
+                                at: .main, to: skill.id)
+        }
+        editor.undoHistory.seal()
+        desk.desk.h.wait(60)
+        let main = try require(SkillContents(of: skill.id, on: editor.document)?.main?.id), was = editor.document[main]?.box
+        try desk.drag(main, to: desk.at(16.5), release: false)
+        expectEqual(editor.makesOnDrop, false, "no block is offered of what will go back")
+        desk.desk.h.release()
+        desk.desk.h.wait(400)
+        expectEqual(editor.document[main]?.box, was)
+        expectEqual(editor.document.shapes.filter { $0.kind == Subboard.kind }.count, 0)
+        // The skill itself lies on the hours as a container does, and a note over its page there is the page's.
+        editor.transact { $0.translate([skill.id], by: desk.at(16) - (editor.document[skill.id]?.box?.origin ?? .zero)) }
+        editor.undoHistory.seal()
+        desk.desk.h.wait(60)
+        let note = desk.note("warmly", CGPoint(x: desk.meeting.minX - 600, y: desk.meeting.minY))
+        let over = try require(editor.shapeContext.frame(of: main))
+        try desk.drag(note, to: CGPoint(x: over.midX, y: over.maxY - 8), release: false)
+        expectEqual([editor.makesOnDrop, editor.hintedShapeID == main], [false, true])
+        desk.desk.h.release()
+        desk.desk.h.wait(400)
+        expectEqual(editor.document.shapes.filter { $0.kind == Subboard.kind }.count, 0)
+        expect(editor.document[main]?.typed(as: SkillFile.self)?.props.text.contains("<!--pull:") == true, editor.document[main]?.typed(as: SkillFile.self)?.props.text ?? "")
+    },
     test("a block drawn on empty hours, double-clicked there or made of a note let go there is named as it lands; Escape takes an empty one back") {
         let desk = try BlockDesk(), editor = desk.editor
         @MainActor func boards() -> [ShapeID] { editor.document.shapes.filter { $0.kind == Subboard.kind }.map(\.id) }

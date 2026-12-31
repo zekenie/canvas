@@ -29,6 +29,18 @@ In the guide, `docs/plugin-system.md`: [Undo](../plugin-system.md#undo).
   a commit from elsewhere end it as they end any kept step, and the card's next commit opens another;
   `seal()` and `BoardWindow`'s mouse-downs and key moves do not end it, an action beginning, any other commit, a save (`breakStep`) and the card closing do,
   and undo closes the card first, so the step undone is the card's; a keyed commit inside a press or a group is that action's step), or else one commit.
+  `undoHistory.joiningNewest { … }` puts what follows from the newest step, worked out later than it closed, in that step (the room that lines pulled
+  into a page take once they're found: [prompts](prompts.md)); it answers false and runs nothing in an action, with something to redo,
+  or after an undo, a redo or a save, so it never makes a step or takes one away; whose the step is (`byAgent`) stays.
+  `undoHistory.follow(mark, as: name) { … }` puts what follows from one particular step in it: `mark` is that step's `stepMark`, read while it was
+  being done. It joins the step while that's the open one or the newest, and else is a step of its own called `name` (an answer's room, after
+  something else was done: [prompts](prompts.md)). Under a step somebody has under way (words typed, a run of nudges) it goes beneath that, which
+  stays open; the body must write none of its shapes (`shapesUnderWay`). It answers the mark of the step it went into; nil in an action or with
+  something to redo.
+  What had to wait for that step names it (`follow(_:beneath:)`): once it has closed, still newest and over `mark`'s, the body's moves and resizes
+  go into `mark`'s step under it, and what the newest had written too is moved as far from where that step found it, so undoing the newest
+  leaves it where the body put it.
+  A step open for more of the same (an editing session's own, a run of nudges) is the newest and goes on after; one closed before the editing's end is too.
   What a step finishes with: `undoHistory.finishing(key) { … }` (public; `willFinish(key)` asks) runs a body as the step open now closes,
   whatever closes it (a held key let go, another action, Undo, another board shown, a save),
   as an action of that step (`close()` makes the holder `.action` and the depth one deeper around it), so its commits are the step's last;
@@ -114,6 +126,19 @@ In the guide, `docs/plugin-system.md`: [Undo](../plugin-system.md#undo).
   A run of commits that ends with the value it began with is dropped like any step that ends where it began,
   and undo and redo say `fileValues` in their `ChangeSet` with `restoredStep`.
 
+- A file value that says `isUndone` false (`FileProperty.isUndone`: what the app was answered, which no one typed) is set the same way, and is no step's.
+  The builder passes it over (`DocumentDelta.Builder(board:outsideUndo:)`, the registry's `fileValuesOutsideUndo`), so a step it was set in with other
+  changes holds those and not it, and a transaction that changed nothing else calls neither `willCommit` nor `didCommit`:
+  no step opens or is added to (a typing step, a run under a key and what there is to redo all stay).
+  Its one trace in the history is what any transaction leaves: a step that finishes with something (`finishing`) closes first (`willTransact`),
+  so a held arrow key's nudges written across are two steps.
+  A service asking `finishing` as it hears such a commit has no step of it to take what it asks.
+  `isAt`, `changes(restoring:)`, `restore` and `adopt` go by the file as the state has it with these values as they are now
+  (`keepingValuesOutsideUndo`), except those a rehearsal itself wrote, which `adopt` takes in, again as no step's.
+  Every commit that changes one says `UndoEvent.keptOutside` to the host, which counts the board edited (`BoardDocument`).
+  Until a save that took it is over, an undo or a redo there counts as another change, never as one taken back:
+  saved, written, then a step from before the save undone would else count to nothing, and neither would be saved.
+  CanvasTests' "File values outside undo" and CanvasUITests' "Documents and values outside undo" hold it.
 - A row typed in a note that is one (Types' rows editor) commits through the field writer, `transact(name, coalescing: FieldRunKey)`,
   which is no editing view's commit: it ends the words' `Typing` step (the editing session's step) and opens a run named for the field (`Change Email`),
   which Tab to another row, `seal()` (a click, the keyboard changing owner) or any other commit ends; the next word typed opens another `Typing` step.
@@ -123,7 +148,8 @@ In the guide, `docs/plugin-system.md`: [Undo](../plugin-system.md#undo).
 - What comes from outside the file (`editor.fromOutside { }`, a calendar's meetings): its commits (`ChangeSet.fromOutside`, `byItself` too)
   make no step, clear no redo and mark nothing edited (`worthSaving:` saves the file for them all the same, [boards on disk](boards-on-disk.md)),
   and only run while `editor.canTakeFromOutside` (a precondition).
-  The history takes each in (`UndoHistory.takeIn`, `OutsideNews`, `DocumentDelta.swift`): every step, the open one and the last run are rebased
+  The history takes each in (`UndoHistory.takeIn`, `OutsideNews`, `DocumentDelta.swift`): every step, the open one, the last run and what
+  `joiningNewest` and `follow` go on with are rebased
   as though the file had always been so.
   A step is what differs between two moments of the file, so the file is taken back through the steps to undo and on through those to redo,
   has the news put in it at each moment (`OutsideNews.taken(into:)`), and each step is made again of what differs then
@@ -135,7 +161,7 @@ In the guide, `docs/plugin-system.md`: [Undo](../plugin-system.md#undo).
   and one the outside only wrote stays on the board that file has it on, as does one taken to a board that file hasn't.
   `AnyShapeRecord.takingIn(_:over:)` does it part by part: the box's x, y, width and height each, the other props whole, each added value,
   meta, the stacking key and the container. A part a step had as the commit found it becomes what the commit left; one somebody changed stays.
-  So a card a meeting's move carried along still undoes to the slot it was given, and a step left with nothing is dropped (`lastRun` with it).
+  So a card a meeting's move carried along still undoes to the slot it was given, and a step left with nothing is dropped (`lastRun` and the newest with it).
   What stays on a board lets go of what the outside takes from it, and what is taken of what stays: a binding, or a container.
   A commit that would take out of the file a board a step was made on or reached commits nothing; `undoHistory.needsBoard(of:)` asks ahead,
   for the card's board and every board under it, an empty one too.

@@ -29,6 +29,63 @@ import TestKit
         h.settle()
         expectEqual(h.lit, [Lit(.into, 0, [a, l])])
     },
+    test("something typed lets go of what the pointer rests on until it moves, on the canvas and off it; an agent's change doesn't") {
+        let a = ShapeID(), b = ShapeID(), c = ShapeID(), l = ShapeID()
+        let h = try neighborHarness(CanvasFile(root: board(box(a, at: CGPoint(x: 100, y: 100)), box(b, at: CGPoint(x: 400, y: 100)), box(c, at: CGPoint(x: 400, y: 400)), link(l, a, b))))
+        var types = false, y: CGFloat = 400
+        h.editor.typing = { types }
+        // A commit as each letter's is, to a shape the reach has nothing of.
+        @MainActor func write(byAgent: Bool = false) {
+            y += 1
+            h.editor.transact { transaction in
+                transaction.byAgent = byAgent
+                transaction.update(c) { $0.box?.origin.y = y }
+            }
+            h.wait(0)
+        }
+        let lit = [Lit(.out, 0, [b, l])]
+        h.move(to: CGPoint(x: 110, y: 110))
+        h.settle()
+        write()
+        expectEqual(h.reach.subject?.shape, a, "no one types: a change made any other way")
+        types = true
+        write(byAgent: true)
+        expectEqual(h.reach.subject?.shape, a)
+        write()
+        expectEqual(h.reach.subject?.shape, nil)
+        h.wait(150)
+        expectEqual(h.lit, [], "gone as when the pointer leaves")
+        expect(!h.reach.dims)
+        write()
+        h.move(to: CGPoint(x: 110, y: 110))
+        h.settle()
+        expectEqual(h.lit, [], "still there")
+        h.move(to: CGPoint(x: 112, y: 110))
+        h.settle()
+        expectEqual(h.lit, lit, "moved, on the same shape, the text still open")
+        // What comes under it as it rests isn't hovered either.
+        h.move(to: CGPoint(x: 300, y: 300))
+        h.settle()
+        write()
+        h.editor.hovered = a
+        h.settle()
+        expectEqual(h.reach.subject?.shape, nil)
+        h.move(to: CGPoint(x: 110, y: 112))
+        h.settle()
+        expectEqual(h.lit, lit)
+        // Off the canvas, on a row of a list: the next row is a move.
+        let nest = Nest(), rows = try neighborHarness(nest.file)
+        rows.editor.typing = { true }
+        rows.editor.hoveredElsewhere = nest.x
+        rows.settle()
+        expectEqual(rows.reach.subject?.shape, nest.x)
+        rows.editor.transact { $0.update(nest.s) { $0.box?.origin.x += 1 } }
+        rows.wait(150)
+        expectEqual(rows.lit, [])
+        rows.editor.hoveredElsewhere = nest.y
+        rows.settle()
+        expectEqual(rows.reach.subject?.shape, nest.y)
+    },
     test("a shape hovered elsewhere is the subject, its card faint and never lit; on the board shown it's the hover that is") {
         let nest = Nest()
         let h = try neighborHarness(nest.file)

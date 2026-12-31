@@ -68,6 +68,9 @@ public struct CaretListItem: Equatable {
     /// Whether a detail too long for its room is cut at its start, with "…" there, not at its end: a path
     /// ("Alpha › Beta") is told by the container its shape is in, which is last.
     public var detailTruncatesHead: Bool
+    /// How many of the detail's first characters keep their room beside a title too long for the row, which has the rest: a board's name, before
+    /// words that are only a taste. nil: the detail keeps its share of the row, whatever it says.
+    public var detailKeeps: Int?
     /// Where the shape is, as steps, when the detail is an address: the row folds it in the room it has
     /// (`PlaceFold`, as the pill's line and the table of contents' rows do) and draws it after `detail`'s lead,
     /// in place of `detail`, which stays what the row says and is searched by.
@@ -89,12 +92,21 @@ public struct CaretListItem: Equatable {
     /// An action rather than words to put in ("New type Problem"): what Return picks in a list that picks only actions
     /// on Return (`CaretList.returnPicks`, `.actionsOnly`).
     public var isAction: Bool
+    /// A row that is a setting, on or off, drawn with a switch at its trailing end, in place of a detail; nil for a row that is none.
+    /// Picking it is the owner's to turn it over.
+    public var isSwitchOn: Bool?
+    /// A row that is one of several to choose, ticked or not: the tick stands where a symbol would, in its place, and its room is kept where it's
+    /// off, so the titles line up. Off, nothing is drawn, highlighted or not. nil for a row that is none.
+    public var isTicked: Bool?
 
     /// `spoken` nil: the title, then the detail ("type, keyword").
     public init(_ title: String, matched: [Range<Int>] = [], font: NSFont? = nil, symbol: String? = nil, tint: NSColor? = nil,
-                detail: String? = nil, detailMatched: [Range<Int>] = [], detailDimmed: [Range<Int>] = [], detailTruncatesHead: Bool = false, place: CaretPlace? = nil,
+                detail: String? = nil, detailMatched: [Range<Int>] = [], detailDimmed: [Range<Int>] = [], detailTruncatesHead: Bool = false, detailKeeps: Int? = nil,
+                place: CaretPlace? = nil,
                 trailingSymbol: String? = nil, separated: Bool = false,
-                chip: NSColor? = nil, chipInk: NSColor? = nil, spoken: String? = nil, isAction: Bool = false) {
+                chip: NSColor? = nil, chipInk: NSColor? = nil, spoken: String? = nil, isAction: Bool = false, isSwitchOn: Bool? = nil, isTicked: Bool? = nil) {
+        self.isSwitchOn = isSwitchOn
+        self.isTicked = isTicked
         self.title = title
         self.matched = matched
         self.font = font
@@ -104,6 +116,7 @@ public struct CaretListItem: Equatable {
         self.detailMatched = detailMatched
         self.detailDimmed = detailDimmed
         self.detailTruncatesHead = detailTruncatesHead
+        self.detailKeeps = detailKeeps
         self.place = place
         self.trailingSymbol = trailingSymbol
         self.separated = separated
@@ -112,6 +125,9 @@ public struct CaretListItem: Equatable {
         self.spoken = spoken ?? detail.map { "\(title), \($0)" } ?? title
         self.isAction = isAction
     }
+
+    /// Whether room is kept before the title, for a symbol or a tick.
+    var hasLead: Bool { symbol != nil || isTicked != nil }
 }
 
 /// How big a caret list is: its owner's, since each list has its own (the `@` picker's rows are
@@ -119,14 +135,17 @@ public struct CaretListItem: Equatable {
 /// `TextEditingStyle`'s. Points, the same at any zoom.
 public struct CaretListMetrics: Equatable, Sendable {
     public var width: CGFloat
+    /// How wide it may grow for a row that `width` would cut, which it then stays while it's open; nil: it's `width` whatever its rows say.
+    public var widest: CGFloat?
     public var rowHeight: CGFloat
     /// How many rows show at once: the list scrolls past them, and a page moves this many.
     public var rowsShown: Int
     /// Between the anchor's line and the list.
     public var offset: CGFloat
 
-    public init(width: CGFloat, rowHeight: CGFloat, rowsShown: Int, offset: CGFloat) {
+    public init(width: CGFloat, widest: CGFloat? = nil, rowHeight: CGFloat, rowsShown: Int, offset: CGFloat) {
         self.width = width
+        self.widest = widest
         self.rowHeight = rowHeight
         self.rowsShown = rowsShown
         self.offset = offset
@@ -165,19 +184,27 @@ public final class CaretList {
     public init(metrics: CaretListMetrics, rows: [CaretListRow] = []) {
         self.metrics = metrics
         self.rows = rows
-        highlighted = rows.firstIndex { $0.item != nil }
+        highlighted = firstByItself
     }
 
     /// Lists `rows`, the first item highlighted, or the item at `highlighting` (a row the owner says is the default: an action
     /// nothing else listed is called so). Where Return does only actions (`.actionsOnly`), one nobody said is the default is
     /// never highlighted by itself, so Return is the text's until the person goes to it (↓, the pointer): a list of nothing
-    /// else opens with none highlighted.
+    /// else opens with none highlighted. Nor is a switch in any list: it's set beside what's listed, and matches nothing typed.
     public func setRows(_ rows: [CaretListRow], highlighting: Int? = nil) {
         self.rows = rows
         highlighted = highlighting.flatMap { rows.indices.contains($0) && rows[$0].item != nil ? $0 : nil }
-            ?? rows.firstIndex { row in row.item.map { returnPicks == .always || !$0.isAction } ?? false }
+            ?? firstByItself
         onChange?()
     }
+
+    /// The row highlighted with nobody going to it.
+    private var firstByItself: Int? {
+        rows.firstIndex { row in row.item.map { $0.isSwitchOn == nil && (returnPicks == .always || !$0.isAction) } ?? false }
+    }
+
+    /// How tall its rows are, as many as show at once.
+    var shownHeight: CGFloat { CGFloat(min(max(rows.count, 1), metrics.rowsShown)) * metrics.rowHeight }
 
     /// The highlighted row's item.
     public var highlightedItem: CaretListItem? { highlighted.flatMap { rows[$0].item } }

@@ -9,6 +9,8 @@ import TestKit
 /// The view's size in these tests: a board starts showing the world from 0, 0 to 1000, 700.
 private let view = CGSize(width: 1000, height: 700)
 
+@MainActor private final class Said { var words: [String] = [] }
+
 /// The keyboard, the selection and the fixtures, in a view of `view`'s size.
 @MainActor private func historyHarness() throws -> EditorHarness {
     let h = try EditorHarness(plugins: [KeyboardPlugin(), SelectionPlugin(), FixturesPlugin()])
@@ -123,6 +125,24 @@ private let view = CGSize(width: 1000, height: 700)
         h.editor.goBack()
         expectEqual(h.editor.selectedShapeIDs, [shapes[0]])
         expect(!h.editor.canGoBack)
+    },
+    test("what was left in the middle of something takes it up as Back is there again, the last thing it was left at, and only then") {
+        let h = try historyHarness(), shapes = boxes(h, 3), said = Said()
+        h.editor.selection = shapes[0]
+        h.editor.navigate(returning: { _ in said.words.append("first") }) { h.editor.selection = shapes[1] }
+        h.editor.goBack()
+        expectEqual(said.words, ["first"])
+        expectEqual(h.editor.selectedShapeIDs, [shapes[0]], "there already")
+        h.editor.navigate { h.editor.selection = shapes[1] }
+        h.editor.navigate(returning: { _ in said.words.append("not gone back to") }) { h.editor.reveal([shapes[1]]) }
+        h.editor.goBack()
+        expectEqual(said.words, ["first"])
+        // The same place again, left in the middle of something this time.
+        h.editor.navigate { h.editor.selection = shapes[1] }
+        h.editor.selection = shapes[0]
+        h.editor.navigate(returning: { _ in said.words.append("second") }) { h.editor.selection = shapes[2] }
+        h.editor.goBack()
+        expectEqual(said.words, ["first", "second"])
     },
     test("bringing shapes that aren't selected into view moves the camera as a pan does: selecting one there is a place of its own") {
         let h = try historyHarness()

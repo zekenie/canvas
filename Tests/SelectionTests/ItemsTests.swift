@@ -124,6 +124,20 @@ import TestKit
 }
 
 @MainActor let itemTests = Suite("Items inside a shape", [
+    test("a focus asked for a part that isn't there leaves the items selected as they were, on this shape or another") {
+        let w = try ItemsWindow()
+        w.editor.selection = w.a
+        w.h.click(at: w.row(1))
+        expectEqual(w.items, ["r1"])
+        expect(!w.editor.focusPart("nothing", of: w.a))
+        expectEqual(w.items, ["r1"])
+        expect(!w.editor.focusPart("nothing", of: w.b))
+        expectEqual(w.editor.selectedShapeIDs, [w.a])
+        expectEqual(w.items, ["r1"])
+        expect(w.editor.focusPart("left", of: w.a))
+        expectEqual(w.items, [], "the part has the keyboard instead")
+        expectEqual(w.editor.focusedPart?.title, "Left")
+    },
     test("The ladder: a press on an item of a shape not selected selects the shape; released on the only selected shape, the item; ⇧ the run, ⌘ one toggled; a click on the only item opens it there; a press off the items drops them") {
         let w = try ItemsWindow()
         w.h.click(at: w.row(1))

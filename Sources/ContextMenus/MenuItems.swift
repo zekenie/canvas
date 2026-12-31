@@ -104,15 +104,16 @@ public struct MenuItem<Value> {
     /// shapes it's for, in selection order, and the editor. It changes the document only through
     /// `editor.transact`. The undo step is named by the title unless `stepName` says otherwise (an item
     /// in a submenu whose title only makes sense there: "Set Level" ▸ "High" is the step "Set Level
-    /// High").
+    /// High"). `titledFor` says what it's called in a menu over one shape, where that shape has more to say ("Delete Skill and 2 Files");
+    /// nil, and over several, `title`, which is its id either way.
     public init(_ title: String, in group: any MenuGroup.Type = ShapeMenuGroup.self, id: String? = nil,
                 when isShown: @escaping @MainActor (Value) -> Bool = { _ in true },
                 isEnabled: @escaping @MainActor (Value) -> Bool = { _ in true },
                 isChecked: (@MainActor (Value) -> Bool)? = nil,
-                stepName: String? = nil,
+                stepName: String? = nil, titledFor: (@MainActor (ShapeID, CanvasEditor) -> String?)? = nil,
                 perform: @escaping @MainActor ([ShapeID], CanvasEditor) -> Void) {
         entry = MenuEntry(title: title, group: MenuGroupID(group), id: id ?? title, isShown: isShown,
-                          content: .item(isEnabled: isEnabled, isChecked: isChecked, action: .perform(perform)), stepName: stepName)
+                          content: .item(isEnabled: isEnabled, isChecked: isChecked, action: .perform(perform)), stepName: stepName, titledFor: titledFor)
     }
 
     /// An item that runs a command a plugin declared (`registrar.command`), as its key and its menu bar
@@ -183,6 +184,8 @@ public struct MenuEntry<Value> {
     let content: Content
     /// What the undo step is called, if not the title.
     var stepName: String?
+    /// What it's called over one shape (`MenuItem`'s `titledFor`); nil: `title`.
+    var titledFor: (@MainActor (ShapeID, CanvasEditor) -> String?)?
     /// Whether it shows for a shape, asked of the editor besides `isShown` (`MenuItem`'s `shownIn`); nil: as `isShown` says.
     var isShownIn: (@MainActor (ShapeID, CanvasEditor) -> Bool)?
     /// The symbol by its title, if it has one.

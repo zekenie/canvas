@@ -100,7 +100,7 @@ extension PluginRegistrar {
             pull.tool(label: PullStyle.label, systemImage: PullStyle.symbol, shortcut: "p",
                       placing: pull.editingPlacement(size: CardForm.pull.size) { PullRequestCard() })
             pull.title(writtenTo: PullRequestCard.pullProperty, symbolInPill: true, contents: false, bars: true) { $0.props.pull?.text }
-            pull.mentionable(detail: { $0.props.headline.isEmpty ? nil : $0.props.headline })
+            pull.mentionable(detail: { $0.props.headline.isEmpty ? nil : $0.props.headline }, detailIsName: true)
             pull.joinsAnything()
             pull.schedulable()
             // In a slot its card says its number, and a pill would lie over the slot above.

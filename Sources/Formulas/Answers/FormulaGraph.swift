@@ -43,7 +43,18 @@ struct FormulaRules: Sendable {
     }
 
     /// The property a slot fills on a kind's shapes, where a formula may: nil for one the kind doesn't hold.
-    func target(_ slot: String, of kind: ShapeKind?) -> (any FormulaTarget)? { kind.flatMap { targets[$0]?[slot] } }
+    func target(_ slot: String, of kind: ShapeKind?) -> (any FormulaTarget)? {
+        // Asked for each answer, and most fill a value.
+        guard slot.utf8.first == UInt8(ascii: "$"), let targets = kind.flatMap({ targets[$0] }) else { return nil }
+        // One of many is filed under what all of them begin with.
+        let found = targets[slot] ?? slot.firstIndex(of: ":").flatMap { targets[String(slot[..<$0])] }
+        return found.flatMap { type(of: $0).takes(slot) ? $0 : nil }
+    }
+
+    /// Whether several things may be what fills a slot of a kind's shapes.
+    func holdsSeveral(_ slot: String, of kind: ShapeKind?) -> Bool {
+        target(slot, of: kind).map { type(of: $0).holdsSeveral } ?? false
+    }
 
     /// Whether what is in the kind's shapes is seen around them.
     func isOpenPlace(_ kind: ShapeKind) -> Bool { openKinds.contains(kind) }

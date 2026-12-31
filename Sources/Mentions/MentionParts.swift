@@ -17,9 +17,8 @@ func registerMentionParts(into registrar: inout PluginRegistrar) {
             var seen: Set<PartAddress> = []
             return editor.mentionPills(of: shape.id).compactMap { pill in
                 guard pill.isLive, seen.insert(pill.target).inserted else { return nil }
-                let label = mentions.resolve(pill.target).appearance?.label ?? ""
                 let target = pill.target
-                return ShapePart(id: target, title: MentionStyle.goToPart(label), role: .link, rect: pill.lines.reduce(pill.frame) { $0.union($1) }) { _ in
+                return ShapePart(id: target, title: MentionStyle.goToPart(pill.label), role: .link, rect: pill.lines.reduce(pill.frame) { $0.union($1) }) { _ in
                     mentions.follow(target)
                 }
             }

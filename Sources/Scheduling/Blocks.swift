@@ -146,7 +146,8 @@ extension DrawingBlock: Session {
 
 /// A drag that moves something that can't have a time itself, for the empty hours: let go there, a block is made at that time with all of
 /// it on its board, what could have had a time too. ⌘ or ⌃ held lays it down there instead, as over a card. Not for a container
-/// (a frame), which lies on the hours as it did, nor for what lay on them already till the pointer has been off them.
+/// (a frame), which lies on the hours as it did, nor for what lay on them already till the pointer has been off them, nor for what a place
+/// won't let leave (`editor.admits`).
 @MainActor
 final class BlockDrop {
     private unowned let scheduling: SchedulingService
@@ -157,7 +158,9 @@ final class BlockDrop {
 
     init?(_ start: TranslationStart, _ scheduling: SchedulingService) {
         let editor = scheduling.editor
-        guard scheduling.makesBlocks, let hours = editor.hours(on: editor.board), scheduling.isForBlock(start.ids) else { return nil }
+        // Nothing is offered of what couldn't leave where it is (a skill's `SKILL.md`): let go, it goes back.
+        guard scheduling.makesBlocks, let hours = editor.hours(on: editor.board), scheduling.isForBlock(start.ids),
+              editor.admits(start.ids, into: .board(editor.board)) else { return nil }
         self.scheduling = scheduling
         ids = start.ids
         moving = Set(ids)

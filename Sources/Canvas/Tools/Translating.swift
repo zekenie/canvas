@@ -37,6 +37,11 @@ import Geometry
 /// what was dragged goes back where it was, gliding from where it was dropped, and the press leaves
 /// no step. So with a place that refuses what comes into it (`registrar.admission`), what the refusal
 /// names shaking.
+///
+/// A plugin may have a part of a shape take what's dragged over it instead (`registrar.dropTarget`), before any shape
+/// takes it and before anything is made of it: it lights, the
+/// container hint doesn't show, and the release puts what was dragged back where it was and has it taken, in the press's
+/// step. A session made with `takesDrops` false (copies, shapes just put down) only moves.
 @MainActor
 public final class TranslatingSession {
     private let origin: CGPoint                                  // world units, at the press
@@ -75,6 +80,10 @@ public final class TranslatingSession {
     /// The container last found under what's dragged, and whether it would take it, asked once each
     /// time it changes (`editor.admits`).
     private var judged: (target: ShapeID, admits: Bool)?
+    /// Whether a part of a shape may take what's dragged (`registrar.dropTarget`).
+    private let takesDrops: Bool
+    /// Whether something would take it, were it let go now.
+    private var isOverDrop = false
     /// Whether the release was refused (a read-only container, a place that refuses what comes in, a shape that would take them
     /// and couldn't): what was dragged went
     /// back and the press leaves no step of its own. Read after `end`, by a session that carries copies.
@@ -82,13 +91,14 @@ public final class TranslatingSession {
 
     /// `origin` is where the drag began, in world units. Every `beginTranslation` runs now, and then
     /// the translation adjuster's and the taker's `begin`, if a plugin claims them.
-    public convenience init(ids: [ShapeID], from origin: CGPoint, in editor: CanvasEditor) {
-        self.init(ids: ids, from: origin, arePlaced: false, in: editor)
+    public convenience init(ids: [ShapeID], from origin: CGPoint, takesDrops: Bool = true, in editor: CanvasEditor) {
+        self.init(ids: ids, from: origin, arePlaced: false, takesDrops: takesDrops, in: editor)
     }
 
     /// `arePlaced`: what moves is a placement's, just put down (`PlacingSession`).
-    init(ids: [ShapeID], from origin: CGPoint, arePlaced: Bool, in editor: CanvasEditor) {
+    init(ids: [ShapeID], from origin: CGPoint, arePlaced: Bool, takesDrops: Bool, in editor: CanvasEditor) {
         self.arePlaced = arePlaced
+        self.takesDrops = takesDrops
         let document = editor.document, registry = editor.registry, kinds = registry.containingKinds
         var seen: Set<ShapeID> = []
         let asked = ids.filter { seen.insert($0).inserted }.compactMap { document[$0] }
@@ -154,7 +164,7 @@ extension TranslatingSession: Session {
         }
         guard !before.isEmpty else { return }
         // First, so what a commit of the move says is heard with it as it is.
-        let target = isPastThreshold ? taker?.target(for: pointer, in: editor) : nil
+        var target = isPastThreshold ? taker?.target(for: pointer, in: editor) : nil
         if editor.dropTargetID != target { editor.dropTargetID = target }
         if target != nil, editor.lookForDropTarget == nil {
             editor.lookForDropTarget = { [weak self, unowned editor] in
@@ -188,7 +198,19 @@ extension TranslatingSession: Session {
             }
             for move in moves { move(moved, &tx) }
         }
-        if isTaken { clearHint(in: editor) } else if isPastThreshold { outlineTarget(in: editor) }
+        // Asked of where the shapes now are. A part of a shape that takes what's dragged comes before a shape that does.
+        let drop = isPastThreshold ? offer(pointer, in: editor) : nil
+        // What a drop lit goes dark, its part with it, even where the shape is next lit as a container.
+        if isOverDrop, drop == nil { clearHint(in: editor) }
+        isOverDrop = drop != nil
+        guard let drop else {
+            if isTaken { clearHint(in: editor) } else if isPastThreshold { outlineTarget(in: editor) }
+            return
+        }
+        target = nil
+        if editor.dropTargetID != target { editor.dropTargetID = target }
+        if editor.makesOnDrop { editor.makesOnDrop = false }
+        light(drop, in: editor)
     }
 
     /// Held keys changed mid-drag: the move is made again where the pointer is, without its moving,
@@ -208,6 +230,11 @@ extension TranslatingSession: Session {
     public func end(_ pointer: Pointer, in editor: CanvasEditor) {
         clearHint(in: editor)
         editor.lookForDropTarget = nil
+        // Asked again: what was lit may have gone, or changed, since the pointer last moved.
+        if isPastThreshold, let drop = offer(pointer, in: editor) {
+            editor.dropTargetID = nil
+            return letGo(on: drop, in: editor)
+        }
         if let target = editor.dropTargetID, let taker {
             putBack(in: editor)
             if !taker.put(into: target, in: editor) {
@@ -234,9 +261,53 @@ extension TranslatingSession: Session {
             editor.glide(nudges)
         case .refused:
             endWasRefused = true
-            putBack(in: editor)
-            glideBack(in: editor)
+            sendBack(in: editor)
         }
+    }
+
+    /// Let go on what takes them: back where they were, then taken. A shape that can't change takes nothing: they go
+    /// back all the same, and it's heard refused.
+    private func letGo(on drop: DropTarget, in editor: CanvasEditor) {
+        sendBack(in: editor)
+        if let why = drop.refusal {
+            endWasRefused = true
+            return editor.refuseChanges(to: Set(roots), saying: [why])
+        }
+        guard !editor.isReadOnly(drop.shape) else {
+            endWasRefused = true
+            return editor.refuseChanges(to: [drop.shape])
+        }
+        editor.transact("Move") { tx in
+            tx.stepName = drop.step
+            drop.take(&tx)
+        }
+    }
+
+    /// What was dragged back where it was, gliding from where it was let go.
+    private func sendBack(in editor: CanvasEditor) {
+        putBack(in: editor)
+        glideBack(in: editor)
+    }
+
+    /// Lights what would take what's dragged, in place of any container's hint. A read-only one isn't lit.
+    private func light(_ drop: DropTarget, in editor: CanvasEditor) {
+        // Let go here they'd go back, taken or not.
+        defer { editor.refusesDrop = true }
+        guard drop.refusal == nil, !editor.isReadOnly(drop.shape) else { return clearHint(in: editor) }
+        if drop.shape != editor.hintedShapeID { hint(drop.shape, in: editor) }
+        editor.hintedPart = drop.part
+    }
+
+    private func offer(_ pointer: Pointer, in editor: CanvasEditor) -> DropTarget? {
+        // Only what is still on the board: a shape may be deleted by something else as it's dragged.
+        let roots = takesDrops ? roots.filter { editor.document[$0] != nil } : []
+        guard !roots.isEmpty else { return nil }
+        for target in editor.contributions(to: CorePoints.DropTargets.self) {
+            guard let drop = target.value(editor, roots, pointer) else { continue }
+            guard editor.document[drop.shape] != nil, !roots.contains(drop.shape), !carried.contains(drop.shape) else { return nil }
+            return drop
+        }
+        return nil
     }
 
     /// Escape (tldraw): every shape back where it was before the drag. A box's origin only, so
@@ -250,8 +321,9 @@ extension TranslatingSession: Session {
         return true
     }
 
+    /// No guides over what would take what's dragged: let go there it goes back, so where it lines up says nothing.
     public func draw(in context: OverlayContext) {
-        if context.editor.makesOnDrop { maker?.draw(in: context) } else if context.editor.dropTargetID == nil { adjuster?.draw(in: context) }
+        if context.editor.makesOnDrop { maker?.draw(in: context) } else if !isOverDrop, context.editor.dropTargetID == nil { adjuster?.draw(in: context) }
     }
 
     /// What the drag moved, back where it was before it (Escape's, and a refused drop's).
@@ -299,7 +371,7 @@ extension TranslatingSession: Session {
             guard let record = document[id], let box = context.frame(of: record) else { continue }
             groups[document.container(of: record, containingKinds: kinds), default: []].append(box)
         }
-        let found = ContainerRule.sites(sites, excluding: [], in: document, containingKinds: kinds)
+        let found = ContainerRule.sites(sites, excluding: [], in: document, of: editor.registry, lettingGo: true)
         let targets = groups.values.reduce(into: Set<ShapeID?>()) { $0.formUnion(ContainerRule.targets(of: $1, among: found)) }
         var target = targets.count == 1 ? targets.first! : nil, refuses = targets.contains { $0.map { editor.isReadOnly($0) } ?? false }
         if let id = target, editor.isReadOnly(id) { target = nil }
@@ -309,8 +381,15 @@ extension TranslatingSession: Session {
         }
         editor.refusesDrop = refuses
         guard target != hinted else { return }
+        hint(target, in: editor)
+    }
+
+    /// Lights what would take what's dragged, and has what lies behind it drawn over it, or it would go out of sight just where it's let go.
+    private func hint(_ target: ShapeID?, in editor: CanvasEditor) {
         hinted = target
         editor.hintedShapeID = target
+        guard let target = editor.hintedShapeID else { return }
+        editor.carriedOverHint = editor.inPaintOrder(roots + [target]).prefix { $0.id != target }.map(\.id)
     }
 
     /// Takes the hint down: the drag is over (and a placement's that ends it its own way).
@@ -352,7 +431,7 @@ final class PlacingSession {
         self.kindIsOpen = kindIsOpen
         self.before = before
         kind = ids.count == 1 ? ids.first.flatMap { editor.document[$0]?.kind } : nil
-        move = TranslatingSession(ids: ids, from: point, arePlaced: true, in: editor)
+        move = TranslatingSession(ids: ids, from: point, arePlaced: true, takesDrops: false, in: editor)
     }
 }
 
@@ -397,7 +476,7 @@ extension PlacingSession: Session {
     /// The shapes gone, and what the participants kept before the press back: the press comes to
     /// nothing.
     private func takeAway(in editor: CanvasEditor) {
-        editor.transact { $0.delete(Set(ids)) }
+        editor.transact { $0.takeBack(Set(ids)) }
         editor.undoHistory.restore(before)
     }
 }

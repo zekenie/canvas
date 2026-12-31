@@ -14,13 +14,16 @@ public struct ModelMessage: Equatable, Sendable {
 
     public var role: Role
     public var text: String
+    /// The files the model read before it answered this, a user's turn that has its answer after it: they go again, between the two.
+    public var reads: [ModelFiles.File]
 
-    public init(role: Role, text: String) {
+    public init(role: Role, text: String, reads: [ModelFiles.File] = []) {
         self.role = role
         self.text = text
+        self.reads = reads
     }
 
-    public static func user(_ text: String) -> ModelMessage { ModelMessage(role: .user, text: text) }
+    public static func user(_ text: String, reading reads: [ModelFiles.File] = []) -> ModelMessage { ModelMessage(role: .user, text: text, reads: reads) }
     public static func assistant(_ text: String) -> ModelMessage { ModelMessage(role: .assistant, text: text) }
 }
 
@@ -48,9 +51,13 @@ public struct ModelRequest: Equatable, Sendable {
     /// for never, so a refusal comes back as one. Only for a model the service falls back from
     /// (Sonnet 5.5).
     public var fallbacks: ModelFallbacks?
+    /// What the model may read while it answers; nil for nothing, the request then being one
+    /// question and one answer, with no tool.
+    public var files: ModelFiles?
 
     public init(system: String? = nil, messages: [ModelMessage], maxTokens: Int = 1024, temperature: Double? = nil,
-                stopSequences: [String] = [], model: String? = nil, effort: String? = nil, fallbacks: ModelFallbacks? = nil) {
+                stopSequences: [String] = [], model: String? = nil, effort: String? = nil, fallbacks: ModelFallbacks? = nil,
+                files: ModelFiles? = nil) {
         self.system = system
         self.messages = messages
         self.maxTokens = maxTokens
@@ -59,6 +66,7 @@ public struct ModelRequest: Equatable, Sendable {
         self.model = model
         self.effort = effort
         self.fallbacks = fallbacks
+        self.files = files
     }
 }
 
@@ -83,6 +91,8 @@ public struct StopReason: RawRepresentable, Hashable, Sendable, CustomStringConv
     public static let stopSequence = StopReason(rawValue: "stop_sequence")
     /// It declined to answer.
     public static let refusal = StopReason(rawValue: "refusal")
+    /// The request and its answer filled the model's window: the text is cut off.
+    public static let contextWindow = StopReason(rawValue: "model_context_window_exceeded")
 
     public var description: String { rawValue }
 }
@@ -114,6 +124,17 @@ public enum LanguageModelError: Error, Equatable, Sendable {
     case unauthorized
     /// Too many requests just now (429).
     case rateLimited
+    /// The account has no credit left to pay for the call.
+    case outOfCredit
+    /// A limit that asking again in a moment won't pass: a plan's (the session's, the week's, a
+    /// model's) or a spend limit, in the service's own words (possibly empty), which say which, and
+    /// when it lifts, if the service says so in a form that can be read.
+    case usageLimit(message: String, resets: Date?)
+    /// The model asked for isn't to be had: retired, or not one this sign-in may use; the service's
+    /// own words (possibly empty).
+    case modelUnavailable(String)
+    /// The request holds more than the model can take.
+    case tooLong
     /// The service is overloaded (529).
     case overloaded
     /// Any other error status, with the service's own message (possibly empty).
@@ -132,13 +153,19 @@ public enum LanguageModelError: Error, Equatable, Sendable {
 
     /// What went wrong, in a fragment with no period: the state, never what to do about it (the
     /// button beside it says that). The service's failure is its status (a 5xx says nothing a person
-    /// can use); a request it refused (another 4xx) is its message's first sentence, which says why
-    /// (a credit balance too low), or its status when it sent none.
+    /// can use); a request it refused (another 4xx) is its message's first sentence, which says why,
+    /// or its status when it sent none. A limit's is the service's sentence, which says which limit,
+    /// without when it resets where `resets` says that.
     public var message: String {
         switch self {
         case .notSignedIn: "Not signed in"
         case .unauthorized: "API key rejected"
         case .rateLimited: "Rate limited"
+        case .outOfCredit: "Out of credit"
+        case let .usageLimit(words, resets):
+            Self.firstSentence(of: resets == nil ? words : String(words.prefix { $0 != "·" && $0 != "|" })) ?? "Usage limit reached"
+        case let .modelUnavailable(words): Self.firstSentence(of: words) ?? "Model not available"
+        case .tooLong: "Too long"
         case .overloaded: "Anthropic overloaded"
         case let .server(status, message):
             status < 500 ? Self.firstSentence(of: message) ?? "Anthropic error \(status)" : "Anthropic error \(status)"
@@ -161,14 +188,35 @@ public enum LanguageModelError: Error, Equatable, Sendable {
         return sentence.isEmpty ? nil : sentence
     }
 
-    /// Whether the same request may well work if tried again later: too many requests, overloaded,
-    /// the service's own failure (5xx), the network, or a wait too long.
+    /// Whether the same request may well work if tried again in a moment: too many requests,
+    /// overloaded, the service's own failure (5xx), the network, or a wait too long.
     public var isTransient: Bool {
         switch self {
         case .rateLimited, .overloaded, .network, .timedOut: true
         case let .server(status, _): status >= 500
-        case .notSignedIn, .unauthorized, .malformedResponse, .claudeCode, .cancelled: false
+        case .notSignedIn, .unauthorized, .outOfCredit, .usageLimit, .modelUnavailable, .tooLong, .malformedResponse, .claudeCode,
+             .cancelled: false
         }
+    }
+
+    /// Whether the service is only busy, so a streamed call asks again by itself: not the network's
+    /// failure or a wait too long, which a call that costs money doesn't repeat unasked.
+    var isBusy: Bool {
+        switch self {
+        case .rateLimited, .overloaded: true
+        case let .server(status, _): status >= 500
+        default: false
+        }
+    }
+
+    /// When a limit lifts, where `words` say so in a form that can be read: the seconds after `|`
+    /// ("…limit reached|1792771200"), or "on 2026-11-01 at 00:00 UTC".
+    static func resets(in words: String) -> Date? {
+        if let match = words.firstMatch(of: #/\|(\d{9,11})\b/#), let seconds = TimeInterval(match.1) {
+            return Date(timeIntervalSince1970: seconds)
+        }
+        guard let match = words.firstMatch(of: #/(\d{4}-\d{2}-\d{2}) at (\d{2}:\d{2}) UTC/#) else { return nil }
+        return try? Date("\(match.1)T\(match.2):00Z", strategy: .iso8601)
     }
 }
 
@@ -182,4 +230,33 @@ extension LanguageModelError: LocalizedError {
 public protocol LanguageModel: Sendable {
     /// Asks, and waits for the answer. Cancelling the task asking throws `.cancelled`.
     func respond(to request: ModelRequest) async throws(LanguageModelError) -> ModelResponse
+
+    /// Asks, and says what happens while the answer is written, in order, each event waited for;
+    /// returns the whole answer as `respond` does, or throws with what was said so far the caller's
+    /// to keep. Cancelling the task asking stops the model and throws `.cancelled`. A busy service
+    /// is asked again by itself (`.waiting`); nothing else is.
+    func stream(_ request: ModelRequest, events: @escaping @Sendable (ModelEvent) async -> Void)
+        async throws(LanguageModelError) -> ModelResponse
+
+    /// The way a request would be asked now; nil when nothing is signed in, so it would fail with
+    /// `.notSignedIn`. Cheap: it asks no service and runs no `claude`, so a sign-in that has run
+    /// out is learned only from the call that fails.
+    func signInMethod() async -> SignInMethod?
+
+    /// The models a request may name.
+    func catalog() async -> ModelCatalog
+}
+
+/// What a model that says nothing of these does, as a test's double may: its whole answer as one
+/// event, asked as with a key, of the app's own list of models.
+extension LanguageModel {
+    public func stream(_ request: ModelRequest, events: @escaping @Sendable (ModelEvent) async -> Void)
+        async throws(LanguageModelError) -> ModelResponse {
+        let response = try await respond(to: request)
+        if !response.text.isEmpty { await events(.text(response.text)) }
+        return response
+    }
+
+    public func signInMethod() async -> SignInMethod? { .apiKey }
+    public func catalog() async -> ModelCatalog { .shipped }
 }

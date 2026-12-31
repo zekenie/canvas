@@ -27,6 +27,26 @@ private let first = "list: Chapter 1"
         expectEqual(w.editor.announcements.last, "Handbook, full page, 12 headings")
         expect(w.button("Back to Shop") != nil, "the way back named")
     },
+    test("parts that change with no commit are read again when the kind says so, the person's part kept and a new summary said") {
+        let w = try ManuscriptWindow()
+        w.open()
+        w.press(.down)
+        let revision = w.editor.revision, said = w.editor.announcements.count
+        let arrivals = try require(w.editor.service(Arrivals.self))
+        arrivals.titles = ["Answer"]
+        w.editor.pages?.partsDidChange(of: w.notes)
+        w.window.settle()
+        expectEqual(w.rows.count, 12, "another shape's page")
+        w.editor.pages?.partsDidChange(of: w.handbook)
+        w.window.settle()
+        expectEqual(w.rows.last, "Answer")
+        expectEqual(w.at, "list: Chapter 2")
+        expectEqual(w.editor.announcements.last, "13 headings")
+        w.editor.pages?.partsDidChange(of: w.handbook)
+        w.window.settle()
+        expectEqual(w.editor.announcements.count, said + 1, "said once")
+        expectEqual(w.editor.revision, revision)
+    },
     test("a kind with no page has none: ⌘↓, the command and the button beside its name are for the kinds that opted in") {
         let w = try ManuscriptWindow()
         w.editor.selectedShapeIDs = [w.box]
@@ -47,7 +67,15 @@ private let first = "list: Chapter 1"
         w.editor.selectedShapeIDs = [w.handbook, w.notes]
         expectEqual(buttons(), [])
         w.editor.selectedShapeIDs = [w.handbook]
-        OpenPageButton.click(AdornmentClick(shape: w.handbook, rect: .zero), in: w.editor)
+        // With the pointer, as the canvas hears it: pressed and let go on it.
+        let button = try require(w.editor.adornmentFrames(of: w.handbook).first).rect, canvas = try require(w.canvas)
+        let at = canvas.convert(w.editor.camera.toView(CGPoint(x: button.midX, y: button.midY)), to: nil)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try require(NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: 0, windowNumber: w.window.windowNumber,
+                                                       context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            if type == .leftMouseDown { canvas.mouseDown(with: event) } else { canvas.mouseUp(with: event) }
+        }
+        w.window.settle()
         expectEqual(w.editor.page, w.handbook)
     },
     test("Escape goes from the contents to the list to the board, which is where it was, its shape selected") {
@@ -170,6 +198,18 @@ private let first = "list: Chapter 1"
         expect(w.editor.page == nil)
         expectEqual(w.at, "board")
     },
+    test("what else the deleting step commits leaves Undo offered, as it takes both back") {
+        let w = try ManuscriptWindow()
+        w.open()
+        w.editor.undoHistory.group("Delete") {
+            w.editor.transact { $0.delete([w.handbook]) }
+            w.editor.transact { $0.update(w.box, as: Box.self) { $0.props.frame.origin.x += 40 } }
+        }
+        w.window.settle()
+        expect(w.button("Undo") != nil)
+        try w.click("Undo")
+        expectEqual(w.at, first)
+    },
     test("deleted, then something else is done: Undo isn't offered, and an undo that doesn't bring it back shows the board") {
         let w = try ManuscriptWindow()
         w.open()
@@ -277,6 +317,25 @@ private let first = "list: Chapter 1"
         expectEqual(w.editor.selectedShapeIDs, [w.box])
         w.perform(.goBack)
         expectEqual(w.editor.page, w.handbook)
+        expectEqual(w.at, "list: Chapter 2")
+    },
+    test("one left while its words are typed in is gone back to at the caret, and opened again it starts from the list as ever") {
+        let w = try ManuscriptWindow()
+        w.open()
+        w.press(.down, .return)
+        let words = try require(w.window.firstResponder as? NSTextView)
+        words.setSelectedRange(NSRange(location: 30, length: 0))
+        for target in [w.box, w.notes] {
+            expect(w.editor.followFromPage(PartAddress(target)))
+            w.window.settle()
+            w.perform(.goBack)
+            expectEqual(w.editor.page, w.handbook)
+            let again = try require(w.window.firstResponder as? NSTextView, "typing")
+            expectEqual(again.selectedRange().location, 30)
+        }
+        w.press(.escape)
+        w.press(.escape)
+        w.open()
         expectEqual(w.at, "list: Chapter 2")
     },
     test("with a page over it the board takes no key, click or command but those that say they may") {

@@ -285,6 +285,24 @@ public final class SlashCommandPicker {
         return found
     }
 
+    /// Asks the choices again, the highlight staying on the row it was on.
+    func relist() {
+        let picked = highlightedEntry
+        choiceRows = nil
+        setRows(for: query)
+        guard let picked else { return }
+        let found = entries.firstIndex { entry in
+            guard entry.command.name == picked.command.name else { return false }
+            switch (entry.argument, picked.argument) {
+            case (nil, nil): return true
+            case (.choice(let a), .choice(let b)): return a.id == b.id
+            case (.shape(let a), .shape(let b)): return a.id == b.id
+            default: return false
+            }
+        }
+        if let found { list.highlight(row: found) }
+    }
+
     /// Highlights a row (the pointer's over it); the one that says nothing matches highlights nothing.
     public func highlight(row index: Int) { list.highlight(row: index) }
 

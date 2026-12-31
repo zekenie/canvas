@@ -94,6 +94,69 @@ public struct PaddocksPlugin: CanvasPlugin {
     }
 }
 
+/// A box that holds shapes and keeps them out of a strip `foot` high along its foot (`ShapeContaining.contentInsets`).
+public struct Tray: BoxShapeProps {
+    public static let kind: ShapeKind = "tray"
+    public static let properties = Properties<Tray> { Property("frame", \.frame).required() }
+    public static let foot: CGFloat = 40
+    public var frame: CGRect
+    public init(_ frame: CGRect) { self.frame = frame }
+}
+
+extension Tray {
+    public init() { self.init(.zero) }
+}
+
+struct TrayDefinition {}
+
+extension TrayDefinition: ShapeDefinition {
+    func render(_ shape: ShapeRecord<Tray>, in context: RenderContext) {}
+}
+
+extension TrayDefinition: ShapeContaining {
+    var contentInsets: ContentInsets { ContentInsets(bottom: Tray.foot) }
+}
+
+/// The "tray" kind, no tool. Apart from `FixturesPlugin`, so the registry reports tests pin don't change.
+public struct TraysPlugin: CanvasPlugin {
+    public init() {}
+    public var id: PluginID { "trays" }
+    public func register(into registrar: inout PluginRegistrar) {
+        registrar.shape(TrayDefinition())
+    }
+}
+
+/// A box that holds shapes and in which nothing put down lies on what's there (`ShapeContaining.contentSpacing`).
+public struct Rack: BoxShapeProps {
+    public static let kind: ShapeKind = "rack"
+    public static let properties = Properties<Rack> { Property("frame", \.frame).required() }
+    public var frame: CGRect
+    public init(_ frame: CGRect) { self.frame = frame }
+}
+
+extension Rack {
+    public init() { self.init(.zero) }
+}
+
+struct RackDefinition {}
+
+extension RackDefinition: ShapeDefinition {
+    func render(_ shape: ShapeRecord<Rack>, in context: RenderContext) {}
+}
+
+extension RackDefinition: ShapeContaining {
+    var contentSpacing: ContentSpacing? { ContentSpacing(beside: 20, below: 30, over: 10, edges: ContentInsets(top: 10, left: 10, bottom: 10, right: 10)) }
+}
+
+/// The "rack" kind, no tool.
+public struct RacksPlugin: CanvasPlugin {
+    public init() {}
+    public var id: PluginID { "racks" }
+    public func register(into registrar: inout PluginRegistrar) {
+        registrar.shape(RackDefinition())
+    }
+}
+
 extension CanvasEditor {
     /// Puts each shape of `ids` in `container` (nil: on the board directly), in one transaction.
     public func put(_ ids: [ShapeID], in container: ShapeID?) {

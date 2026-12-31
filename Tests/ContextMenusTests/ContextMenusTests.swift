@@ -305,6 +305,27 @@ import TestKit
         expect(try require(h.secondaryClick(at: middle(0))).outline.contains("Dim"))
         expectEqual(try require(h.secondaryClick(at: middle(1))).outline, ["Delete"], "no Dim on a box")
     },
+    test("over a part with a menu of its own the menu is the part's items and no other's; off it, with several shapes or with none of them applying, the shape's") {
+        @MainActor func isOverTop(_ id: ShapeID, _ point: CGPoint, _ editor: CanvasEditor) -> Bool {
+            editor.shapeContext.frame(of: id).map { point.y < $0.midY } ?? false
+        }
+        let h = try harness([
+            Contributor(id: "everyone") { r in r.forEveryShape { $0.contextMenu { MenuItem("Inspect") { _ in } } } },
+            Contributor(id: "bulb") { r in r.contextMenu(Lamp.self, overPart: isOverTop) { MenuItem("Unscrew", when: { !$0.isOn }) { _ in } } },
+            Contributor(id: "bulb-too") { r in r.contextMenu(Lamp.self, overPart: isOverTop) { MenuItem("Dust", in: PowerMenuGroup.self, when: { !$0.isOn }) { _ in } } },
+        ])
+        let lamp = h.add(Lamp(slot(0))), other = h.add(Lamp(slot(1)))
+        let top = CGPoint(x: middle(0).x, y: slot(0).minY + 4), low = CGPoint(x: middle(0).x, y: slot(0).maxY - 4)
+        expectEqual(try require(h.secondaryClick(at: top)).outline, ["Unscrew", "—", "Dust"])
+        expectEqual(h.editor.selectedShapeIDs, [lamp])
+        let whole = try require(h.secondaryClick(at: low)).outline
+        expect(whole.contains("Inspect") && whole.contains("Delete") && whole.contains("Unscrew"), "\(whole)")
+        h.editor.selectedShapeIDs = [lamp, other]
+        expect(try require(h.secondaryClick(at: top)).outline.contains("Delete"), "it's for both")
+        h.editor.selection = nil
+        h.editor.transact { $0.update(lamp, as: Lamp.self) { $0.props.isOn = true } }
+        expect(try require(h.secondaryClick(at: top)).outline.contains("Inspect"), "the part can do nothing")
+    },
     test("a perform gets the shapes it's for, in selection order, once per contribution; a kind's own item replaces a scope's") {
         let log = PerformLog()
         let h = try harness([

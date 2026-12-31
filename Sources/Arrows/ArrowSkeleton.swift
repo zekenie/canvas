@@ -207,7 +207,7 @@ struct ArrowSkeleton {
     /// is a fifth of the body, between one and three stroke widths.
     private func head(at end: ArrowEnd, strokeWidth: CGFloat) -> (wing: CGPoint, tip: CGPoint, otherWing: CGPoint) {
         let tip = end == .start ? start : self.end
-        let length = min(max(self.length / 5, strokeWidth), strokeWidth * 3)
+        let length = min(max(self.length / 5, strokeWidth), strokeWidth * ArrowStyle.headStrokes)
         let base: CGPoint
         if let arc {
             let step = 2 * asin(min(1, length / (2 * arc.radius))) / abs(arc.sweep)

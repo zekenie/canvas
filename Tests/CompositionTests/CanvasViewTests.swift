@@ -185,7 +185,7 @@ struct NotePill: Hashable, Sendable {
         expect(caret.length == 0 && (4...8).contains(caret.location), "in milk: \(caret)")
         expectEqual(editor.hovered, nil, "released over its text")
     },
-    test("a titled note's pill isn't its text: a click there on the note selected doesn't edit it, and a double-click edits it with the caret at the end") {
+    test("a titled note's pill isn't its text: a click there on the note selected doesn't edit it, and a double-click types its name, not its words") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         let (window, canvas) = windowed(editor)
         let note = editor.add(StickyNote(frame: CGRect(x: 100, y: 100, width: 200, height: 200), text: "Milk and bread"), title: "Groceries")
@@ -200,8 +200,10 @@ struct NotePill: Hashable, Sendable {
         expectEqual(editor.editingShapeID, nil, "a click on the selected note's pill only selects it")
         canvas.mouseDown(with: window.mouse(.leftMouseDown, at: pill, clicks: 2, time: 3.1))
         canvas.mouseUp(with: window.mouse(.leftMouseUp, at: pill, clicks: 2, time: 3.15))
-        expectEqual(editor.editingShapeID, note)
-        expectEqual((window.firstResponder as? NSTextView)?.selectedRange(), NSRange(location: 14, length: 0), "at the end, no word selected")
+        expectEqual(editor.editingShapeID, nil, "the words aren't opened")
+        let field = try require(editor.card?.view as? TitleField, "a field on a card").field
+        expectEqual(field.string, "Groceries")
+        expect(window.firstResponder === field, "with the keys")
     },
     test("the click that brings a board's window forward, on its only selected note, only brings it forward; the next click edits it") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())

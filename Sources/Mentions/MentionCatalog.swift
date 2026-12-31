@@ -43,6 +43,8 @@ struct MentionCatalog {
     private(set) var appearances: [MentionAppearance] = []
     private(set) var keys: [UInt32] = []
     private var slots: [ShapeID: Int] = [:]
+    /// The entries with a detail of their own, which a query finds them by too.
+    private(set) var described: Set<ShapeID> = []
     /// How many entries are on each board.
     private var counts: [BoardID: Int] = [:]
     /// Keys in `keys` no entry uses any longer.
@@ -81,6 +83,7 @@ struct MentionCatalog {
 
     /// Puts a shape in, or updates it: its label's keys are folded again only if its label changed.
     mutating func set(_ id: ShapeID, _ appearance: MentionAppearance, on board: BoardID, recentRank: Int) {
+        if appearance.ownDetail != nil { described.insert(id) } else if !described.isEmpty { described.remove(id) }
         if let slot = slots[id] {
             if entries[slot].board != board {
                 counts[entries[slot].board]? -= 1
@@ -112,6 +115,7 @@ struct MentionCatalog {
     /// Takes a shape out: the last entry takes its place.
     mutating func remove(_ id: ShapeID) {
         guard let slot = slots.removeValue(forKey: id) else { return }
+        if !described.isEmpty { described.remove(id) }
         unused += entries[slot].count
         counts[entries[slot].board]? -= 1
         let last = entries.count - 1

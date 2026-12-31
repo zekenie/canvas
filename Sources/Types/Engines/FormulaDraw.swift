@@ -57,7 +57,8 @@ public enum FormulaDraw {
     /// one of the kind the formula most likely comes to. `null` takes a formula off, and the field stays. What a name in a formula
     /// means is kept with it (`FormulaIndex.bound`), and goes on being what it was where the formula was there.
     static func writtenOnType(_ value: JSONValue, _ context: DrawAttributeContext) throws(DrawError) -> DrawAttributeWritten {
-        let given = try given(value, as: context.text, properties: context.editor.formulaTargetSlots)
+        let properties = context.editor.formulaTargetSlots
+        let given = try given(value, as: context.text) { refusal(of: $0, named: $1, properties: properties) }
         guard let held = context.held(TypeSchemaProperty.key)?.stringValue else { return DrawAttributeWritten([:]) }
         var writer = Writer(context: context, held: held), refusals: [DrawError] = []
         for (name, formula) in given {
@@ -80,14 +81,23 @@ public enum FormulaDraw {
     /// types that. A name is a value's it has, by its key or what it is called, else a new one's; `null` takes a formula off.
     static func writtenOnOne(_ value: JSONValue, _ context: DrawAttributeContext) throws(DrawError) -> DrawAttributeWritten {
         let properties = context.editor.formulaTargetSlots
-        let given = try given(value, as: context.text, properties: properties)
+        let record = context.editor.shape(inFile: context.shape), index = context.editor.formulas
+        let isValued = context.editor.registry.properties(for: context.kind).contains(FieldValuesProperty.key)
+        let given = try given(value, as: context.text) { formula, name -> DrawError? in
+            // One of a property's many slots is its own where the shape's kind takes it.
+            let many = index?.target(name, of: context.kind).map { type(of: $0).hasManySlots } == true
+            if !isValued, !name.hasPrefix("$"), formula != .null {
+                return DrawError("\(name): it holds no values, so a formula has nothing to fill", reason: invalidValue)
+            }
+            return refusal(of: formula, named: name, properties: many ? properties.union([name]) : properties)
+        }
         var formulas = kept(context.held(FormulasProperty.key)), warnings: [DrawIssue] = []
-        let before = kept(context.before(FormulasProperty.key)), record = context.editor.shape(inFile: context.shape), index = context.editor.formulas
+        let before = kept(context.before(FormulasProperty.key))
         let names = record.flatMap { index?.key(of: $0) }, theirs = record.flatMap { context.editor.fieldBook?.fields(of: $0).fields.map(\.field) } ?? []
         let typed = context.held(FieldValuesProperty.key)?.objectValue ?? [:], types = context.written(FieldValuesProperty.key)?.objectValue ?? [:]
         // Its own values are read off the statement, never off the file: a first writing may have made one there of a name that a type
         // the run draws turns out to have.
-        let own = Set(typed.keys).union(formulas.bySlot.keys).subtracting(theirs.map(\.name)).sorted().map { ChainField(name: $0, schema: .null) }
+        let own = Set(typed.keys).union(formulas.bySlot.keys.filter(SchemaDirectives.isField)).subtracting(theirs.map(\.name)).sorted().map { ChainField(name: $0, schema: .null) }
         let fields = theirs + own
         var left = typed, said: [String: String] = [:], refusals: [DrawError] = []
         var recolors = false
@@ -127,13 +137,14 @@ public enum FormulaDraw {
 
     /// The formulas a statement gives, by name in the order it says them, nil for one it takes off; every one that can't be is a refusal
     /// of its own.
-    private static func given(_ value: JSONValue, as text: String, properties: Set<String>) throws(DrawError) -> [(name: String, formula: String?)] {
+    private static func given(_ value: JSONValue, as text: String,
+                              refusing: (JSONValue, String) -> DrawError?) throws(DrawError) -> [(name: String, formula: String?)] {
         let key = FormulasProperty.key.rawValue
         guard let given = value.objectValue else {
             throw DrawError("\(key): takes a formula for each value", reason: invalidValue, hint: "\(key): {\"<name>\": \"<formula>\"}; null in a formula's place takes it off")
         }
         let names = (try? JSONReader.read(text))?.members?.map(\.key) ?? given.keys.sorted()
-        let refusals = names.compactMap { refusal(of: given[$0] ?? .null, named: $0, properties: properties) }
+        let refusals = names.compactMap { refusing(given[$0] ?? .null, $0) }
         guard refusals.isEmpty else { throw DrawError.several(refusals) }
         return names.map { ($0, given[$0]?.stringValue) }
     }
@@ -421,7 +432,9 @@ enum FormulaAnswersSaid {
     private static func answers(on record: AnyShapeRecord, in editor: CanvasEditor) -> (came: JSONObject, problems: [String: FormulaProblem]) {
         let shown = editor.fieldBook?.shown(of: record)
         var came = shown?.values.values.filter { shown?.isWorkedOut($0.key) == true } ?? [:], problems = shown?.problems ?? [:]
-        for slot in editor.formulaTargetSlots {
+        // A property's many slots are the ones the shape has formulas of its own in.
+        let own = record[FormulasProperty.self]?.bySlot.keys.filter { $0.hasPrefix("$") } ?? []
+        for slot in editor.formulaTargetSlots.union(own) {
             guard let answer = editor.formulas?.answer(of: record.id, slot) else { continue }
             if let problem = answer.problem { problems[slot] = problem } else if let value = answer.value, !value.isBlank { came[slot] = value.json }
         }

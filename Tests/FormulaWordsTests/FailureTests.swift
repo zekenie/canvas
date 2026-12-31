@@ -53,7 +53,7 @@ import Topology
         }
     },
     test("a test is asked for in the prompt's words and its own, with what it is for and the formula it had; what isn't yes or no is asked again, and never given") {
-        let test = FormulaWordsTest(prompt: "IT IS A RULE", fills: "whether a rule holds", had: "count(orders) > 1")
+        let test = FormulaWordsTest(prompt: "IT IS A RULE", fills: "whether a rule holds", had: "count(orders) > 1", accepts: .yesNo)
         @MainActor func tested(_ answers: String..., sample: ShapeID? = acme) throws -> (ScriptedLanguageModel, Result<String, FormulaWordsProblem>) {
             let model = ScriptedLanguageModel(answers: answers), h = try wordsHarness(model), writer = try require(h.editor.formulaWords)
             return (model, try awaitResult { () async -> Result<String, FormulaWordsProblem> in
@@ -72,6 +72,33 @@ import Topology
         }
         expectEqual(try tested("ordrs.total > 1", "ordrs.total > 2").1, .failure(.unusable))
         expectEqual(try tested("CANNOT judge it").1, .failure(.cannot("judge it")))
+    },
+    test("a test that takes several gives a list as it is, the model told it may, and a slip is asked again and never given") {
+        let lines = FormulaWordsTest(prompt: "THEY ARE LINES", fills: "lines written into a page", accepts: .several)
+        @MainActor func written(_ answers: String..., sample: ShapeID? = acme) throws -> (ScriptedLanguageModel, Result<String, FormulaWordsProblem>) {
+            let model = ScriptedLanguageModel(answers: answers), h = try wordsHarness(model), writer = try require(h.editor.formulaWords)
+            return (model, try awaitResult { () async -> Result<String, FormulaWordsProblem> in
+                do throws(FormulaWordsProblem) { return .success(try await writer.ask("every title", for: FormulaNamesKey([]), as: lines, on: sample)) } catch { return .failure(error) }
+            })
+        }
+        for sample in [acme, nil] {
+            let (model, given) = try written("{*}.title", sample: sample)
+            expectEqual(given, .success("{*}.title"))
+            expectEqual(model.requests.count, 1, "two values are what was asked for")
+            expectEqual(model.requests.first?.system, "WRITE A FORMULA\nTHEY ARE LINES")
+            expect(message(model).contains("<fills>\nlines written into a page. It takes one value or several: give several as a list, never joined.\n</fills>"), message(model))
+        }
+        expectEqual(try written("{*}.titel[", "{*}.titel[").1, .failure(.unusable))
+    },
+    test("a property's slot that holds several is called by its caption, its model told it may give a list, and one is given") {
+        let model = ScriptedLanguageModel(answers: ["{*}.title"])
+        let h = try wordsHarness(model, more: [PickedPlugin()])
+        expectEqual(try asked("every title", on: h, filling: "$pick:a", of: []), .success("{*}.title"))
+        expectEqual(model.requests.count, 1)
+        expect(message(model).contains("<fills>\nwhat was picked. It takes one value or several: give several as a list, never joined.\n</fills>"), message(model))
+        let one = ScriptedLanguageModel(answers: ["{*}.title", "CANNOT"])
+        _ = try asked("every title", on: try wordsHarness(one), filling: "region")
+        expectEqual(one.requests.count, 2, "where one goes, several are a slip")
     },
     test("what the sample's own values are to blame for is nothing to write the formula again for") {
         let model = ScriptedLanguageModel(answers: ["{\"Van\"}.cost * 2"])
@@ -225,4 +252,28 @@ import Topology
     var problem: FormulaWordsProblem?
     var begun = false
     var done = false
+}
+
+/// A property of many slots, each of which holds several values.
+private struct Picks: FormulaTarget {
+    static let name = "pick"
+    static let hasManySlots = true
+    static let holdsSeveral = true
+    func caption(of _: String) -> String { "what was picked" }
+    func typed(on _: AnyShapeRecord) -> FormulaValue? { nil }
+    func problem(with _: FormulaValue) -> FormulaProblem? { nil }
+}
+
+private enum Picked: ShapeProperty {
+    static let key: PropertyKey = "picked"
+    static var defaultValue: String? { nil }
+}
+
+private struct PickedPlugin: CanvasPlugin {
+    var id: PluginID { "picked" }
+    func register(into registrar: inout PluginRegistrar) {
+        registrar.declare(Picked.self)
+        registrar.optIn(Chore.self, to: Picked.self)
+        registrar.forShapes(holding: Picked.self) { $0.takesFormula(Picks()) }
+    }
 }

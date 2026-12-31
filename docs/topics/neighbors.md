@@ -265,6 +265,12 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
   Selection's, which says when it is on none: off the rows, on a column, on a prefix or an API's server line, zoomed out to skeletons), that row.
   So the subject is a `PartAddress`, and going from row to row in one shape is going from subject to subject: the next row's hop 1 at once,
   its rest and its pulse after 150 ms, the dim staying.
+  Something typed lets go of it, as the pointer leaving would, and there is none where the pointer rests until it moves (`typedUnder`), as the system hides
+  the pointer itself while a person types: else a card written in dims, and what it's joined to is ringed, under a pointer nobody sees.
+  What was typed is a commit made while `editor.isTyping`, with no session, that is no agent's, no undo's and none the app made by itself,
+  so what a command makes and opens to be written in lets go at once, before a letter;
+  the move is heard through `editor.observedPointerOverCanvas` (Selection's), read only while one is waited for, or off the canvas is another row.
+  A pin, a light an agent told and the numbers stay as they are.
   Where the pointer is on what is drawn for several shapes (a line for twelve arrows, seen from afar), they are the subject together,
   named by the first (`editor.hoveredShapes`): what is lit is what any of them joins, none of them is lit itself, and the dim keeps them all at 1.
   So are a container and all it holds where it is seen as them (`editor.shapesSeen(as:)`: a frame from afar, whose cards' arrows end at its border),
@@ -369,6 +375,10 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
   or one and the shape hovered, that it didn't travel (`spared`: a cycle's, two at one hop) is kept by the dim, untinted,
   at its weaker end's strength (the start's 1) and never above the second step (`ReachStyle.sparedMost`, 0.35: it isn't the reach's path,
   and at full strength on a dense board such arrows read as patches of noise beside the lit ones), arriving with its later end; every other arrow dims.
+  **The shapes an arrow joins never fade while the arrow is pointed at** (`ReachState.joined(by:)`, `ReachLanding.joinedDrawn`):
+  the dim keeps both ends at 1, whichever one the keys light, and all that a container of them holds on the board shown (a frame's shapes, a skill's pages),
+  as they're drawn (a reference's pill, or the card holding an end on another board).
+  What lights, and in which color, is the lights' to say as before: without this the other end faded while you decided whether to delete the arrow.
   A cycle never lights the shape hovered, though another row of it that the reach of one of its rows comes back in at is marked;
   an arrow between two rows of a shape hovered as a whole is one the reach didn't travel (`spared`).
 - **The timing** (all on `editor.scheduler`): the subject and the keys are watched as above.
@@ -506,6 +516,8 @@ There is no second way of lighting; a change to how a hover looks changes it too
   and `things`: the shapes once each, the nearest first, without the references that only stand for others of them or for a subject.
   It is put together off the main actor, as it may be of thousands.
   It throws what the engine refuses (a subject that is gone) and `ToldReachUnavailable` without the engine or Topology.
+  So does a file closed while it waits.
+  The told light asks by `asking(of:downstream:upstream:)`, whose wait holds neither the reach nor the editor; the command holds its editor while it waits.
   Nothing is lit yet, so the caller can decide where the view goes and answer from it.
 - **Lighting** (`light(_:landed:)`, `darken()`, `told`, `toldHops`; `ToldLight.swift`): the reach's third source, beside the hover and the pin.
   It keeps the question, the landing and the pulse step of its own, so it changes nothing the pointer or the pin keeps.

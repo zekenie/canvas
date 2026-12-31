@@ -40,6 +40,16 @@ private let people = [
         expectEqual(h.editor.accessibleDescription(of: card.id)?.value, nil)
         expectEqual(h.editor.registry.label(of: MeetingCard.kind).name, "Meeting")
     },
+    test("where text read on its own names a meeting, it says its name: its day is a fact about it") {
+        let desk = CalendarDesk()
+        let card = desk.meeting("Planning", "10:00-11:00")
+        desk.day([card])
+        let h = try desk.harness()
+        let appearance = h.editor.registry.mentionResolution(of: card.id) { h.editor.file.record($0) }.appearance
+        expectEqual(appearance?.name(by: .headline), "Planning")
+        expect(appearance?.ownDetail != nil, "the picker still finds it by its day")
+    },
+
     test("VoiceOver hears when, how many people and whether it's over; that it moved, and from when; and what became of one that's off the calendar") {
         let desk = CalendarDesk()
         let cards = [

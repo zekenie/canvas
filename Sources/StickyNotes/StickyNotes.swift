@@ -60,6 +60,14 @@ public struct StickyNote: BoxShapeProps {
     var leastHeight: CGFloat { givenHeight ?? Self.defaultSize.height }
 }
 
+extension StickyNote {
+    /// A note of `words` filling `frame`, whose height it keeps as the least it is, grown past it where the words need.
+    @MainActor init(words: MentionText, in frame: CGRect) {
+        self.init(frame: frame, text: words, givenHeight: frame.height > 0 ? frame.height : nil)
+        StickyNoteDefinition().derive(&self)
+    }
+}
+
 extension ShapeRecord where Props == StickyNote {
     /// Where the note draws its text: in the box its layout gives its words (its frame, inset by the
     /// padding, while it has no rows). The render draws exactly this, and Mentions finds the note's
@@ -122,6 +130,13 @@ public struct StickyNotesPlugin: ListedPlugin {
             note.mentionLayout { $0.props.text }               // whose letters are as big as fits the names they show now,
             note.mentionable(untitled: { $0.props.text.firstLine ?? FieldValues.name(of: $0) })   // called by its title, else its first line, else its values
             note.madeByMention()                               // and one that isn't there yet is made by mentioning it
+            note.textCard(words: { $0.props.text },            // a note is its words, for what works in words,
+                          make: { StickyNote(words: $1, in: $0) },
+                          write: { note, words in
+                              note.props.text = words
+                              StickyNoteDefinition().derive(&note.props)
+                          })
+            note.makesTextCardsByDefault()                     // and words that need a card of their own become one
             note.typeWords(\.text, drawnIn: { $0.mentionTexts(in: $1).first }, fitting: { StickyNoteDefinition().derive(&$0) })   // and types: its text says what one holds,
             note.canBeType()                                   // and `/is-a type` makes it one
             note.canBeRelationshipType()                       // and a type may be marked as one that relates,

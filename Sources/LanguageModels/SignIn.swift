@@ -75,4 +75,26 @@ public struct SignedInModel: LanguageModel {
         case .claudeCode: try await throughClaudeCode.respond(to: request)
         }
     }
+
+    public func stream(_ request: ModelRequest, events: @escaping @Sendable (ModelEvent) async -> Void)
+        async throws(LanguageModelError) -> ModelResponse {
+        switch account.method() {
+        case .apiKey: try await withKey.stream(request, events: events)
+        case .claudeCode: try await throughClaudeCode.stream(request, events: events)
+        }
+    }
+
+    public func signInMethod() async -> SignInMethod? {
+        switch account.method() {
+        case .apiKey: await withKey.signInMethod()
+        case .claudeCode: await throughClaudeCode.signInMethod()
+        }
+    }
+
+    public func catalog() async -> ModelCatalog {
+        switch account.method() {
+        case .apiKey: await withKey.catalog()
+        case .claudeCode: await throughClaudeCode.catalog()
+        }
+    }
 }

@@ -114,6 +114,9 @@ The design and what the owner decided are the doc "Kits" (https://claude.ai/arti
   `kits.v0.json` still names `stickers`, an id no plugin joins now, kept and written back as any unknown kit is.
   GitHub (`GitHubKit`, `github`) is [the GitHub kit](github.md), and Calendar (`CalendarKit`, `calendar`) [the Calendar kit](calendars.md),
   which the files of File ▸ New from Calendar have on from the start (`NewFile.kits`).
+- **The Prompt kit** (`PromptKit`, `prompt-kit`), joined by `PromptKitPlugin` alone: off, the Skill and Prompt tools, their Insert items, `/skill`,
+  Try It and the folder drop are gone; skills and prompts on the board stay, follow their folders, run, and are found and queried, since
+  `PromptsPlugin`, `PromptFindPlugin` and `PromptAgentsPlugin` are in no kit ([prompts](prompts.md#the-rest-of-the-app)).
 
 ## Testing
 

@@ -20,6 +20,7 @@ Details: [docs/topics/context-menus.md](../../docs/topics/context-menus.md), 21k
 ## Don't break
 
 - `when` leaves an item out (prefer it to `isEnabled`, which dims); nothing left, and the right-click does nothing.
+- A menu over a part of a shape is the part's alone: `contextMenu(_:overPart:)`.
 - `MenuItem`'s `perform` form takes `stepName:` for an item whose title only makes sense in its submenu.
 - New's items are read off the tools (`editor.toolGroups`) and run each tool's Insert command at the click: never add one by hand for a kind.
 - The core only lends `registrar.menuForSecondaryClick`, which ContextMenus claims (and `registrar.menuForSelection`); `CanvasView.menu(for:)` asks it.

@@ -29,7 +29,7 @@ extension FormulaRun {
             return try gather(call, frames).map { [.number(Double($0.count))] }
         case .any, .all:
             return try tested(built, call, frames)
-        case .first, .last, .unique, .sort:
+        case .first, .last, .unique, .sort, .take:
             return try picked(built, node, call, frames).map { $0.map(\.value) }
         case .join:
             return try join(call, frames)
@@ -211,6 +211,7 @@ extension FormulaRun {
     /// What picks from what it is given, each still where it was read: `last(sort(contains, quantity)).quantity` is the arrow's.
     func picked(_ built: FormulaBuiltIn, _ node: FormulaNode, _ call: FormulaNode.Call, _ frames: [Frame]) throws(FormulaHalt) -> [[Entry]] {
         if built == .sort { return try sort(node, call, frames) }
+        if built == .take { return try taken(call, frames) }
         var all: [[Entry]] = Array(repeating: [], count: frames.count)
         for argument in call.arguments {
             let entries = try entries(argument, frames)
@@ -227,6 +228,18 @@ extension FormulaRun {
         default:
             return all.map { entries in entries.last { $0.value != .text("") }.map { [$0] } ?? [] }
         }
+    }
+
+    /// The first of a list, blanks left out, as many as the second argument says: none for fewer than one and for a blank.
+    private func taken(_ call: FormulaNode.Call, _ frames: [Frame]) throws(FormulaHalt) -> [[Entry]] {
+        let lists = try entries(call.arguments[0], frames), counts = try entries(call.arguments[1], frames)
+        var result: [[Entry]] = []
+        for index in frames.indices {
+            let count = try oneNumber(counts[index], call.arguments[1]) ?? 0
+            let kept = lists[index].filter { $0.value != .text("") }
+            result.append(Array(kept.prefix(Int(max(0, min(Double(kept.count), count))))))
+        }
+        return result
     }
 
     private func join(_ call: FormulaNode.Call, _ frames: [Frame]) throws(FormulaHalt) -> [[FormulaValue]] {

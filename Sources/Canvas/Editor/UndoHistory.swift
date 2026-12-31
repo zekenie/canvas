@@ -1,3 +1,5 @@
+import CoreGraphics
+
 /// A service whose state goes back and forth with the steps (the selection). Its snapshot is taken
 /// as a step opens (before services hear the step's first commit) and as it closes; undoing a step
 /// restores the snapshot from before it, and redoing it the one from after, once services have heard
@@ -11,11 +13,13 @@ public protocol UndoParticipant: EditorService {
 /// What happened to a board's history, for the host that counts the board's changes: a step
 /// `began` (the board is edited), was `discarded` (it came to nothing: as it was), `closed` (it's on
 /// the stack, to undo), was undone (`undid`) or redone (`redid`); or the history was `cleared` (a
-/// new document). And no step's: something `cameFromOutside` the file that is worth saving it for
+/// new document). `keptOutside` is no step's: a file value Undo leaves alone was written
+/// (`FileProperty.isUndone`), so the file differs from what was saved whatever is undone.
+/// And no step's either: something `cameFromOutside` the file that is worth saving it for
 /// (`CanvasEditor.fromOutside(worthSaving:_:)`).
 @_spi(Host)
 public enum UndoEvent: Sendable, Equatable {
-    case began, discarded, closed, undid, redid, cleared, cameFromOutside
+    case began, discarded, closed, undid, redid, cleared, keptOutside, cameFromOutside
 }
 
 /// A file's undo and redo: one per editor, so one per board file, whatever board of it is shown.
@@ -52,6 +56,8 @@ public final class UndoHistory {
         let after: [ObjectIdentifier: any Sendable]
         /// Every commit in it was an agent's (`ChangeSet.byAgent`).
         let byAgent: Bool
+        /// Which step it was while open (`stepMark`); nil for one made on a board that wasn't shown.
+        var number: Int?
     }
 
     /// What holds the open step open.
@@ -84,6 +90,8 @@ public final class UndoHistory {
         /// Every commit in it so far was an agent's.
         var byAgent = true
         let before: [ObjectIdentifier: any Sendable]
+        /// Which step it is, for what follows from it later (`follow(_:as:_:)`): the same however often it's gone on with.
+        var number = 0
         var name: String? { groupName ?? firstName ?? (holder == .editing ? editingName ?? "Typing" : nil) }
     }
 
@@ -132,6 +140,8 @@ public final class UndoHistory {
     private(set) var undos: [Step] = []
     private(set) var redos: [Step] = []
     private var open: OpenStep?
+    /// How many steps have been opened.
+    private var opened = 0
     private var recorded: RecordedStep?
     /// How deep in actions: 0 at none. Only the outermost counts.
     private var depth = 0
@@ -158,6 +168,8 @@ public final class UndoHistory {
     /// The last step that was a run of commits under one key, or a group under one, and where it is on the stack: what `resume` or
     /// `group(_:goingOnWith:_:)` goes on with, while it is the newest.
     private var lastRun: (key: AnyHashable, step: OpenStep, at: Int)?
+    /// The step last closed, whatever it was, and where it is on the stack: what `joiningNewest(_:)` goes on with, while it is the newest.
+    private var newest: (step: OpenStep, at: Int)?
     /// A commit is under way (`willCommit`): what a step closing then would finish with is dropped.
     private var isCommitting = false
     /// What a commit from outside the file is taken into the steps with, once it's in the file and before anybody hears it.
@@ -221,9 +233,9 @@ public final class UndoHistory {
     @_spi(Host) public var isPressing: Bool { isInPress && open?.builder.isHolding == true }
 
     /// A key is held down whose step is open for its repeats, with changes (a held arrow key's
-    /// nudges): an autosave that can wait, waits, as for a press, so it doesn't split them. The step
-    /// closes as the key is let go, and the autosave runs then.
-    @_spi(Host) public var isKeyHolding: Bool {
+    /// nudges): what can wait, waits, as for a press, so it doesn't split them (an autosave, a change
+    /// that comes from outside). The step closes as the key is let go.
+    public var isKeyHolding: Bool {
         guard let keyDown, let open, case .held(let key) = open.holder, open.builder.isHolding else { return false }
         return Self.isSameKey(keyDown, key)
     }
@@ -273,7 +285,7 @@ public final class UndoHistory {
         let news = OutsideNews(from: old, to: new, on: board, changes, registry: editor.registry, layout: editor.layoutSource)
         let now = news.taken(already: new)
         func rebased(_ step: Step, from before: OutsideNews.Taken, to after: OutsideNews.Taken) -> Step {
-            Step(name: step.name, delta: step.delta.takingIn(news, from: before, to: after), before: step.before, after: step.after, byAgent: step.byAgent)
+            Step(name: step.name, delta: step.delta.takingIn(news, from: before, to: after), before: step.before, after: step.after, byAgent: step.byAgent, number: step.number)
         }
         let count = undos.count
         var file = old, after = now
@@ -286,8 +298,9 @@ public final class UndoHistory {
         for index in undos.indices.reversed() {
             file.apply(undos[index].delta.inverted)
             let before = news.taken(into: file)
-            // The last run goes on from where its step, the newest, began.
+            // The last run, and what joins the newest step, go on from where that step began.
             if index == count - 1, lastRun?.at == count { lastRun?.step.builder.takeIn(news, from: before, to: after) }
+            if index == count - 1, newest?.at == count { newest?.step.builder.takeIn(news, from: before, to: after) }
             undos[index] = rebased(undos[index], from: before, to: after)
             after = before
         }
@@ -302,6 +315,7 @@ public final class UndoHistory {
         undos.removeAll { $0.delta.isEmpty }
         redos.removeAll { $0.delta.isEmpty }
         if undos.count != count || lastRun?.at != count { lastRun = nil }
+        if undos.count != count || newest?.at != count { newest = nil }
         far = nil
     }
 
@@ -351,7 +365,7 @@ public final class UndoHistory {
         guard let last = lastRun, last.key == key, last.step.key == key, last.at == undos.count, last.step.builder.board == editor?.board else { return false }
         undos.removeLast()
         // Open now, not on the stack: one that comes to nothing must leave nothing to go on with, where another's step then stands.
-        lastRun = nil
+        (lastRun, newest) = (nil, nil)
         open = last.step
         return true
     }
@@ -375,8 +389,26 @@ public final class UndoHistory {
         guard depth == 0, !isEditing, let run = lastRun, run.key == key, run.step.key == nil, run.at == undos.count,
               run.step.builder.board == editor?.board else { return false }
         undos.removeLast()
-        lastRun = nil
+        (lastRun, newest) = (nil, nil)
         open = run.step
+        return true
+    }
+
+    /// `body`'s commits go into the newest step, whatever it was: what follows from it and could be written only once something was worked
+    /// out (the room that lines pulled off the board take, as a tick brings another). Never a step of its own, which Undo would stop at, nor
+    /// one that takes away what there is to redo: false, and `body` isn't run, in an action, with something to redo, or with nothing done since
+    /// the last undo, redo or save. A step open for more of the same (an editing session's own, a run of nudges) is the newest, and goes on
+    /// after; one that closed before the editing did (a name typed that became a note's words) is too, until something else is typed.
+    public func joiningNewest(_ body: () -> Void) -> Bool {
+        let goesOn = open != nil, found = goesOn ? open : newest?.at == undos.count ? newest?.step : nil
+        guard depth == 0, redos.isEmpty, let last = found, last.builder.board == editor?.board else { return false }
+        if !goesOn {
+            undos.removeLast()
+            (lastRun, newest) = (nil, nil)
+            open = last
+        }
+        join(body)
+        if !goesOn { close() }
         return true
     }
 
@@ -441,17 +473,123 @@ public final class UndoHistory {
     @_spi(Host) public func breakStep() {
         far = nil
         close()
-        lastRun = nil
+        (lastRun, newest) = (nil, nil)
     }
 
     /// Forgets every step (a new document is in place): nothing to undo or redo.
     @_spi(Host) public func clear() {
         open = nil
         far = nil
-        lastRun = nil
+        (lastRun, newest) = (nil, nil)
         undos = []
         redos = []
         didChange?(.cleared)
+    }
+
+    // MARK: What follows from a step
+
+    /// Which step what's being done is in: the open one, else the newest. Nil with neither.
+    public var stepMark: Int? { open?.number ?? (newest?.at == undos.count ? newest?.step.number : nil) }
+
+    /// The shapes of the open step, where it has changed any: it's somebody's, under way (words being typed, a run of nudges).
+    public var shapesUnderWay: Set<ShapeID> {
+        guard openHasChanges, let open, let editor else { return [] }
+        return open.builder.delta(now: editor.storedFile).shapeIDs
+    }
+
+    /// `body`'s commits follow from the step `mark` names (`stepMark`), worked out later than it: they go into that step where it's the open
+    /// one or the newest, and else into a step of their own called `name`, so undoing what was done since never takes them back. A step under
+    /// way that isn't `mark`'s is somebody's: what follows goes under it, and it stays open. `body` must then write none of its shapes
+    /// (`shapesUnderWay`), which undoing it would put back. Returns the step they went into, to follow next; nil where `body` isn't run, in an
+    /// action or with something to redo, or changed nothing.
+    ///
+    /// `beneath` names a step that was under way while what follows waited for it, over `mark`'s: once it has closed, what follows goes into
+    /// `mark`'s all the same, under it (`slip`), so the first Undo still takes back what that step did. `body` then only moves and resizes.
+    @discardableResult
+    public func follow(_ mark: Int?, beneath: Int? = nil, as name: String, _ body: () -> Void) -> Int? {
+        guard depth == 0, redos.isEmpty, recorded == nil, let editor else { return nil }
+        if let beneath, let mark, !openHasChanges {
+            close()
+            if undos.count > 1, undos[undos.count - 1].number == beneath, undos[undos.count - 2].number == mark,
+               undos[undos.count - 1].delta.board == editor.board, undos[undos.count - 2].delta.board == editor.board {
+                slip(name, body)
+                return mark
+            }
+        }
+        if let open, open.number == mark, open.builder.board == editor.board {
+            join(body)
+            return mark
+        }
+        guard openHasChanges else {
+            // An editing session with nothing typed yet, say.
+            close()
+            if let last = newest, last.step.number == mark, last.at == undos.count, last.step.builder.board == editor.board {
+                undos.removeLast()
+                (lastRun, newest) = (nil, nil)
+                open = last.step
+                join(body)
+                close()
+                return mark
+            }
+            let count = undos.count
+            group(name, body)
+            return undos.count > count ? newest?.step.number : nil
+        }
+        let held = open, under = newest.flatMap { $0.at == undos.count ? $0.step : nil }, count = undos.count
+        open = nil
+        defer { open = held }
+        group(name, body)
+        guard undos.count > count, let made = newest?.step else { return nil }
+        guard var step = under, step.number == mark, step.builder.board == made.builder.board else { return made.number }
+        // One step with the one it follows. Its changes are taken as they are: read again, a shape of the step under way would be as that
+        // has it now.
+        let added = undos.removeLast()
+        let last = undos.removeLast()
+        undos.append(Step(name: last.name, delta: last.delta.then(added.delta), before: last.before, after: last.after, byAgent: last.byAgent, number: last.number))
+        step.builder.take(made.builder)
+        (lastRun, newest) = (nil, (step, undos.count))
+        return mark
+    }
+
+    /// `body`'s commits go into the step under the newest, as though made before the newest was. What `body` moved or resized that the newest
+    /// step had written too is moved as far from where that step found it, so undoing the newest leaves it where `body` put it, but as it was
+    /// before, and nothing of `body`'s. What the newest step made stays the newest's.
+    private func slip(_ name: String, _ body: () -> Void) {
+        let count = undos.count
+        group(name, body)
+        guard undos.count > count, let made = undos.popLast() else { return }
+        let top = undos.removeLast(), under = undos.removeLast()
+        var earlier: [ShapeID: DocumentDelta.Change] = [:], later = top.delta.changes
+        for (id, change) in made.delta.changes {
+            guard let written = later[id] else {
+                earlier[id] = change
+                continue
+            }
+            later[id] = DocumentDelta.Change(before: written.before, after: change.after)
+            guard var before = written.before, let was = change.before?.box, let now = change.after?.box, let box = before.box else { continue }
+            before.box = CGRect(x: box.minX + now.minX - was.minX, y: box.minY + now.minY - was.minY,
+                                width: box.width + now.width - was.width, height: box.height + now.height - was.height)
+            earlier[id] = DocumentDelta.Change(before: written.before, after: before)
+            later[id] = DocumentDelta.Change(before: before, after: change.after)
+        }
+        let delta = under.delta.then(DocumentDelta(earlier, on: under.delta.board))
+        undos.append(Step(name: under.name, delta: delta, before: under.before, after: under.after, byAgent: under.byAgent, number: under.number))
+        undos.append(Step(name: top.name, delta: top.delta.replacing(later), before: top.before, after: top.after, byAgent: top.byAgent, number: top.number))
+        (lastRun, newest) = (nil, nil)
+    }
+
+    /// `body`'s commits go into the open step, as though its own action were under way.
+    private func join(_ body: () -> Void) {
+        guard let holder = open?.holder, let byAgent = open?.byAgent else { return }
+        open?.holder = .action
+        depth += 1
+        groupNames.append(nil)
+        body()
+        depth -= 1
+        groupNames.removeLast()
+        open?.holder = holder
+        // Whose the step is stays: what follows from it is nobody's.
+        open?.byAgent = byAgent
     }
 
     // MARK: What the editor tells it
@@ -620,7 +758,7 @@ public final class UndoHistory {
         // The step this commit goes on with: the newest, which this action recorded on this board.
         let begun = far.flatMap { $0.at == undos.count && $0.builder.board == board ? $0.builder : nil }
         let joined = begun == nil ? nil : undos.popLast()
-        var step = RecordedStep(builder: begun ?? DocumentDelta.Builder(board: board))
+        var step = RecordedStep(builder: begun ?? DocumentDelta.Builder(board: board, outsideUndo: editor.registry.fileValuesOutsideUndo))
         step.builder.willCommit(changes, from: old)
         step.byAgent = changes.byAgent && joined?.byAgent != false
         let before = joined?.before ?? snapshots()
@@ -653,7 +791,9 @@ public final class UndoHistory {
     private func openStep(_ holder: Holder) {
         guard let editor else { return }
         redos = []
-        open = OpenStep(holder: holder, builder: DocumentDelta.Builder(board: editor.board), before: snapshots())
+        opened += 1
+        open = OpenStep(holder: holder, builder: DocumentDelta.Builder(board: editor.board, outsideUndo: editor.registry.fileValuesOutsideUndo), before: snapshots(),
+                        number: opened)
         didChange?(.began)
     }
 
@@ -677,13 +817,14 @@ public final class UndoHistory {
             didChange?(.discarded)
             return
         }
-        undos.append(Step(name: step.name, delta: delta, before: step.before, after: snapshots(), byAgent: step.byAgent))
+        undos.append(Step(name: step.name, delta: delta, before: step.before, after: snapshots(), byAgent: step.byAgent, number: step.number))
         if case .run(let key) = step.holder { lastRun = (key, step, undos.count) } else { lastRun = step.key.map { ($0, step, undos.count) } }
+        newest = (step, undos.count)
         didChange?(.closed)
     }
 
     func popUndo() -> Step? {
-        lastRun = nil
+        (lastRun, newest) = (nil, nil)
         return undos.popLast()
     }
 

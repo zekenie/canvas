@@ -26,7 +26,8 @@ import Topology
 @MainActor
 public final class FormulaLooking {
     unowned let editor: CanvasEditor
-    /// The editor, to ask after an `await` whether it is still there: a window closes while something is being worked out.
+    /// The editor, to ask after an `await`, or as a timer fires, whether it is still there: a window closes while something is being worked out,
+    /// and the call that works it out holds this until it's done.
     private(set) weak var editorIfOpen: CanvasEditor?
     let reducesMotion: @MainActor () -> Bool
     let index: FormulaIndex?
@@ -145,7 +146,7 @@ public final class FormulaLooking {
     func lookAgainSoon() {
         guard turn == nil else { return }
         turn = editor.scheduler.schedule(after: .zero) { [weak self] in
-            guard let self else { return }
+            guard let self, editorIfOpen != nil else { return }
             turn = nil
             lookAgain()
         }
@@ -194,7 +195,7 @@ public final class FormulaLooking {
         let next = FormulaLook(spot, by: .pointer)
         prefetch(next)
         resting = editor.scheduler.schedule(after: FacesStyle.rest) { [weak self] in
-            guard let self else { return }
+            guard let self, editorIfOpen != nil else { return }
             resting = nil
             candidate = nil
             light(next)
@@ -217,7 +218,7 @@ public final class FormulaLooking {
 
     private func releaseSoon() {
         releasing = editor.scheduler.schedule(after: FacesStyle.release) { [weak self] in
-            guard let self else { return }
+            guard let self, editorIfOpen != nil else { return }
             releasing = nil
             if let pressedAt, editor.pointerOverCanvas == pressedAt { releaseSoon() } else { unlight() }
         }
@@ -395,7 +396,7 @@ public final class FormulaLooking {
     private func refreshSoon() {
         settling?.cancel()
         settling = editor.scheduler.schedule(after: FacesStyle.settle) { [weak self] in
-            guard let self else { return }
+            guard let self, editorIfOpen != nil else { return }
             settling = nil
             if let look { ask(about: look) }
         }

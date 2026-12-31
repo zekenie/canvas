@@ -279,7 +279,7 @@ final class ResizingSession {
     /// `box` already does. Nil on its board directly.
     static func room(for record: AnyShapeRecord, box: CGRect, in editor: CanvasEditor) -> CGRect? {
         let gap = Settlement.gap
-        return editor.registry.container(of: record, in: editor.document).flatMap { editor.document[$0]?.box }
+        return editor.registry.container(of: record, in: editor.document).flatMap { editor.document[$0] }.flatMap(editor.registry.contentRoom)
             .map { $0.insetBy(dx: gap, dy: gap).union(box) }
     }
 

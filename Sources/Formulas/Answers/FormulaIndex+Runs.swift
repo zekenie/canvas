@@ -67,6 +67,13 @@ extension FormulaIndex {
         goOnceSettled()
     }
 
+    /// What a query word's fact says (`QueryFileFact`) has moved with no commit: said by the plugin that keeps it, once it has the change.
+    /// What reads such a word is worked out again.
+    public func factsDidChange() {
+        letGoAtOnce()
+        goOnceSettled()
+    }
+
     /// Whether something is still being worked out, or is worked out and has not landed.
     public var isBusy: Bool { isGoing || rest != nil || hasNewNames || !inbox.isEmpty || !landing.isEmpty || graph?.isLeft ?? true }
 

@@ -32,12 +32,15 @@ public protocol DetailPage<Props> {
     /// The part to open at where nothing asked for one and the page hasn't been open: the one the person was last at on the board. Nil,
     /// by default, for the top.
     func startingPart(of shape: ShapeRecord<Props>, in editor: CanvasEditor) -> AnyHashable?
+    /// What its title bar, and a Back button to it, call it. Nil, by default, for the shape's own name.
+    func title(of shape: ShapeRecord<Props>, in editor: CanvasEditor) -> String?
 }
 
 extension DetailPage {
     public func apply(_ edit: PageListEdit, to shape: ShapeID, in editor: CanvasEditor) -> Bool { false }
     public func summary(of shape: ShapeRecord<Props>, in editor: CanvasEditor) -> String? { nil }
     public func startingPart(of shape: ShapeRecord<Props>, in editor: CanvasEditor) -> AnyHashable? { nil }
+    public func title(of shape: ShapeRecord<Props>, in editor: CanvasEditor) -> String? { nil }
 }
 
 /// One part of a shape's contents: a row of its page's list (an endpoint, a heading).
@@ -99,18 +102,21 @@ public struct PageLabel {
     public var chip: Chip?
     /// Its words, in the font and colors given (on a selected row of a list with the keyboard, all in white).
     public var words: NSAttributedString
+    /// A count at the row's far side, as a group's name has one: "136".
+    public var trailing: String?
     /// What VoiceOver reads: "GET /orders/{id}".
     public var spoken: String
 
-    public init(chip: Chip? = nil, words: NSAttributedString, spoken: String? = nil) {
+    public init(chip: Chip? = nil, words: NSAttributedString, trailing: String? = nil, spoken: String? = nil) {
         self.chip = chip
         self.words = words
-        self.spoken = spoken ?? [chip?.text, words.string].compactMap { $0 }.joined(separator: " ")
+        self.trailing = trailing
+        self.spoken = spoken ?? [[chip?.text, words.string].compactMap { $0 }.joined(separator: " "), trailing].compactMap { $0 }.joined(separator: ", ")
     }
 
     /// Plain words, in the list's own font and ink.
-    public init(_ words: String) {
-        self.init(words: NSAttributedString(string: words, attributes: PageStyle.rowText))
+    public init(_ words: String, trailing: String? = nil) {
+        self.init(words: NSAttributedString(string: words, attributes: PageStyle.rowText), trailing: trailing)
     }
 }
 
@@ -129,10 +135,13 @@ public enum PageListEdit: Equatable {
 public struct PageSpot: Equatable {
     public var part: AnyHashable?
     public var offset: CGFloat
+    /// What in it was being typed in, for a body whose words can be gone back to: given to `PageBody.focus` once Back is there.
+    public var typing: AnyHashable?
 
-    public init(part: AnyHashable?, offset: CGFloat = 0) {
+    public init(part: AnyHashable?, offset: CGFloat = 0, typing: AnyHashable? = nil) {
         self.part = part
         self.offset = offset
+        self.typing = typing
     }
 }
 
@@ -155,10 +164,14 @@ public protocol PageBody: NSView {
     func go(to spot: PageSpot)
     /// What takes the keyboard when the window gives it to the contents.
     var keyboardEntry: NSView? { get }
+    /// Where its column of words starts, from its near edge at a width, so the page's header starts there too; nil for one that keeps the
+    /// page's own inset (`PageStyle.inset(in:)`).
+    func leading(in width: CGFloat) -> CGFloat?
 }
 
 extension PageBody {
     public func mark(_ query: String) {}
+    public func leading(in width: CGFloat) -> CGFloat? { nil }
     public var keyboardEntry: NSView? { acceptsFirstResponder ? self : nil }
 }
 
@@ -199,6 +212,7 @@ public struct AnyDetailPage {
     let apply: @MainActor (PageListEdit, ShapeID, CanvasEditor) -> Bool
     let summary: @MainActor (AnyShapeRecord, CanvasEditor) -> String?
     let startingPart: @MainActor (AnyShapeRecord, CanvasEditor) -> AnyHashable?
+    let title: @MainActor (AnyShapeRecord, CanvasEditor) -> String?
 
     public init<Page: DetailPage>(_ page: Page) {
         parts = { record, editor in record.typed(as: Page.Props.self).map { page.parts(of: $0, in: editor) } ?? [] }
@@ -206,6 +220,7 @@ public struct AnyDetailPage {
         apply = { page.apply($0, to: $1, in: $2) }
         summary = { record, editor in record.typed(as: Page.Props.self).flatMap { page.summary(of: $0, in: editor) } }
         startingPart = { record, editor in record.typed(as: Page.Props.self).flatMap { page.startingPart(of: $0, in: editor) } }
+        title = { record, editor in record.typed(as: Page.Props.self).flatMap { page.title(of: $0, in: editor) } }
     }
 }
 

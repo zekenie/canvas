@@ -23,14 +23,27 @@ public struct RaisedShape {
     public let part: CGPath?
     /// How much of it shows. Under 1 it is drawn where it lies too, and this over that: with less motion asked for it fades in up there.
     public let opacity: CGFloat
+    /// What of it is in front of its own selection, in world units where it lies, nil for nothing: a question hung off a card, to be
+    /// answered. Its outlines are drawn round this, not through it, and no handle there is shown or pressed (`editor.frontOfSelection(of:)`).
+    public let front: CGPath?
 
-    public init(_ id: ShapeID, through transform: CGAffineTransform, settled: CGRect, risen: CGFloat, part: CGPath? = nil, opacity: CGFloat = 1) {
+    public init(_ id: ShapeID, through transform: CGAffineTransform, settled: CGRect, risen: CGFloat, part: CGPath? = nil, opacity: CGFloat = 1,
+                front: CGPath? = nil) {
         self.id = id
         self.transform = transform
         self.settled = settled
         self.risen = risen
         self.part = part
         self.opacity = opacity
+        self.front = front
+    }
+}
+
+extension CanvasEditor {
+    /// What of a shape that's up is in front of its own selection (`RaisedShape.front`), in world units: for what draws or presses a mark of
+    /// the selection's there, a handle, or the outline of the shape typed in.
+    public func frontOfSelection(of id: ShapeID) -> CGPath? {
+        registry.raisings.lazy.compactMap { raising in self.askingMarks { raising.raised(in: self) }.first { $0.id == id }?.front }.first
     }
 }
 
@@ -69,6 +82,22 @@ extension RenderContext {
     /// How a shape this one ends at is raised off the board this frame, for what a render draws up to its edge (an arrow's head, which its
     /// edge would cut across): nil for one that lies on it, and for one that holds shapes, over which its lines are drawn again whole.
     public func raised(_ id: ShapeID) -> RaisedShape? { raisedShapes[id] }
+}
+
+/// What's dragged into a shape painted over it (`editor.carriedOverHint`), drawn over that one: whole over a container, which it goes on
+/// lying in, and half over any other, whose lit part shows through it.
+private struct CarriedOverHint: ShapeRaising {
+    func raised(in editor: CanvasEditor) -> [RaisedShape] {
+        guard let hint = editor.hintedShapeID, !editor.carriedOverHint.isEmpty, let over = editor.document[hint] else { return [] }
+        let view = editor.camera.toWorld(CGRect(origin: .zero, size: editor.viewportSize)), context = editor.shapeContext
+        let opacity = editor.registry.isContainer(over) ? 1 : Style.carriedOpacity
+        return editor.carriedOverHint.compactMap { id in
+            guard let bounds = context.geometry(of: id)?.bounds, bounds.intersects(view) else { return nil }
+            return RaisedShape(id, through: .identity, settled: bounds, risen: 0, opacity: opacity)
+        }
+    }
+
+    func drawShadows(of _: [RaisedShape], in _: OverlayContext) {}
 }
 
 /// Which shapes a part of a frame is for: the board's, less those raised off it; or some of them alone, one that is up or what lies on it.
@@ -131,7 +160,8 @@ struct RaisedShapes {
     init(_ editor: CanvasEditor) {
         let document = editor.document, editing = editor.editingShapeID
         var known: Set<ShapeID> = []
-        raisings = editor.registry.raisings.compactMap { raising in
+        let raising: [any ShapeRaising] = editor.registry.raisings + [CarriedOverHint()]
+        raisings = raising.compactMap { raising in
             let shapes = editor.askingMarks { raising.raised(in: editor) }.filter { $0.id != editing && $0.opacity > 0 && document[$0.id]?.isOpaque == false && known.insert($0.id).inserted }
             return shapes.isEmpty ? nil : (raising, shapes)
         }
@@ -188,7 +218,12 @@ struct RaisedShapes {
             cg.clip()
         }
         frame.drawShape(record, context)
-        if shape.part == nil { frame.drawOutlines(context.pass) }
+        if shape.part == nil {
+            cg.saveGState()
+            if let front = shape.front { cg.clip(outside: front) }
+            frame.drawOutlines(context.pass)
+            cg.restoreGState()
+        }
         drawOverlays(with: context)
     }
 
@@ -268,5 +303,15 @@ struct RaisedShapes {
         let drawFloor: ((ShapeID?, CGFloat) -> Void)?
         /// The outlines of the shapes a part of the frame is for.
         let drawOutlines: (FramePass?) -> Void
+    }
+}
+
+extension CGContext {
+    /// Clips to everywhere but inside `path`.
+    public func clip(outside path: CGPath) {
+        beginPath()
+        addRect(boundingBoxOfClipPath.insetBy(dx: -1, dy: -1))
+        addPath(path)
+        clip(using: .evenOdd)
     }
 }

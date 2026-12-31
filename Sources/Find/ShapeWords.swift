@@ -21,7 +21,23 @@ public struct ShapeWords: Hashable, Sendable {
     let isWholeWords: Bool
 }
 
+/// One of the texts a shape shows, whole (`CanvasEditor.shownTexts(of:)`).
+public struct ShownText: Hashable, Sendable {
+    public let text: String
+    /// Whether it names the shape (its title).
+    public let isName: Bool
+
+    public init(text: String, isName: Bool) {
+        self.text = text
+        self.isName = isName
+    }
+}
+
 extension CanvasEditor {
+    /// The texts `id` shows, as Find has them (`FindableTexts`), each whole, in the order they're given; none for a shape that shows
+    /// none, and without `FindPlugin`. `id` may be on any board of the file that can be shown.
+    public func shownTexts(of id: ShapeID) -> [ShownText] { find?.shownTexts(of: id) ?? [] }
+
     /// The words of `id`'s texts, as Find has them (`FindableTexts`), that read as `words`; nil where it shows none that do,
     /// where `words` are blank, and without `FindPlugin`. `id` may be on any board of the file that can be shown.
     ///
@@ -102,6 +118,11 @@ extension FindState {
         }
         lines.sort { ($1.likeness, $0.place) < ($0.likeness, $1.place) }
         return lines.prefix(limit).map(\.line)
+    }
+
+    func shownTexts(of id: ShapeID) -> [ShownText] {
+        guard let record = editor.shape(inFile: id), !record.isOpaque else { return [] }
+        return shownTexts(of: record).map { ShownText(text: $0.text, isName: index.contribution($0.source, of: record.kind)?.names == true) }
     }
 
     /// Drops what was kept if a commit or a layout came since.

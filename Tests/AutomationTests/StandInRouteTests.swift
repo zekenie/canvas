@@ -157,6 +157,35 @@ private let marksPlugin = Contributor(id: "marks") { registrar in
         expectEqual(route.spot(beside: hub, edgeIs: .from, side: nil, in: reading, excluding: Set(relays)).after, nil)
         expectEqual(route.spot(beside: hub, edgeIs: .to, side: nil, in: reading), StandInSpot(near: hub, direction: .left, after: nil, step: 80, level: nil))
     },
+    test("a pill for a shape joined as a whole lands where its line to the shape beside it crosses nothing: on the arrow's side, near its height") {
+        // A wide card close beside Hub on the arrow's side: draw's place is past it, the line from there through it.
+        let cards: [(EdgePlace, CGRect)] = [(.to, CGRect(x: -80, y: 100, width: 400, height: 240)), (.from, CGRect(x: 600, y: 100, width: 400, height: 240))]
+        for (place, frame) in cards {
+            let shoal = Shoal(), editor = try shoal.editor()
+            let hub = try require(editor.document[shoal.hub]?.box)
+            tile("Card", frame, in: editor)
+            let route = try routeOf(editor), far = try tileID("Pier", on: BoardID(owner: shoal.p), in: editor)
+            let placed = try require(route.placePill(standingFor: far, label: "Pier", beside: shoal.hub, edgeIs: place, sharing: .never,
+                                                     verdicts: FarVerdicts(editor), in: editor))
+            let id = try require(try editor.transact { transaction -> ShapeID? in
+                try placed.claim(in: &transaction, registry: editor.registry)
+                return try placed.put(in: &transaction)
+            })
+            let pill = try require(editor.document[id]?.box)
+            expect(place == .to ? pill.maxX < hub.minX : pill.minX > hub.maxX, "on the arrow's side: \(pill)")
+            expect(!pill.intersects(frame), "\(pill)")
+            expect(abs(pill.midY - hub.midY) < 300, "near the height the arrow is at: \(pill)")
+            // From the side of Hub to the pill's side that faces it, the card isn't crossed.
+            let from = CGPoint(x: place == .to ? hub.minX : hub.maxX, y: hub.midY)
+            let to = CGPoint(x: place == .to ? pill.maxX : pill.minX, y: pill.midY)
+            let across = CGPoint(x: to.x - from.x, y: to.y - from.y), inside = frame.insetBy(dx: 1, dy: 1)
+            for step in 1..<100 {
+                let share = CGFloat(step) / 100
+                let point = CGPoint(x: from.x + across.x * share, y: from.y + across.y * share)
+                expect(!inside.contains(point), "the line to \(pill) runs through the card at \(point)")
+            }
+        }
+    },
     test("avoiding: a box planned and not yet put down is in the way, as a shape of the board is") {
         let shoal = Shoal(), editor = try shoal.editor()
         let planned = CGRect(x: 590, y: 160, width: 60, height: 60)

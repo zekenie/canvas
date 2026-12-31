@@ -134,6 +134,32 @@ import TestKit
         expectEqual(h.editor.holder(of: outside), nil)
         expectEqual(h.editor.document[outside]?.box, CGRect(x: 416, y: 100, width: 100, height: 100), "16 out from the edge")
     },
+    test("in a rack, which keeps what it holds apart, a paste goes beside what it would cover, and a duplicate where duplicates go, near its original") {
+        let pasteboard = privatePasteboard()
+        defer { pasteboard.releaseGlobally() }
+        let h = try harness(pasteboard, [RacksPlugin()])
+        let rack = h.add(Rack(CGRect(x: 0, y: 0, width: 600, height: 400))), box = h.add(Box(CGRect(x: 100, y: 100, width: 50, height: 50)))
+        h.editor.put([box], in: rack)
+        h.editor.selection = box
+        let alone = h.editor.document
+        h.editor.duplicateSelection()
+        let copy = try require(h.editor.selection)
+        let inRack = try require(h.editor.document[copy]?.box?.origin)
+        expectEqual(h.editor.holder(of: copy), rack)
+        h.editor.undo()
+        h.editor.put([box], in: nil)
+        h.editor.transact { $0.delete([rack]) }
+        h.editor.selection = box
+        h.editor.duplicateSelection()
+        expectEqual(h.editor.selection.flatMap { h.editor.document[$0]?.box?.origin }, inRack, "as with no rack")
+        while h.editor.document != alone, h.editor.undoHistory.canUndo { h.editor.undo() }
+        h.editor.selection = box
+        h.editor.copy([box])
+        h.editor.paste(centeredAt: CGPoint(x: 130, y: 125))
+        let pasted = try require(h.editor.selection)
+        expectEqual(h.editor.document[pasted]?.box?.origin, CGPoint(x: 170, y: 100), "20 beside it")
+        expectEqual(h.editor.holder(of: pasted), rack)
+    },
     test("a paste a read-only corral would take puts nothing down: the corral is refused (it shakes), and no step is left") {
         let pasteboard = privatePasteboard()
         defer { pasteboard.releaseGlobally() }

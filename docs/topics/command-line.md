@@ -1024,7 +1024,8 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   One refused only then leaves what the statement wrote, and is said as a warning on its line.
   A shape that could change as the run began is written though the run has made it read-only since (`AttributeWriting.isOpen`, the transaction's `continuing`):
   a type drawn `locked: true`.
-  The plugin gets the value as the script has it too (`DrawAttributeContext.text`), for the order JSON says its members in.
+  The plugin gets the value as the script has it too (`DrawAttributeContext.text`), for the order JSON says its members in,
+  and the shape's kind (`kind`), which a new shape has before it is in the file.
   What a value holds between the two is never shown: no frame is drawn.
   A `DrawError` with a `column` quotes in `statement` the text the column counts in (`length` characters), not the script's line.
   Two that write parts of one property (a type's `schema`: `formulas:` and `rules:`) compose, each over what the one before it made, in both writings.

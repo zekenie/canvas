@@ -231,6 +231,7 @@ public final class MentionPicker {
     private static func isMeant(by query: String, _ candidate: MentionCandidate) -> Bool {
         let label = candidate.appearance.label
         return candidate.place?.matched.isEmpty == false || (MentionMatcher.match(query, in: label)?.score ?? 0) >= MentionRanking.substring
+            || (candidate.appearance.ownDetail.flatMap { MentionMatcher.match(query, in: $0)?.score } ?? 0) >= MentionRanking.substring
             || FuzzyMatcher.isAbbreviation(query, of: label)
     }
 
@@ -254,12 +255,13 @@ public final class MentionPicker {
             case .candidate(let candidate):
                 position += 1
                 let appearance = candidate.appearance
-                let place = candidate.place
+                // What else it's called is said in the place's stead.
+                let place = candidate.place, shown = appearance.ownDetail == nil ? place : nil
                 return .item(CaretListItem(appearance.label, matched: candidate.matched, symbol: appearance.systemImage, tint: appearance.tint,
-                                           detail: place?.text ?? appearance.detail, detailMatched: place?.matched ?? [], detailDimmed: place?.dimmed ?? [],
-                                           detailTruncatesHead: place != nil, place: place?.caretPlace(),
+                                           detail: shown?.text ?? appearance.detail, detailMatched: shown?.matched ?? [], detailDimmed: shown?.dimmed ?? [],
+                                           detailTruncatesHead: shown != nil, place: shown?.caretPlace(),
                                            trailingSymbol: candidate.isReadOnly ? MentionStyle.readOnlySymbol : nil, separated: isAfterNew,
-                                           spoken: "\(appearance.label), \(appearance.kindName)\(place.map { ", " + $0.spoken } ?? ""), \(position) of \(shapes)"))
+                                           spoken: "\(appearance.label), \(appearance.kindName)\(appearance.ownDetail.map { ", " + $0 } ?? "")\(place.map { ", " + $0.spoken } ?? ""), \(position) of \(shapes)"))
             }
         }
     }

@@ -47,7 +47,9 @@ In the guide, `docs/plugin-system.md`: [Prose maps](../plugin-system.md#prose-ma
   A failure keeps nothing, its pair not asked again until a sign-in in Settings (`languageModelSignInDidChange`:
   the failures forgotten and the canvas drawn again), but for one that may pass (`LanguageModelError.isTransient`: too many requests, overloaded, the network,
   a timeout, a 5xx), which is cooled for `ProseMapService.retryDelay` (30 s, on `editor.scheduler`) and asked again when next drawn,
-  so a burst of calls that meets a rate limit doesn't leave shapes without highlights for the session; a cancelled call is asked again when next read;
+  so a burst of calls that meets a rate limit doesn't leave shapes without highlights for the session;
+  a usage limit (a plan's, a spend limit: `.usageLimit`) lifts in hours, so its pair waits `limitDelay` (15 minutes) and is asked again the same way;
+  a cancelled call is asked again when next read;
   a shape taken out of the file, from any board, keeps nothing but its answers (one moved to another board keeps its last); a file put in place keeps nothing.
   No call is cancelled while the editor lives; the service going with its editor (a file closed; an `isolated deinit`) cancels every call out (`calls`,
   by the number each was asked as), so none runs on spending tokens on an answer nothing lands (an answer is kept only as it lands).

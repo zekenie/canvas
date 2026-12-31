@@ -13,8 +13,8 @@ import Types
 private let orderSchema = #"{"type": "object", "properties": {"price": {"type": "number"}, "count": {"type": "number"}, "placed": {"type": "string", "format": "date"}, "tags": {"type": "array", "items": {"type": "string"}}}}"#
 
 /// An editor with a type Order, and memos of it.
-@MainActor private func orders(_ schema: String = orderSchema) throws -> CanvasEditor {
-    let editor = try typeNamesEditor(formulas: true)
+@MainActor private func orders(_ schema: String = orderSchema, extra: [any CanvasPlugin] = []) throws -> CanvasEditor {
+    let editor = try typeNamesEditor(formulas: true, extra: extra)
     editor.addType("Order", schema: schema)
     return editor
 }
@@ -352,4 +352,74 @@ extension CopySeen: EditorService {}
         expect(none[0]?.hasSuffix("No kind has an attribute nothing.") == true, "\(none)")
         expectEqual(none[1], nil)
     },
+    test("a property's many slots are written under formulas: as the property's, on a shape that takes them and never as values of it") {
+        let editor = try orders(extra: [PicksPlugin()])
+        let script = #"slab "Page" formulas: {"$pick:a": "1 + 1"}"#
+        expectEqual(computed(try drawn(script, on: editor, dryRun: true)), ["$pick:a": 2])
+        expectEqual(messages(try drawn(script, on: editor)), [])
+        let page = try require(editor.shape(called: "Page"))
+        expectEqual(page[FormulasProperty.self]?.bySlot.keys.sorted(), ["$pick:a"])
+        expectEqual(page[FieldValuesProperty.self], nil)
+        expectEqual(editor.formulaProperty(named: "pick", on: page), nil, "no name says one of many")
+        @MainActor func reason(_ script: String) throws -> [String?] {
+            let error = try refused(script, on: editor)
+            return ["reason", "message"].map { error[$0]?.stringValue }
+        }
+        expectEqual(try reason(#"slab "Page" formulas: {"cost": "1"}"#), ["invalid_value", #""Page": cost: it holds no values, so a formula has nothing to fill"#])
+        expectEqual(try reason(#"slab "Page" formulas: {"$pick": "1"}"#)[0], "invalid_value")
+        expectEqual(try reason(#"memo "Order" formulas: {"$pick:a": "1"}"#)[0], "invalid_value", "no type gives one")
+        _ = try drawn(#"memo "Loose""#, on: editor)
+        expectEqual(try reason(#"memo "Loose" formulas: {"$pick:a": "1"}"#)[0], "invalid_value", "its kind takes none")
+        expectEqual(dids(try drawn(#"slab "Page" formulas: {"$pick:a": null}"#, on: editor)), ["updated"])
+        expectEqual(editor.shape(called: "Page")?[FormulasProperty.self], nil)
+    },
+    test("on a shape with values of its own, one of a property's many slots is no value by any name, in any order") {
+        let editor = try orders(extra: [PicksPlugin(onMemos: true)])
+        _ = try drawn(#"memo "Van" formulas: {"$pick:a": "1 + 1", "size": "4", "cost": "3"}"#, on: editor)
+        @MainActor func van() throws -> AnyShapeRecord { try require(editor.shape(called: "Van")) }
+        expectEqual(try van()[FieldOrderProperty.self], ["size", "cost"])
+        expectEqual(editor.fieldBook?.own(of: try van()).map(\.field.name), ["size", "cost"])
+        _ = try drawn(#"memo "Van" formulas: {"pick a": "5"}"#, on: editor)
+        expectEqual(try van()[FormulasProperty.self]?["$pick:a"]?.formula?.text, "1 + 1")
+        expectEqual(try van()[FormulasProperty.self]?.bySlot.count, 4, "a value of its own came to be called that")
+    },
+    test("a property's slot is written on a shape that holds no values, and a value is not") {
+        let editor = try orders(extra: [PicksPlugin()])
+        _ = try drawn(#"slab "Page""#, on: editor)
+        let page = try require(editor.shape(called: "Page")).id, writer = try require(editor.fieldWriter)
+        expect(writer.writeOwnFormula("2 + 3", ofValue: "$pick:a", on: page, isDone: true))
+        expectEqual(editor.shape(called: "Page")?[FormulasProperty.self]?["$pick:a"]?.formula?.text, "2 + 3")
+        expect(writer.writeOwnFormula("7", ofValue: "$pick:a", on: page, isDone: true), "a number is a formula there, with no value to be")
+        expectEqual(writer.held("$pick:a", of: page), HeldValue(formula: KeptFormula(FormulaText("7"))))
+        expectEqual(editor.shape(called: "Page")?[FieldValuesProperty.self], nil)
+        expect(!writer.writeOwnFormula("1", ofValue: "cost", on: page, isDone: true), "no value to give it")
+        expect(writer.writeOwnFormula("", ofValue: "$pick:a", on: page, isDone: true))
+        expectEqual(editor.shape(called: "Page")?[FormulasProperty.self], nil)
+    },
 ])
+
+/// What says a slab keeps a formula for many things, though it holds no values.
+private enum Picked: ShapeProperty {
+    static let key: PropertyKey = "picked"
+    static var defaultValue: String? { nil }
+}
+
+private struct Picks: FormulaTarget {
+    static let name = "pick"
+    static let hasManySlots = true
+    static let holdsSeveral = true
+    func typed(on _: AnyShapeRecord) -> FormulaValue? { nil }
+    func problem(with _: FormulaValue) -> FormulaProblem? { nil }
+}
+
+private struct PicksPlugin: CanvasPlugin {
+    var onMemos = false
+    var id: PluginID { "picks" }
+    func register(into registrar: inout PluginRegistrar) {
+        registrar.declare(Picked.self)
+        registrar.optIn(Slab.self, to: Picked.self)
+        if onMemos { registrar.optIn(Memo.self, to: Picked.self) }
+        registrar.optIn(Slab.self, to: FormulasProperty.self)
+        registrar.forShapes(holding: Picked.self) { $0.takesFormula(Picks()) }
+    }
+}

@@ -140,7 +140,7 @@ public final class FindState {
     public func hits(of id: ShapeID) -> [[TextHit]] {
         if let known = hitsByShape[id] { return known }
         guard let entry = index.entries[id] else { return [] }
-        let found = entry.texts.map { search.hits(in: $0.folded) }
+        let found = entry.texts.map { $0.hits(of: search) }
         hitsByShape[id] = found
         return found
     }
@@ -522,7 +522,7 @@ public final class FindState {
         var list = results
         var removed = Set<ShapeID>()
         for id in ids {
-            let count = index.entries[id].map { $0.texts.reduce(0) { $0 + search.hits(in: $1.folded).count } } ?? 0
+            let count = index.entries[id].map { $0.texts.reduce(0) { $0 + $1.hits(of: search).count } } ?? 0
             #if DEBUG
             shapesPatched += 1
             #endif
@@ -531,7 +531,7 @@ public final class FindState {
                     removed.insert(id)
                 } else if let entry = index.entries[id], entry.board == list[i].board {
                     let found = entry.texts.enumerated().compactMap { index, text in
-                        search.hits(in: text.folded).first.map { (text: index, hit: FindHit(text: index, range: $0.range, isExact: $0.isExact)) }
+                        text.hits(of: search).first.map { (text: index, hit: FindHit(text: index, range: $0.range, isExact: $0.isExact)) }
                     }
                     list[i] = FindResult(id: id, board: entry.board, hitCount: count, first: found.first?.hit ?? list[i].first,
                                          textsHit: found.map(\.text), rank: list[i].rank)

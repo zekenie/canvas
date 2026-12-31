@@ -10,12 +10,13 @@ extension Transaction {
     /// holding them: those of `ids` with a box, but what's in another of them (it goes with that one).
     /// A shape without a box (an arrow) is in no container: it follows what it's bound to. The frame is
     /// around them and, among `ids`, what's bound to some of them and to nothing else (an arrow between
-    /// two of them), grown by `padding`, kept `Style.containerGap` inside the innermost container
-    /// they're all in, which it goes in, unless what it holds reaches nearer that one's edge, then
-    /// grown to `minimumSize` about its middle, as far as that room allows; it holds each of them whole
-    /// as `CGRect.contains` reads it, though a side be flush with one. In the stack it goes just below
-    /// the lowest of them, so they keep their places, and what was under them all is under it. What
-    /// it lands on there is settled as what a container's drawn over is (`settle(container:)`): what's
+    /// two of them), grown by `padding` (and by what the container keeps its contents out of), kept
+    /// `Style.containerGap` inside the innermost container they're all in, which it goes in, unless
+    /// what it holds reaches nearer that one's edge, then grown to `minimumSize` about its middle, as far
+    /// as that room allows; it holds each of them whole as `CGRect.contains` reads it, though a side be
+    /// flush with one. In the stack it goes just below the lowest of them, so they keep their places, and
+    /// what was under them all is under it. What it lands on there is settled as what a container's drawn
+    /// over is (`settle(container:)`): what's
     /// mostly inside it comes in, nudged fully in, rising above what it holds; what's mostly outside is
     /// nudged out; read-only shapes stay. Those it took out of a container that it then took in are put
     /// down again (`settle(_:)`, with the others from that container), so they go back into it rather
@@ -41,7 +42,7 @@ extension Transaction {
             return nil
         }
         var record = container
-        record.box = frame(around: held, with: asked, padding: padding, minimumSize: minimumSize, in: parent)
+        record.box = frame(around: held, with: asked, padding: padding, insets: registry.contentInsets(of: record.kind), minimumSize: minimumSize, in: parent)
         record.container = parent
         insert(record)
         guard document[record.id] != nil else { return nil }
@@ -102,8 +103,8 @@ extension Transaction {
     /// them alone among `asked`, grown by `padding`, kept the gap inside `parent`, grown to `minimumSize`
     /// within that, and never a far edge short of one of them (its origin plus its size can round an ulp
     /// under it).
-    private func frame(around held: [AnyShapeRecord], with asked: [AnyShapeRecord], padding: CGFloat, minimumSize: CGSize,
-                       in parent: ShapeID?) -> CGRect {
+    private func frame(around held: [AnyShapeRecord], with asked: [AnyShapeRecord], padding: CGFloat, insets: ContentInsets,
+                       minimumSize: CGSize, in parent: ShapeID?) -> CGRect {
         let context = shapes
         let boxes = held.compactMap { context.frame(of: $0) }
         let union = boxes.reduce(CGRect.null) { $0.union($1) }
@@ -114,10 +115,10 @@ extension Transaction {
                 if let bounds = context.bounds(of: [record.id]) { around = around.union(bounds) }
             }
         }
-        let padding = max(0, padding), edge = parent.flatMap { document[$0]?.box }
-        let x = Self.span(around.minX - padding, around.maxX + padding, holding: union.minX, union.maxX,
+        let padding = max(0, padding), edge = parent.flatMap { document[$0] }.flatMap(registry.contentRoom)
+        let x = Self.span(around.minX - padding - insets.left, around.maxX + padding + insets.right, holding: union.minX, union.maxX,
                           within: edge.map { ($0.minX, $0.maxX) }, minimum: minimumSize.width)
-        let y = Self.span(around.minY - padding, around.maxY + padding, holding: union.minY, union.maxY,
+        let y = Self.span(around.minY - padding - insets.top, around.maxY + padding + insets.bottom, holding: union.minY, union.maxY,
                           within: edge.map { ($0.minY, $0.maxY) }, minimum: minimumSize.height)
         var frame = CGRect(x: x.low, y: y.low, width: x.high - x.low, height: y.high - y.low)
         for box in boxes {

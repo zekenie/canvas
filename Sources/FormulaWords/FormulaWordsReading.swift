@@ -93,14 +93,19 @@ struct FormulaWordsReading {
             }
         }
         return FormulaWordsFacts(
-            words: words, fills: fills(slot), shape: shape(record), today: index.today().iso,
+            words: words, fills: fills(slot, on: record), shape: shape(record), today: index.today().iso,
             values: Array(values.prefix(FormulaWordsLimits.values)), valuesLeftOut: max(0, values.count - FormulaWordsLimits.values),
             rows: Array(rows.prefix(FormulaWordsLimits.rows)), rowsLeftOut: max(0, rows.count - FormulaWordsLimits.rows), around: around, types: types ?? "")
     }
 
     /// What the formula fills, and what it takes.
-    private func fills(_ slot: String) -> String {
+    private func fills(_ slot: String, on record: AnyShapeRecord?) -> String {
         if slot.isEmpty { return "a value with no name yet: the words say what it is" }
+        // One of a property's many slots is called as its target captions it: its key says nothing.
+        if let target = record.flatMap({ index.target(slot, of: $0.kind) }), type(of: target).hasManySlots {
+            let caption = target.caption(of: slot)
+            return type(of: target).holdsSeveral ? "\(caption). \(FormulaWordsFacts.takesSeveral)" : caption
+        }
         if slot.hasPrefix("$") { return "\(slot): a property every shape has, which a formula reads as \(slot.dropFirst())" }
         let value = names.values.first { $0.key == slot }
         return "\(value?.label ?? FormulaText.words(ofKey: slot)) (\(value?.kind.told ?? "of any kind"))"

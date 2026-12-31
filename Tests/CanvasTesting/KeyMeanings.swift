@@ -102,6 +102,8 @@ public enum KeyMeanings {
         Exception(id: "reference-into", keys: [Chord(Key.down, .command)], place: "a reference on the canvas",
                   means: "goes to what it stands for, on whichever board, and ⌘[ comes back; with nowhere to go, opens the pill",
                   reason: "a pill's content is its original: the pill's own words are Return's"),
+        Exception(id: "run-return", keys: [.commandReturn], place: "a shape that runs (selected, or its words being typed)",
+                  means: "runs it", reason: "⌘↩ sends, as in a prompt or a query box"),
         Exception(id: "text-return", keys: [.return], place: "text",
                   means: "a new line where the text takes several (a note's words); a one-line value (a row's) and a box row end editing",
                   reason: "a one-line field has no line to add, so Return commits it as a form's field does; Space toggles a box row, as macOS checkboxes do"),

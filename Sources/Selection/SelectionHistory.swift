@@ -62,6 +62,8 @@ struct SelectionHistory {
         var start: Int? = nil
         /// The plugin's place the person was at (`NavigationPlace`); nil for only on the board.
         var within: NavigationPlace? = nil
+        /// What's done once Back is there again (`editor.navigate(returning:_:)`): what they were in the middle of, taken up.
+        var returning: (@MainActor (CanvasEditor) -> Void)? = nil
 
         static func == (a: Entry, b: Entry) -> Bool {
             a.board == b.board && a.selection == b.selection && a.camera == b.camera && a.start == b.start && a.within?.id == b.within?.id
@@ -96,7 +98,11 @@ struct SelectionHistory {
     /// is gone back to by its camera, at the same camera too, so a move after a move is a place of its own.
     private static func add(_ entry: Entry, to stack: inout [Entry]) {
         if let top = stack.last, top.board == entry.board, top.within?.id == entry.within?.id, Set(top.selection) == Set(entry.selection),
-           entry.start == nil || top.camera == entry.camera { return }
+           entry.start == nil || top.camera == entry.camera {
+            // The same place, left this time in the middle of something.
+            if let returning = entry.returning { stack[stack.count - 1].returning = returning }
+            return
+        }
         stack.append(entry)
         if stack.count > limit { stack.removeFirst(stack.count - limit) }
     }

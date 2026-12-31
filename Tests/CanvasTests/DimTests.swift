@@ -14,6 +14,7 @@ import TestKit
 @MainActor private final class Dimmed {
     var dim: Dimming?
     var tinted: [TintedOutlines] = []
+    var undimmed: [ShapeID] = []
 }
 
 private let dimCanvas = CGSize(width: 320, height: 240)
@@ -23,7 +24,7 @@ private let dimCanvas = CGSize(width: 320, height: 240)
     try EditorHarness(plugins: [FixturesPlugin(), CorralsPlugin(), Contributor(id: "dimmer") { r in
         r.outlines { _ in Outlines(tinted: dimmed.tinted, dim: dimmed.dim) }
     }, Contributor(id: "other-dimmer") { r in
-        if let second { r.outlines { _ in Outlines(dim: second.dim) } }
+        if let second { r.outlines { _ in Outlines(dim: second.dim, undimmed: second.undimmed) } }
     }])
 }
 
@@ -207,6 +208,20 @@ private let nothing = CGPoint(x: 150, y: 232)
         expectEqual(h.editor.outlines.dim, second.dim, "one plugin's, as it is")
         second.dim = nil
         expect(h.editor.outlines.dim == nil, "none from none")
+    },
+    test("a shape a plugin keeps whatever dims the board is as it was under another's dim, and with none nothing is dimmed") {
+        let first = Dimmed(), second = Dimmed()
+        let h = try dimHarness(first, also: second)
+        let kept = h.add(Box(CGRect(x: 10, y: 60, width: 40, height: 40))), other = h.add(Box(CGRect(x: 70, y: 60, width: 40, height: 40)))
+        let plain = render(h.editor, dark: false)
+        second.undimmed = [kept]
+        expect(h.editor.boardDim == nil, "it asks for no dim")
+        expectEqual(pixel(render(h.editor, dark: false), at: CGPoint(x: 90, y: 80)), pixel(plain, at: CGPoint(x: 90, y: 80)))
+        first.dim = Dimming(focus: [kept: 0.2])
+        expectEqual(h.editor.boardDim, Dimming(focus: [kept: 1]))
+        let drawn = render(h.editor, dark: false)
+        expectEqual(pixel(drawn, at: CGPoint(x: 30, y: 80)), pixel(plain, at: CGPoint(x: 30, y: 80)))
+        expect(pixel(drawn, at: CGPoint(x: 90, y: 80)) != pixel(plain, at: CGPoint(x: 90, y: 80)), "\(other) is dimmed")
     },
     test("a dim that is coming or going draws what it doesn't keep part of the way back, frames and chips' opacity with it; another plugin's that is there wins") {
         let first = Dimmed(), second = Dimmed()

@@ -110,6 +110,6 @@ import TestKit
         expectEqual(row("Canvas", "Add Nearest Shape to Selection"), ["⌥⇧⌘←↑→↓"])
         expectEqual(row("Go", "Enclosing Board"), ["⌘↑"], "named as the command is, whatever step its item names")
         expectEqual(row("Pointer", "Drag a Copy"), ["⌥ Drag"])
-        expectEqual(row("Editing Text", "Mention a Shape"), ["@"])
+        expectEqual(row("Canvas", "Mention a Shape"), ["@"], "on a prompt's empty row and in text alike: listed once")
     },
 ])

@@ -83,7 +83,9 @@ Related: [keyboard](keyboard.md), [slash commands](slash-commands.md), [detail p
     in a block at the time a shape with none would take there (`newSlot`), with all that is dragged with it, what could have had a time too (`isForBlock`).
     What can all have a time is planned, as ever.
     Never with a container among them (a frame lies on the hours), over a shape or in a container, with ⌘ or ⌃ held, which lays it down there,
-    nor for what lay on the lane as the drag began, till the pointer has been off it.
+    nor for what lay on the lane as the drag began, till the pointer has been off it,
+    nor for what may not leave where it is (`editor.admits`: a skill's `SKILL.md`), which goes back.
+    A part of a shape that takes what's dragged (`registrar.dropTarget`) comes first: over a skill's page a note goes to the page.
   - All three write the time as the shape goes in (`makeBlock`, `isTimed`), so nothing judges it again, and are one step with the name typed.
     A block made of what was let go is on the board itself, whatever that was in.
     Escape with no name typed takes back a block that holds nothing (Titles' `NamedAsPlaced.isTakenBack`, `EditContext.endTakingBack`), however it was put

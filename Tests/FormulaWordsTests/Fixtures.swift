@@ -109,7 +109,7 @@ func namesPlugin(extra: Int, formulas: Bool = true) -> Contributor {
 
 /// An editor over Acme, a customer with values typed on it, and Van, which is of no type, asking `model` in `style`; what is left out is not in its list of plugins.
 @MainActor func wordsHarness(_ model: ScriptedLanguageModel?, prompt: String? = "WRITE A FORMULA", style: AskStyle? = nil, formulas: Bool = true,
-                             extra: Int = 0, asks: Bool = true) throws -> EditorHarness {
+                             extra: Int = 0, asks: Bool = true, more: [any CanvasPlugin] = []) throws -> EditorHarness {
     var plugins: [any CanvasPlugin] = [ChoresPlugin(), TopologyPlugin(), QueriesPlugin()]
     if formulas { plugins.append(FormulasPlugin(today: { FormulaDay(year: 2026, month: 12, day: 13) })) }
     plugins.append(namesPlugin(extra: extra, formulas: formulas))
@@ -123,7 +123,7 @@ func namesPlugin(extra: Int, formulas: Bool = true) -> Contributor {
     var other = AnyShapeRecord(ShapeRecord(id: loose, Chore(CGRect(x: 200, y: 0, width: 100, height: 60))))
     other[Label.self] = "Van"
     other[Typed.self] = TypedValues(values: ["cost": .string("soon"), "nightsAway": .number(3)])
-    return try EditorHarness(plugins: plugins, document: CanvasDocument(shapes: [sample, other]))
+    return try EditorHarness(plugins: plugins + more, document: CanvasDocument(shapes: [sample, other]))
 }
 
 /// What `ask` came to: the formula, or why there is none.

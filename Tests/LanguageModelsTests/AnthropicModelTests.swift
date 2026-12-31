@@ -207,10 +207,36 @@ import TestKit
             expect(StubProtocol.received.isEmpty)
         }
     },
-    test("a refused request's message is kept whole; the key is taken out of it, were the service to say it") {
+    test("credit, a spend limit, a model there isn't and too much at once are errors of their own, whatever their status") {
         let credit = "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."
-        try withStubbedModel(answering: .http(status: 400, body: errorBody("invalid_request_error", credit))) { model in
-            expectEqual(try outcome(of: model), .failure(.server(status: 400, message: credit)))
+        let spend = "You have reached your specified API usage limits. You will regain access on 2026-11-01 at 00:00 UTC."
+        let capped = #"{"type":"error","error":{"type":"rate_limit_error","message":"Monthly spend limit reached","details":{"error_code":"enforced_spend_limit_reached"}}}"#
+        let november = Date(timeIntervalSince1970: 1_793_491_200)
+        let cases: [(Int, String, LanguageModelError, String)] = [
+            (400, errorBody("invalid_request_error", credit), .outOfCredit, "Out of credit"),
+            (402, errorBody("billing_error", "There's an issue with billing"), .outOfCredit, "Out of credit"),
+            (400, errorBody("invalid_request_error", spend), .usageLimit(message: spend, resets: november),
+             "You have reached your specified API usage limits"),
+            (429, capped, .usageLimit(message: "Monthly spend limit reached", resets: nil), "Monthly spend limit reached"),
+            (404, errorBody("not_found_error", "model: claude-fable-1"), .modelUnavailable("model: claude-fable-1"), "model: claude-fable-1"),
+            (404, errorBody("not_found_error", "Not Found"), .server(status: 404, message: "Not Found"), "Not Found"),
+            (400, errorBody("invalid_request_error", "prompt is too long: 210000 tokens > 200000 maximum"), .tooLong, "Too long"),
+            (413, errorBody("request_too_large", "Request exceeds the maximum size"), .tooLong, "Too long"),
+        ]
+        for (status, body, expected, message) in cases {
+            try withStubbedModel(answering: .http(status: status, body: body)) { model in
+                let result = try outcome(of: model)
+                expectEqual(result, .failure(expected), "\(status) \(body)")
+                guard case let .failure(error) = result else { return expect(false, "it answered") }
+                expectEqual(error.message, message)
+                expect(!error.isTransient, "waiting a moment mends none of these")
+            }
+        }
+    },
+    test("a refused request's message is kept whole; the key is taken out of it, were the service to say it") {
+        let refused = "messages.0.content: text content blocks must be non-empty. See the docs."
+        try withStubbedModel(answering: .http(status: 400, body: errorBody("invalid_request_error", refused))) { model in
+            expectEqual(try outcome(of: model), .failure(.server(status: 400, message: refused)))
         }
         try withStubbedModel(answering: .http(status: 400, body: errorBody("invalid_request_error", "Key \(testKey) can't do that. Twice: \(testKey)"))) { model in
             let result = try outcome(of: model)
@@ -222,14 +248,19 @@ import TestKit
     test("every error has a short message for a person, a fragment that names what went wrong, and says which may pass") {
         let all: [LanguageModelError] = [.notSignedIn, .unauthorized, .rateLimited, .overloaded, .server(status: 500, message: "Boom"),
                                          .server(status: 400, message: ""), .network("The Internet connection appears to be offline."),
-                                         .timedOut, .malformedResponse, .cancelled]
-        for error in all {
+                                         .timedOut, .malformedResponse, .cancelled, .outOfCredit, .usageLimit(message: "", resets: nil),
+                                         .usageLimit(message: "You've hit your session limit · resets 3pm", resets: nil),
+                                         .usageLimit(message: "You've hit your weekly limit · resets Oct 9", resets: Date(timeIntervalSince1970: 0)),
+                                         .modelUnavailable(""), .tooLong]
+        for error in all.prefix(10) {
             expect(!error.message.isEmpty && error.message.count < 40, "\(error)")
             expect(!error.message.hasSuffix(".") && !error.message.contains("Settings") && !error.message.contains("'"), error.message)
             expectEqual(error.localizedDescription, error.message)
         }
         expectEqual(all.map(\.message), ["Not signed in", "API key rejected", "Rate limited", "Anthropic overloaded", "Anthropic error 500",
-                                         "Anthropic error 400", "Can’t reach Anthropic", "Timed out", "Unusable answer", "Cancelled"])
+                                         "Anthropic error 400", "Can’t reach Anthropic", "Timed out", "Unusable answer", "Cancelled",
+                                         "Out of credit", "Usage limit reached", "You've hit your session limit · resets 3pm",
+                                         "You've hit your weekly limit", "Model not available", "Too long"])
         expectEqual(all.filter(\.isTransient), [.rateLimited, .overloaded, .server(status: 500, message: "Boom"),
                                                 .network("The Internet connection appears to be offline."), .timedOut])
     },

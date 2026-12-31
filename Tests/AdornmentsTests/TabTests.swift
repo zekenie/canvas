@@ -17,6 +17,13 @@ extension Banner: Adornment {
     static var placement: AdornmentPlacement { .onTopEdge }
 }
 
+/// A chip that stands by a tab.
+enum Aside {}
+extension Aside: Adornment {
+    static var placement: AdornmentPlacement { .aboveTopLeft }
+    static var standsByTab: Bool { true }
+}
+
 private typealias Request = AdornmentLayout.TabRequest
 private typealias Tab = AdornmentLayout.Tab
 
@@ -110,6 +117,18 @@ private func turned(_ x: CGFloat, _ y: CGFloat, _ length: CGFloat) -> Tab {
         }
         expect(placed > 1000, "most are placed: \(placed)")
     },
+    test("what stands by a tab is on its line after it, the tab's text cut to leave it room, and in the row where there's none") {
+        let used = Item(.aboveTopLeft, width: 40, isText: true, byTab: true)
+        expectEqual(AdornmentLayout.frames(of: [text(60), used], width: 200, tabEnd: 70)[1], CGRect(x: 74, y: -9, width: 40, height: 18))
+        func asking(_ width: CGFloat) -> Request {
+            Request(shape: CGRect(x: 0, y: 0, width: width, height: 80), item: text(300), trailing: AdornmentLayout.trailing(of: [used]))
+        }
+        expectEqual(AdornmentLayout.tabs([asking(200)]), [flat(10, -9, 142)], "4 and the 40 left after it")
+        expectEqual(AdornmentLayout.tabs([asking(80)]), [flat(10, -9, 66)], "no room for both: the tab as long as it was")
+        expectEqual(AdornmentLayout.frames(of: [text(300), used], width: 80, tabEnd: 76)[1], CGRect(x: 10, y: -31, width: 40, height: 18))
+        expectEqual(AdornmentLayout.extent(of: [text(60), used], in: 200), 9, "nothing over the tab")
+        expectEqual(AdornmentLayout.leastWidth(of: [text(60), used]), 118, "10, the name, 4, what stands by it, 4")
+    },
     test("a shape's tab reaches 9 above its edge, and the row over it 31: lifted 4 clear of the tab") {
         expectEqual(AdornmentLayout.extent(of: [text(60)], in: 200), 9)
         expectEqual(AdornmentLayout.extent(of: [text(60), Item(.aboveTopRight, width: 18, isText: false)], in: 200), 31)
@@ -159,6 +178,16 @@ private func turned(_ x: CGFloat, _ y: CGFloat, _ length: CGFloat) -> Tab {
             expect(drawn > 100, "drawn at \(zoom): \(drawn)")
             expectEqual(changedPixels(plain, adorned, in: wholeView) - drawn, 0, "nowhere else at \(zoom)")
         }
+    },
+    test("what stands by a tab covers the edge it's on, though its tint lets through what's under it") {
+        let purple = AdornmentTint(.systemPurple, ink: .systemPurple, style: .light)
+        let (_, adorned, h) = try renders([everyShape(Banner.self) { _ in AdornmentLabel("Lobby") },
+                                           everyShape(Aside.self, id: "asides") { _ in AdornmentLabel("Hall").tinted(purple) }]) { $0.add(Box(boxFrame)) }
+        let box = h.editor.document.shapes[0].id
+        let chip = h.editor.camera.toView(try require(h.editor.adornmentFrames(of: box).first { $0.adornment == .of(Aside.self) }?.rect))
+        let scale = CGFloat(adorned.pixelsWide) / wholeView.width
+        func color(_ y: CGFloat) -> NSColor? { adorned.colorAt(x: Int((chip.minX + 4) * scale), y: Int(y * scale)) }
+        expectEqual(color(boxFrame.minY), color(boxFrame.minY - 5), "on the edge as above it")
     },
     test("zoomed out, a shape shows its tab and nothing else; at 35%, everything") {
         let h = try adornedHarness([everyShape(Banner.self) { _ in AdornmentLabel("Lobby") }, everyShape(Caption.self, id: "captions") { _ in AdornmentLabel("Hall") },

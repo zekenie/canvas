@@ -36,6 +36,9 @@ enum CorePoints {
         static var owner: PluginID { .core }
     }
 
+    /// What makes a shape of a kind no tool places (`ShapeRegistrar.placedWithoutTool`). One per kind.
+    enum Placements {}
+
     enum Services: KeyedExtensionPoint {
         typealias Contribution = ServiceRegistration
         static var owner: PluginID { .core }
@@ -65,6 +68,18 @@ enum CorePoints {
 
     enum WillDelete: ExtensionPoint {
         typealias Contribution = @MainActor (Set<ShapeID>, inout Transaction) -> Void
+        static var owner: PluginID { .core }
+    }
+
+    /// What a copy of a shape takes that its record doesn't have (`ScopedRegistrar.takesWhenCopied`).
+    enum CopyAdditions: ExtensionPoint {
+        typealias Contribution = @MainActor (AnyShapeRecord, CanvasEditor) -> AnyShapeRecord
+        static var owner: PluginID { .core }
+    }
+
+    /// What keeps a shape when it's deleted alone (`registrar.keepsOnDelete`): why it stays, nil to let it go.
+    enum KeepsOnDelete: ExtensionPoint {
+        typealias Contribution = @MainActor (AnyShapeRecord, Transaction) -> String?
         static var owner: PluginID { .core }
     }
 
@@ -105,7 +120,9 @@ enum CorePoints {
         static var owner: PluginID { .core }
     }
 
+    /// One rule for which shapes can't change, whether those can still be deleted, and how far it holds them.
     struct ReadOnlyRule {
+        let mayBeDeleted: Bool
         /// Whether the board a shape the rule holds owns stays open: the shape alone can't change.
         let leavesBoardsOpen: Bool
         let holds: @MainActor (AnyShapeRecord) -> Bool
@@ -315,6 +332,11 @@ extension CorePoints.EncloseByDefault: KeyedExtensionPoint {
     }
 }
 
+struct PlacementKey: Hashable, CustomStringConvertible {
+    let target: ShapeTarget
+    var description: String { "placement → \(target)" }
+}
+
 struct ToolKey: Hashable, CustomStringConvertible {
     let id: ToolID
     var description: String { "tool \(id)" }
@@ -412,7 +434,7 @@ struct CorePlugin: CanvasPlugin {
         registrar.command(.insertBeside, title: "New Shape Beside", in: InsertMenu.Shapes.self, placed: .first, runs: .whenIdle,
                           menuTitle: { editor in editor.insertBesideTitle(editor.commandSubject.shapes) },
                           isEnabled: { $0.editor.canInsertBeside($0.shapes) }) { subject in
-            if let tool = subject.editor.toolBeside(subject.shapes) { subject.editor.insert(tool, beside: subject.shapes) }
+            subject.editor.insertBeside(subject.shapes)
         }
         registrar.command(.zoomIn, title: "Zoom In", in: ViewMenu.Zoom.self, isEnabled: { $0.editor.zoomInStop != nil }) { subject in
             if let stop = subject.editor.zoomInStop { subject.editor.zoom(toPercent: stop) }
@@ -438,4 +460,15 @@ struct StandInLookup {
     let names: @MainActor (AnyShapeRecord, Registry) -> ShapeID?
     /// The shapes whose records name a shape as a value, by the same index.
     let namers: @MainActor (CanvasEditor, ShapeID) -> [ShapeID]
+}
+
+extension CorePoints.Placements: KeyedExtensionPoint, KitSwitched {
+    typealias Contribution = Placement
+    static var owner: PluginID { .core }
+    static func uniqueKeys(of _: Placement, for target: ShapeTarget) -> [AnyHashable] { [PlacementKey(target: target)] }
+    static func check(_ registry: Registry) throws(RegistryError) {
+        for contributed in registry.contributions(to: CorePoints.Placements.self) where registry.placingTool(for: contributed.value.kind) != nil {
+            throw .invalid(point: "Placements", reason: "\(contributed.value.kind) has a tool that places it, which says what makes one (from \(contributed.pluginID))")
+        }
+    }
 }

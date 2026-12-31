@@ -103,6 +103,16 @@ extension Asks: Channel {
         expectEqual(atRow.props.end.binding?.address, PartAddress(board.docket, part: board.rows[1].id))
         expectEqual(atRow[ChannelProperty.self], nil)
     },
+    test("an end a shape takes as a whole, at the line it has of its own, has nothing drawn inside it when the arrow is selected") {
+        let board = try DocketBoard()
+        board.drag(through: DocketBoard.line)
+        let id = try require(board.arrows.last?.id), size = CGSize(width: 700, height: 620)
+        let inside = DocketBoard.frame.insetBy(dx: 20, dy: 4)
+        let plain = renderBitmap(board.h.editor, size: size)
+        board.h.editor.selection = id
+        board.h.editor.session = IdleSession()                          // no handles
+        expectEqual(changedPixels(plain, renderBitmap(board.h.editor, size: size), in: inside), 0)
+    },
     test("slowly too: an end let go on the line is at the line, never a spot of it") {
         let board = try DocketBoard()
         board.h.move(to: CGPoint(x: boxA.midX, y: boxA.midY))
@@ -130,8 +140,8 @@ extension Asks: Channel {
         let id = try require(board.arrows.last?.id), editor = board.h.editor
         @MainActor func reaim(to point: CGPoint) throws {
             editor.selection = id
-            // Its end's handle, pressed on the docket's side of it, clear of the row's dot.
-            board.h.move(to: try require(editor.arrowGeometry(of: id)).handlePoint(at: .end) + CGPoint(x: 4, y: 0))
+            // Its end's handle, at its tip, pressed on the docket's side of it, clear of the row's dot.
+            board.h.move(to: try require(editor.arrowGeometry(of: id)).visiblePoint(at: .end) + CGPoint(x: 4, y: 0))
             board.h.press()
             board.h.drag(to: point, speed: fast)
             board.h.release()
@@ -296,7 +306,7 @@ extension Asks: Channel {
         expect(editor.accessibleDescription(of: whole.id)?.label.contains("asks") == true, "VoiceOver says it")
         @MainActor func reaim(to point: CGPoint) throws {
             editor.selection = whole.id
-            h.move(to: try require(editor.arrowGeometry(of: whole.id)).handlePoint(at: .end) + CGPoint(x: 4, y: 0))
+            h.move(to: try require(editor.arrowGeometry(of: whole.id)).visiblePoint(at: .end) + CGPoint(x: 4, y: 0))
             h.press()
             h.drag(to: point, speed: fast)
             h.release()

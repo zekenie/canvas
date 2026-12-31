@@ -82,6 +82,24 @@ private func row(_ index: Int) -> CGRect { Docket.row(index, in: docketFrame) }
         expectEqual(docks.connections.begun.map(\.channels), [[], [Hail.id]])
         expectEqual(docks.connections.begun.map(\.part), [nil, docks.rows[1].id])
     },
+    test("joined at its parts, a shape's dot is its last part's, and another's while the pointer is on that; a drag from it is from that part, and it stays with one drawn") {
+        let atParts = Contributor(id: "docket-parts") { $0.joinsAnything(Docket.self, sides: [.right], atParts: true) }
+        let connections = ConnectionLog(), h = try portsHarness(connections, more: [DocketsPlugin(), atParts])
+        let rows = ["one", "two", "three"].map { RosterRow(name: $0) }
+        h.add(Docket(docketFrame, rows: rows))
+        func dot(_ index: Int) -> CGPoint { CGPoint(x: row(index).maxX + 12, y: row(index).midY) }
+        let plain = render(h)
+        h.move(to: lineMiddle)
+        let hovered = render(h)
+        expectEqual([dot(0), dot(1), dot(2), lineRight, docketBottom].map { dotPixels(plain, hovered, at: $0) }, [0, 0, 16, 0, 0])
+        h.move(to: CGPoint(x: row(0).midX, y: row(0).midY))
+        let onRow = render(h)
+        expectEqual([dot(0), dot(1), dot(2)].map { dotPixels(plain, onRow, at: $0) }, [16, 0, 0])
+        h.connect(from: dot(0), to: CGPoint(x: 400, y: 300), via: CGPoint(x: row(0).midX, y: row(0).midY))
+        h.connect(from: dot(2), to: CGPoint(x: 400, y: 300), via: lineMiddle)
+        expectEqual(connections.begun.map(\.part), [rows[0].id, rows[2].id])
+        expectEqual(connections.begun.map(\.channels), [[], []])
+    },
     test("a side a channel starts from keeps its dot: plain ones are added where there is none") {
         let wired = Contributor(id: "wired-dockets") { $0.ports(Docket.self, on: Wire.self, sides: [.left, .right]) }
         let registry = try Docks(more: [wired]).h.editor.registry

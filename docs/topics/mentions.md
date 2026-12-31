@@ -15,8 +15,10 @@ In the guide, `docs/plugin-system.md`: [Mentions](../plugin-system.md#mentions),
 ## Architecture
 
 - Mentions (platform, a trait; what it imports and why: [build](build.md), Who builds on whom) lets text mention shapes,
-  each mention an inline pill: the kind's symbol and the shape's name, no "@" (monochrome on a shape's surface, tinted on a neutral one, `MentionSurface`).
-  A kind opts into being mentioned with `x.mentionable(label:untitled:symbol:detail:tint:following:)` (`registrar.mentionable(K.self, …)` for another plugin's
+  each mention an inline pill: the kind's symbol and the shape's name, no "@" (monochrome on a shape's surface
+  or in a capsule, tinted on a neutral one, `MentionSurface`).
+  A kind opts into being mentioned with `x.mentionable(label:untitled:symbol:detail:tint:following:detailIsName:)`
+  (`registrar.mentionable(K.self, …)` for another plugin's
   kind, `mentionableEveryShape(where:)`; the `ShapeMentions` point): its name is `label`, else its title (Titles' `registry.title(of:)`, named or derived),
   else `untitled`, else "Untitled" and the kind's name (`isPlaceholder`: the picker leaves such a shape out, since its kind gives it no name,
   though a mention of it shows it live; the catalog keeps it in a side table, `MentionCatalog.unnamed`, with no keys and no slot,
@@ -185,6 +187,18 @@ In the guide, `docs/plugin-system.md`: [Mentions](../plugin-system.md#mentions),
   piece after the first where its name is too long for a line, [below](#a-name-too-long-for-its-line),
   which adopts the core's `ReadsAsText` with the name it shows, `writtenLabel`, no "@": a selection across it, which Find's ⌘F seeds its query with,
   reads as that name) is 17 points tall in 16-point text, so a note's lines keep their 19,
+  A pill's colors are made from the text's at strengths that stay dynamic (Palette's `NSColor.dimmed(to:)` and `fading(to:)`, never `withAlphaComponent`):
+  a pill is built once and kept (`MentionTextMemo`), and its text's ink may follow the appearance (a prompt's is the label color),
+  so it takes its fill, outline, symbol and name from the appearance it's drawn in, not the one it was made in.
+  A style says what its pills call a shape (`MentionNaming`): its label, or its headline, what else it's called where it has that (a pull request's title,
+  the kind's `detail` where it says the detail is one, `detailIsName`: pull requests and stacks, never a meeting's day), for text that's read on
+  its own.
+  Drawing, the editor, Find, the parts and `mentionLayout(naming:)` go by the style's; what a text stores is the label whichever shows.
+  A label's pill is at most 16 em wide, a headline's 24 (`MentionStyle.maxWidth`, `maxHeadlineWidth`), as it's a sentence.
+  A style may set a text's first letters in another font (`MentionOpening`, `opening(with:)`: a prompt's `/name` in its card's own letters);
+  drawing, measuring, `lineRects` and the editor (`restyle(_:)`) all go by it.
+  Its `room` is kept clear after them, by a kern on the last, for a mark that reaches past them.
+  A placement's `names` say what a pill was called once, over both (`MentionResolution.called`).
   and its kind's symbol is centered in a slot an em wide (`MentionStyle.symbolSlot`, as wide as the widest shipped symbol; a wider one is drawn smaller),
   so a live pill is as wide as its label makes it whatever its kind: text measured from itself alone,
   where no shape is looked up (`MentionTextStyle.measuredString(_:width:)`: a kind's `DerivedProps`, a note's height, from its text),
@@ -289,12 +303,19 @@ In the guide, `docs/plugin-system.md`: [Mentions](../plugin-system.md#mentions),
   The `@` picker's own rows (`MentionPicker.listRows`, its `list` public) say the place where the shape has one ("Alpha › Beta", the path,
   in the place of the kind's name: the symbol in its tint already says the kind, and the spoken text does), else the kind's detail, and are spoken "Checkout,
   Note, in Alpha › Beta, 2 of 7", as Jump To says it; a candidate carries its place (`MentionCandidate.place`).
+  A detail that is the shape's own and not its kind's name (`MentionAppearance.ownDetail`: a pull request's title) is what else it's called: a typed
+  query finds it where the whole query is in the detail (`MentionCatalog.described`), its own name winning a tie, and the picker says the detail even
+  of a shape in a container, in the place's stead. A prompt's row and its pill say it too.
   `candidates(…among:)` takes the shapes the caller has found (ids): it does what `kinds` does for a set no kind names, so only those of the catalog are ranked,
   a typed query ranks them alone, and an empty one lists them nearest first on the board shown and then on every other board, as many as a query lists,
   without asking a rule of every shape on the board (a row's list of the notes it may name passes them).
   `MentionSurface.outlined` is the pill of a row or a cell that names a note: white, a hairline outline in the text's color at 20%, no symbol, ends fully round,
   taller than a text pill's and its label as large as the text (`MentionStyle.outlined*`); a pill whose target is gone is dashed as on any surface.
   It is the style's, so `drawMentionText` and `MentionAttachment` draw it as they draw any.
+  `MentionSurface.capsule` is the pill of a text on a card that names shapes in capsules of its own (a row's), so the two are one look: ends fully round,
+  black at 12% (white at 16% in the dark), its symbol in the text's color, regular, and its label 11/13 of the text (`MentionStyle.capsule`).
+  It reaches down to the font's descender and is 16/13 em tall, so a line of 13-point text 18 points tall keeps its height, and those of two lines are apart.
+  Each surface's metrics are one `MentionPillMetrics` (`MentionSurface.pill`), in ems: a new surface is a value of it and its colors.
 - **Another list of the catalog's: ⌘L's picker** (Connections, `ConnectPicker`, [connections](connections.md)) ranks
   `candidates(matching:in: AnyMentionable.self, for:, kinds:, listingUnnamed: true, admitting:)` over the kinds a connection from the source could end on,
   on every board of the file, with the lines `MentionChoice.items` makes (the place each shape is in) and `didPick` for a recent pick;
@@ -447,6 +468,14 @@ In the guide, `docs/plugin-system.md`: [Mentions](../plugin-system.md#mentions),
   A plugin value of its own, right after `MentionsPlugin()` in the shipped list (after the bar, whose point it fills, and Mentions, whose view it makes),
   so a list with Mentions needs no bar; without it, or with no `MentionState`, the bar types in its own field, which names no shape.
 
+- **A shape that is its words** (`TextCards.swift`): a kind says `x.textCard(words:make:write:)` (`TextCards`, a box kind, once each):
+  its words as mention text, one made of words in a rectangle, and others put in their place, each on the shape's own record.
+  `registry.words(of:)`, `write(_:to:)` and `append(_:to:)` (what a transaction writes back) and `newTextCard(_:in:)` are what reads, writes and makes,
+  naming no kind; `x.makesTextCardsByDefault()` says which kind a new one is (`TextCardByDefault`, one claim, of a text card).
+  `MentionText.appending(_:)` puts the added words on a line of their own.
+  Sticky notes are the one shipped: a new note keeps the rectangle's height as the least it is and grows past it with its words,
+  and words written grow it as typing would (`noteTextCardTests`).
+
 ## Layout by names
 
 - A geometry measured from mention text (an arrow's label), or letters fitted to it (a plain note's), can't read what a mentioned shape is called now
@@ -478,6 +507,9 @@ In the guide, `docs/plugin-system.md`: [Mentions](../plugin-system.md#mentions),
   whose dashes go on from piece to piece).
   `MentionFlow` says which way: `.words` for the canvas and what's measured; `.cut`, "…", for one line (a row's value, a placement of one line,
   the command bar's field, a pill made by itself); `.edited` for a text view.
+  A host with a text of its own (Prompts' pages) makes its pills `wrappingAt:` its column, `.edited`, and puts each on `length(wrapping:)` characters
+  with `add(to:at:)`; what such a text counts as one character is `foldingPills`, and its keys go by `steppingOverPills` and `keepingPillsWhole`.
+  What else a host makes of several characters (a pull's words, Prompts) is an `AttachmentPiece`, which those keys take as one thing (`thing(at:)`).
   In a text view a pill's count of characters never changes but by an edit, as NSTextView's undo holds places in the text:
   not for a narrower line, bigger letters, or a rename.
   So it's made with as many as its name may ever need there, a word 10 letters long or less one, a longer one more (`MentionStyle.longWord`),
@@ -512,7 +544,7 @@ In the guide, `docs/plugin-system.md`: [Mentions](../plugin-system.md#mentions),
   drawing (`drawMentionText` pixel for pixel against string drawing, drawing keeping no text layout while Find's rects keep one, once,
   and each pill's pixels within its `mentionPills` frame; `MentionDrawingCounts` in debug builds; a text that is one pill drawn straight,
   `pillsDrawnStraight` counting it: on whole pixels the pixels string drawing draws of the same string, at 1× and 2× and at 200%, on the shape's,
-  the outlined and the neutral surface, live and missing, off them within its `mentionPills` frame at 40% and 137%,
+  the outlined, the neutral and the capsule surface, live and missing, off them within its `mentionPills` frame at 40% and 137%,
   a rename and its undo and a deletion showing on the next frame, and string drawing's own picture for two pills, a pill and a space, the font's own lines,
   centered text and a box too short; the memo's bound at 20% with `skeletonZoom = 0`, so every text draws in full; zoomed out,
   a skeleton building no string and laying out no pill, and the memo trimming back to 2,048), faces through `EditorHarness` (none on a skeleton at 30%,

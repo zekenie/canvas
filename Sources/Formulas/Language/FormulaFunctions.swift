@@ -61,7 +61,7 @@ public struct FormulaFunction: Sendable {
 
 /// The functions of the language that are worked out by the evaluator itself.
 enum FormulaBuiltIn: Sendable {
-    case sum, avg, min, max, count, any, all, first, last, sort, unique, join, contains, `if`, round, abs, date, year, month, day
+    case sum, avg, min, max, count, any, all, first, last, sort, unique, take, join, contains, `if`, round, abs, date, year, month, day
 }
 
 /// The functions a formula may call, by name.
@@ -149,6 +149,7 @@ public struct FormulaFunctionTable: Sendable {
             make("last", 1, nil, .last, gives: "the last value that isn’t blank"),
             make("sort", 1, 2, takes: "sort takes a list and what to sort it by.", .sort, gives: "its list, least first, by what is worked out for each"),
             make("unique", 1, nil, .unique, gives: "each of its values once", aliases: [FormulaAlias("distinct")]),
+            make("take", 2, 2, takes: "take takes a list and how many.", .take, gives: "the first of its list, as many as said"),
             make("join", 1, nil, .join, gives: "its values as words in one, with the last thing between them", aliases: [FormulaAlias("textjoin")]),
             make("contains", 2, 2, takes: "contains takes a list or a text, and what to look for.", .contains, gives: "yes when the list has the item or the text has the part"),
             make("if", 2, 3, takes: "if takes a test and one or two values.", .if, gives: "the first value when the test holds, else the second or blank"),

@@ -29,6 +29,24 @@ import TestKit
         expectEqual(h.editor.document[free]?.box, CGRect(x: 215, y: 5, width: 100, height: 100), "the rest of it stands")
         expectEqual(log.refusals, [[frozen]], "once, when it's done")
     },
+    test("a read-only shape whose rule says it may be deleted goes, changed in nothing else, unless another rule keeps it") {
+        let log = RefusalLog()
+        let h = try EditorHarness(plugins: [FixturesPlugin(), FreezingPlugin(log: log),
+                                            Contributor(id: "reading") { $0.readOnlyShapes(mayBeDeleted: true) { $0.box?.width == 300 } }])
+        let read = h.add(Box(CGRect(x: 0, y: 0, width: 300, height: 100)))
+        var frozen = ShapeRecord(Box(CGRect(x: 0, y: 200, width: 300, height: 100)))
+        frozen[Frozen.self] = true
+        h.editor.transact { $0.insert(frozen) }
+        let before = h.editor.document[read]
+        h.editor.transact { tx in
+            tx.update(read) { $0.box?.origin.x = 10 }
+            tx.bringToFront(read)
+        }
+        expectEqual(h.editor.document[read], before)
+        expectEqual(log.refusals, [[read]])
+        h.editor.transact { $0.delete([read, frozen.id]) }
+        expectEqual(h.editor.document.shapes.map(\.id), [frozen.id])
+    },
     test("a transaction that changes nothing read-only refuses nothing, and says nothing") {
         let log = RefusalLog()
         let h = try EditorHarness(plugins: [FixturesPlugin(), FreezingPlugin(log: log)])

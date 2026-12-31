@@ -15,7 +15,7 @@ import Palette
 /// cut where its lines end. In a line of its own, a value's or a field's, it's one piece, ending in "…"
 /// (`MentionFlow.cut`, what one made by itself is). Live, it's the text's color at 10% on
 /// a shape's surface, the system's on a neutral one, white with a hairline outline and no symbol
-/// on an outlined one; selected, the selection's colors; naming a
+/// on an outlined one, a capsule with its symbol in the text's color on a card of them; selected, the selection's colors; naming a
 /// shape that isn't there or can't be mentioned, a dashed outline and the name it holds, in
 /// italic, with no symbol.
 @MainActor
@@ -46,6 +46,22 @@ public final class MentionAttachment: NSTextAttachment {
         self.init(target: target, storedLabel: storedLabel, resolution: resolution, style: style, width: width, flow: .cut)
     }
 
+    /// A pill for a text of a host's own on lines `width` wide: a longer name flows with the words, in as many characters
+    /// as `length(wrapping:)` says of it, which whoever holds the text puts on it with `add(to:at:)`.
+    public convenience init(target: PartAddress, storedLabel: String, resolution: MentionResolution, style: MentionTextStyle, wrappingAt width: CGFloat?) {
+        self.init(target: target, storedLabel: storedLabel, resolution: resolution, style: style, width: width, flow: .edited(count: nil))
+    }
+
+    /// How many characters a pill made to wrap takes, by the name it shows: the same however wide its line.
+    public static func length(wrapping label: String) -> Int { MentionPieces.most(in: label) }
+
+    /// Puts it on the `length` characters (U+FFFC each) of `string` from `location`.
+    public func add(to string: NSMutableAttributedString, at location: Int) {
+        string.addAttribute(.attachment, value: self, range: NSRange(location: location, length: 1))
+        for piece in rest { string.addAttribute(.attachment, value: piece, range: NSRange(location: location + piece.index, length: 1)) }
+        if !rest.isEmpty { string.addAttribute(.writingDirection, value: MentionPieces.fromTheLeft, range: NSRange(location: location, length: length)) }
+    }
+
     init(target: PartAddress, storedLabel: String, resolution: MentionResolution, style: MentionTextStyle, width: CGFloat?, flow: MentionFlow) {
         self.target = target
         self.storedLabel = storedLabel
@@ -55,7 +71,8 @@ public final class MentionAttachment: NSTextAttachment {
         let flow = style.surface == .outlined ? .cut : flow
         self.flow = flow
         widthLimit = width
-        layout = MentionPillLayout(label: resolution.shownLabel(stored: storedLabel), resolution: resolution, style: style,
+        let shown = resolution.named(by: style.naming)
+        layout = MentionPillLayout(label: shown.shownLabel(stored: storedLabel), resolution: shown, style: style,
                                    isSelected: false, widthLimit: width, flow: flow)
         super.init(data: nil, ofType: nil)
         rest = layout.pieces.indices.dropFirst().map { MentionContinuation(of: self, index: $0) }
@@ -80,9 +97,9 @@ public final class MentionAttachment: NSTextAttachment {
         if !resolution.isLive { layOut() }
     }
 
-    /// What it reads: its target's live label, else the name it holds, else, holding none, what
+    /// What it reads: what its text calls its live target (`MentionNaming`), else the name it holds, else, holding none, what
     /// its tooltip says.
-    public var shownLabel: String { resolution.shownLabel(stored: storedLabel) }
+    public var shownLabel: String { resolution.named(by: style.naming).shownLabel(stored: storedLabel) }
 
     /// The name to write it with: its live label, else the one it holds.
     public var writtenLabel: String { resolution.appearance?.label ?? storedLabel }
@@ -125,7 +142,7 @@ public final class MentionAttachment: NSTextAttachment {
 
 extension MentionAttachment: ReadsAsText {
     /// The name it shows, without the "@": what a selection across it is searched for by.
-    public var readsAs: String { writtenLabel }
+    public var readsAs: String { resolution.appearance?.name(by: style.naming) ?? storedLabel }
 }
 
 /// Where a pill's parts go, and in what colors. Made on the main actor (it measures text, with
@@ -170,17 +187,17 @@ public struct MentionPillLayout {
     @MainActor
     init(label: String, resolution: MentionResolution, style: MentionTextStyle, isSelected: Bool, widthLimit: CGFloat?, flow: MentionFlow = .cut) {
         let em = style.font.pointSize
-        let isOutlined = style.surface == .outlined
-        let height = ((isOutlined ? MentionStyle.outlinedHeight : MentionStyle.pillHeight) * em).rounded()
-        let padding = (isOutlined ? MentionStyle.outlinedPadding : MentionStyle.pillPadding) * em
+        let metrics = style.surface.pill
+        let height = (metrics.height * em).rounded()
+        let padding = metrics.padding * em
         let appearance = resolution.appearance
         isLive = appearance != nil
-        cornerRadius = isOutlined ? height / 2 : MentionStyle.cornerRadius * em
+        cornerRadius = metrics.corner.map { $0 * em } ?? height / 2
         strokeWidth = isLive ? MentionStyle.outlinedStrokeWidth : MentionStyle.missingStrokeWidth
         dash = isLive ? [] : MentionStyle.missingDash
         minDetailScale = MentionStyle.minDetailScale
 
-        var font = NSFont.systemFont(ofSize: (isOutlined ? MentionStyle.outlinedLabelSize : MentionStyle.labelSize) * em, weight: .medium)
+        var font = NSFont.systemFont(ofSize: metrics.labelSize * em, weight: .medium)
         if !isLive, let italic = NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(.italic), size: font.pointSize) { font = italic }
         labelFont = font
 
@@ -188,9 +205,9 @@ public struct MentionPillLayout {
         fill = colors.fill
         stroke = colors.stroke
         labelColor = colors.label
-        // A row's chip lead ("POST /orders/{id}" as the chip and the path), in the symbol's place, on any surface but the outlined.
+        // A row's chip lead ("POST /orders/{id}" as the chip and the path), in the symbol's place, on any surface whose pills have one.
         var label = label
-        if let appearance, style.surface != .outlined, case .chip(let word, let rgb) = appearance.lead, label.hasPrefix(word + " ") {
+        if let appearance, metrics.hasSymbol, case .chip(let word, let rgb) = appearance.lead, label.hasPrefix(word + " ") {
             let font = NSFont.systemFont(ofSize: MentionStyle.chipLabelSize * em, weight: .bold)
             let wordWidth = ceil((word as NSString).size(withAttributes: [.font: font]).width)
             chip = Chip(word: word, font: font, fill: NSColor(rgb), radius: MentionStyle.chipRadius * em,
@@ -200,28 +217,28 @@ public struct MentionPillLayout {
             chip = nil
         }
         self.label = label
-        if chip == nil, let appearance, style.surface != .outlined,
+        if chip == nil, let appearance, metrics.hasSymbol,
            let image = NSImage(systemSymbolName: appearance.systemImage, accessibilityDescription: nil)?
-               .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: MentionStyle.symbolSize * em, weight: .semibold)
+               .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: metrics.symbolSize * em, weight: metrics.symbolWeight)
                    .applying(NSImage.SymbolConfiguration(paletteColors: [colors.symbol]))) {
             symbol = image
         } else {
             symbol = nil
         }
         // A live pill's symbol has its slot, whichever symbol it is (or none, if it can't be found); an outlined one has no symbol.
-        let slot = chip.map { $0.size.width } ?? MentionStyle.symbolSlot * em
-        let gap = chip == nil ? MentionStyle.symbolGap * em : MentionStyle.chipGap * em
-        let symbolWidth = isLive && style.surface != .outlined ? slot + gap : 0
+        let slot = chip.map { $0.size.width } ?? metrics.symbolSlot * em
+        let gap = chip == nil ? metrics.symbolGap * em : MentionStyle.chipGap * em
+        let symbolWidth = isLive && metrics.hasSymbol ? slot + gap : 0
         let lead = padding + symbolWidth
         let measured = ceil((label as NSString).size(withAttributes: [.font: font]).width)
         let natural = ceil(lead + measured + padding)
-        let widest = min(MentionStyle.maxWidth * em, widthLimit ?? .infinity)
+        let widest = min((style.naming == .headline ? MentionStyle.maxHeadlineWidth : MentionStyle.maxWidth) * em, widthLimit ?? .infinity)
         let lineHeight = ceil(font.ascender - font.descender)
-        let bottom = style.font.descender + MentionStyle.pillBottomAboveDescender * em
+        let bottom = style.font.descender + metrics.aboveDescender * em
         func piece(_ label: String, width: CGFloat, isFirst: Bool, isLast: Bool, offset: CGFloat) -> Piece {
             let x = isFirst ? lead : 0
             return Piece(bounds: CGRect(x: 0, y: bottom, width: width, height: height), label: label,
-                         labelRect: CGRect(x: x, y: ((height - lineHeight) / 2).rounded(), width: max(0, width - x - (isLast ? padding : 0)), height: lineHeight),
+                         labelRect: CGRect(x: x, y: ((height - lineHeight) / 2).rounded(metrics.labelFit), width: max(0, width - x - (isLast ? padding : 0)), height: lineHeight),
                          isFirst: isFirst, isLast: isLast, offset: offset)
         }
         // How many pieces there have to be, if it's said: only in a text being edited.
@@ -270,22 +287,27 @@ public struct MentionPillLayout {
     private static func colors(for appearance: MentionAppearance?, style: MentionTextStyle, isSelected: Bool)
         -> (fill: NSColor?, stroke: NSColor?, label: NSColor, symbol: NSColor) {
         let base = style.surface == .neutral ? NSColor.labelColor : style.color
-        let strength = style.surface == .neutral ? 1 : style.color.usingColorSpace(.deviceRGB)?.alphaComponent ?? 1
+        // The base at a strength of its own, and still following the appearance: a pill is built once and drawn in either
+        // (a neutral surface's strengths are of the label color taken as opaque).
+        func faded(_ strength: CGFloat) -> NSColor {
+            style.surface == .neutral ? base.fading(to: strength) : base.dimmed(to: strength)
+        }
         if appearance == nil {
-            let stroke = base.withAlphaComponent(MentionStyle.missingStroke * strength)
-            let label = base.withAlphaComponent(MentionStyle.missingLabel * strength)
+            let stroke = faded(MentionStyle.missingStroke)
+            let label = faded(MentionStyle.missingLabel)
             return isSelected ? (.selectedTextBackgroundColor, stroke, .selectedTextColor, .selectedTextColor)
                 : (nil, stroke, label, label)
         }
         if isSelected { return (.selectedTextBackgroundColor, nil, .selectedTextColor, .selectedTextColor) }
         switch style.surface {
         case .shape:
-            return (base.withAlphaComponent(MentionStyle.shapeFill * strength), nil, base,
-                    base.withAlphaComponent(MentionStyle.shapeSymbol * strength))
+            return (faded(MentionStyle.shapeFill), nil, base, faded(MentionStyle.shapeSymbol))
         case .neutral:
             return (.quaternaryLabelColor, nil, .labelColor, appearance?.tint ?? .secondaryLabelColor)
         case .outlined:
-            return (MentionStyle.outlinedFill, base.withAlphaComponent(MentionStyle.outlinedStroke * strength), base, base)
+            return (MentionStyle.outlinedFill, faded(MentionStyle.outlinedStroke), base, base)
+        case .capsule:
+            return (MentionStyle.capsuleFill, nil, base, base)
         }
     }
 

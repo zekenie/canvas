@@ -212,7 +212,7 @@ private func groups(of pattern: String, in text: String) -> [String]? {
         defer { story.pasteboard.releaseGlobally() }
         let language = Set(Word.allCases.map(\.rawValue))
         let plugins = Set(story.queries.vocabulary.words.filter { $0.from != .queries }.map(\.word))
-        expectEqual(plugins, ["mentions", "mentioned-by", "invalid", "warned", "incomplete", "is-a", "misfit", "grouped-with", "selected", "typed-over", "drawn-by", "changed", "route"], "the shipped plugins' words")
+        expectEqual(plugins, ["mentions", "mentioned-by", "invalid", "warned", "incomplete", "is-a", "misfit", "grouped-with", "selected", "typed-over", "drawn-by", "changed", "route", "running", "finished", "failed", "answered"], "the shipped plugins' words")
         // Those it says not to invent are illustrative examples on their own, each refused with its reason.
         let invented = Set(QueryPrompt.illustrativeExamples.map(\.query).filter { $0.hasPrefix(":") && !$0.contains("(") }.map { String($0.dropFirst()) })
             .subtracting(language)

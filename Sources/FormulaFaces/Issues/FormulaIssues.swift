@@ -16,6 +16,7 @@ public struct FormulaIssuesPlugin: ListedPlugin {
             shapes.validate(ignoringMoves: true) { shape, context in
                 context.service(FormulaTrouble.self)?.issues(of: shape.id) ?? []
             }
+            shapes.issuesSaid { shape, issue, editor in editor.service(FormulaTrouble.self)?.isSaid(issue, by: shape) == true }
         }
     }
 }
@@ -37,13 +38,28 @@ final class FormulaTrouble {
         index?.onChange { [weak self] change in self?.answersDidChange(change) }
     }
 
-    /// The issues of a shape, errors, by slot.
+    /// The issues of a shape, errors, by slot: one of a property's many slots is filed under its caption, its key being no name.
     func issues(of shape: ShapeID) -> [ValidationIssue] {
         // Asked of every shape a check reaches: most have no trouble, and cost two lookups.
         let (slipped, troubled) = (slips[shape], answers[shape])
         guard slipped != nil || troubled != nil else { return [] }
         let lines = (slipped ?? [:]).mapValues { [$0] }.merging(troubled ?? [:]) { slip, _ in slip }
-        return lines.sorted { $0.key < $1.key }.flatMap { slot, lines in lines.map { .error($0, field: slot) } }
+        return lines.sorted { $0.key < $1.key }.flatMap { slot, lines in
+            let field = field(of: slot, on: shape)
+            return lines.map { ValidationIssue.error($0, field: field) }
+        }
+    }
+
+    /// Whether a shape says an issue of these itself: the formula of each slot it's about does (`FormulaTarget.isTroubleSaid`).
+    func isSaid(_ issue: ValidationIssue, by record: AnyShapeRecord) -> Bool {
+        let slots = [slips[record.id]?.filter { $0.value == issue.message }.map(\.key), answers[record.id]?.filter { $0.value.contains(issue.message) }.map(\.key)]
+            .compactMap(\.self).joined().filter { field(of: $0, on: record.id) == issue.field }
+        return !slots.isEmpty && slots.allSatisfy { index?.target($0, of: record.kind)?.isTroubleSaid(of: $0, on: record, in: editor) == true }
+    }
+
+    private func field(of slot: String, on shape: ShapeID) -> String {
+        guard let index, let record = editor.shape(inFile: shape), let target = index.target(slot, of: record.kind), type(of: target).hasManySlots else { return slot }
+        return target.caption(of: slot)
     }
 
     private func answersDidChange(_ change: FormulaAnswersChange) {

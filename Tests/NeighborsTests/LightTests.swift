@@ -250,6 +250,28 @@ struct Nest {
         h.settleCommits()
         expectEqual(h.lit, [])
     },
+    test("the shapes a pointed arrow joins never fade, whichever keys are held, nor what a container of them holds") {
+        let from = ShapeID(), to = ShapeID(), inside = ShapeID(), deeper = ShapeID(), within = ShapeID(), other = ShapeID(), wire = ShapeID()
+        let h = try neighborHarness(CanvasFile(root: board(corral(from), held(corral(within), in: from), held(box(inside, at: CGPoint(x: 40, y: 40)), in: from),
+                                                           held(box(deeper, at: CGPoint(x: 40, y: 200)), in: within), box(to, at: CGPoint(x: 600, y: 0)),
+                                                           box(other, at: CGPoint(x: 600, y: 400)), link(wire, from, to))), lights: keyedLights())
+        h.editor.hovered = wire
+        h.settle()
+        h.wait(1000)
+        h.settle()
+        var focus = try require(h.editor.outlines.dim?.focus, "rested, the board dims")
+        expectEqual([focus[wire], focus[to], focus[from], focus[within], focus[inside], focus[deeper]], [1, 1, 1, 1, 1, 1],
+                    "where it starts stays, lit by ⌥ alone")
+        expectEqual(focus[other], nil, "what it doesn't join fades")
+        expectEqual(h.lit, [Lit(.out, 0, [to])], "what lights is unchanged")
+        h.editor.modifiersChangedInWindow(held: .option)
+        h.settle()
+        h.wait(1000)
+        h.settle()
+        focus = try require(h.editor.outlines.dim?.focus)
+        expectEqual([focus[from], focus[inside], focus[to]], [1, 1, 1], "and where it ends stays with ⌥")
+        expectEqual(h.lit, [Lit(.into, 0, [from])])
+    },
     test("an arrow hovered lights where it ends as what it points to, and where it starts as what points to it") {
         let star = Star()
         let h = try neighborHarness(star.file())

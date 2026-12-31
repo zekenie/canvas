@@ -116,7 +116,7 @@ enum FindSearch {
             var first: FindHit?
             var textsHit: [Int] = []
             for (index, text) in entry.texts.enumerated() {
-                let hits = query.hits(in: text.folded, isCancelled: isCancelled)
+                let hits = text.hits(of: query, isCancelled: isCancelled)
                 guard let hit = hits.first else { continue }
                 if first == nil { first = FindHit(text: index, range: hit.range, isExact: hit.isExact) }
                 textsHit.append(index)

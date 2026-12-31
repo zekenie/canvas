@@ -144,6 +144,23 @@ private func plainHint(_ line: String) -> String {
         says(board, "acme", "sum(orders.total)", "2")
         says(board, "acme", "sum(orders.gross)", "97")
     },
+    test("take is the first of a list, as many as said, shapes and their arrows kept") {
+        let board = Boards.orders()
+        board.setArrowValues("a3", [("rank", .number(3))])
+        board.setArrowValues("a4", [("rank", .number(1))])
+        board.setArrowValues("a5", [("rank", .number(2))])
+        says(board, "globex", "join(take(sort(orders.total), 2))", "60, 70")
+        says(board, "globex", "join(take(sort(orders.total), 2.9))", "60, 70")
+        says(board, "globex", "join(take(sort(orders.total), 9))", "60, 70, 110")
+        says(board, "globex", "count(take(orders, 0))", "0")
+        says(board, "globex", "count(take(orders, -1))", "0")
+        says(board, "globex", "count(take(orders, blank))", "0")
+        says(board, "globex", "join(take(sort(orders, rank), 2).title)", "#1044, #1045")
+        says(board, "globex", "sum(take(sort(orders, rank), 1).arrow.rank)", "1")
+        says(board, "globex", "take(sort(orders.total), 1) + 1", "61")
+        says(board, "globex", "take(orders.total, 2)", "! 2 values where one fits: sum, avg, max, first…")
+        says(board, "globex", "take(orders.total)", "! take takes a list and how many.")
+    },
     test("a day beside words that write one is that day, and beside others they don't compare") {
         let board = Boards.orders()
         says(board, "globex", "count(orders[placed >= \"2026-11-01\"])", "2")

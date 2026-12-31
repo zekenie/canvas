@@ -22,7 +22,7 @@ Details: [docs/topics/formulas.md](../../docs/topics/formulas.md), 77k character
 
 ## Don't break
 
-- A formula always fills something with a name, a slot: a value's key (`averageOrder`), or `$` and a property's name (`$color`).
+- A formula always fills a slot: a value's key, or a property's (`$color`, or one of many, `$name:suffix`), no value of the shape.
 - Answers are kept by the service (`editor.formulas`, `FormulaIndex`) and never saved: nothing here writes to a document or makes a step.
 - Both sides of `and` and `or` are read, only the taken side of `if`.
 - A day where a number goes (`round(today)`, `sum(orders.placed)`) is said, never blank.

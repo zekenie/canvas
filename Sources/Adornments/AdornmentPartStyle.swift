@@ -1,5 +1,6 @@
 import AppKit
 import Canvas
+import Palette
 import CoreGraphics
 
 // How a line of parts is set, placed and drawn: each word in its ink, a box round a part that is lit or pointed at. A label's parts after its
@@ -117,24 +118,11 @@ public struct AdornmentPartsLine {
         case .wrong: .systemRed
         case .missing: .systemOrange
         case .value: base
-        case .name, .mark, .struck: faded(base, to: ink.strength)
+        case .name, .mark, .struck: base.dimmed(to: ink.strength)
         }
         var attributes: [NSAttributedString.Key: Any] = [.font: setting.font, .foregroundColor: color]
         if ink == .struck { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
         return NSAttributedString(string: text, attributes: attributes)
-    }
-
-    /// A color at a share of itself: one that follows the appearance (the canvas's label color) still does, where `withAlphaComponent` would
-    /// keep the one it is made in.
-    private static func faded(_ color: NSColor, to strength: CGFloat) -> NSColor {
-        guard color.type == .catalog else { return color.withAlphaComponent(color.alphaComponent * strength) }
-        return NSColor(name: nil) { appearance in
-            var faded = color
-            appearance.performAsCurrentDrawingAppearance {
-                if let resolved = color.usingColorSpace(.sRGB) { faded = resolved.withAlphaComponent(resolved.alphaComponent * strength) }
-            }
-            return faded
-        }
     }
 
     // MARK: Where

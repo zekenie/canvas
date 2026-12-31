@@ -278,6 +278,19 @@ public final class SlashCommandState {
     private var aboutTargets: [ErasedSlashCommand] { editor.contributions(to: SelectionSlashCommands.self).map(\.value.command) }
     /// What the command bar's target listed last, and the revisions it was found at.
     private var kept: Kept?
+    /// The fields a list may be open over, told when what a command's choices are changes under them.
+    private var typings: [() -> SlashCommandTyping?] = []
+
+    func watch(_ typing: SlashCommandTyping) {
+        typings.removeAll { $0() == nil }
+        typings.append { [weak typing] in typing }
+    }
+
+    /// A choice command's choices changed, which an open list asked once: whoever reads them late (from disk, say) says so, and a list that's
+    /// up lists them again, the row picked staying picked.
+    public func choicesDidChange() {
+        for typing in typings { typing()?.relist() }
+    }
 
     private struct Kept {
         let target: SlashTarget

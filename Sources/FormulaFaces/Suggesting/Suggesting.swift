@@ -356,10 +356,10 @@ extension InPlaceWriting {
         guard session.isFormula, !session.isEmpty, session.problem == nil, let index else { return }
         beginSuggesting(session)
         guard let sample = session.sample else { return }
-        let text = session.text
+        let text = session.text, allowsSeveral = takesSeveral(session)
         session.evaluatingText = text
         session.evaluating = waiting(for: session) {
-            await index.workings([FormulaAsk(FormulaText(text, order: .labelsFirst), on: sample, isExplained: false)])
+            await index.workings([FormulaAsk(FormulaText(text, order: .labelsFirst), on: sample, allowsSeveral: allowsSeveral, isExplained: false)])
         } then: { field, session, told in
             guard session.evaluatingText == text else { return }
             session.evaluatingText = nil

@@ -45,7 +45,7 @@ extension FieldWriter {
     public func put(_ held: [ShapeID: HeldValue], as key: String, step: FieldWriteStep = .ownRun, named name: String? = nil, isRun: Bool = false) -> Bool {
         guard let first = held.keys.first else { return false }
         let run = isRun && held.count == 1 ? FieldRunKey(shape: first, field: key) : nil
-        return write(Array(held.keys), step, named: name ?? stepName(of: key, on: first), run: run) { id, record in
+        return write(Array(held.keys), step, named: name ?? stepName(of: key, on: first), run: run, slot: key) { id, record in
             if let held = held[id] { Self.put(held, as: key, in: &record) }
         }
     }
@@ -170,18 +170,18 @@ extension FieldWriter {
         return isWritten ? new : nil
     }
 
-    private func write(_ shapes: [ShapeID], _ step: FieldWriteStep, named name: String, run: FieldRunKey? = nil,
+    private func write(_ shapes: [ShapeID], _ step: FieldWriteStep, named name: String, run: FieldRunKey? = nil, slot: String? = nil,
                        _ change: (ShapeID, inout AnyShapeRecord) -> Void) -> Bool {
         switch step {
-        case .ownRun: write(shapes, name: name, key: run.map { AnyHashable($0) }, change)
-        case .card(let card): write(shapes, name: nil, key: card, change)
+        case .ownRun: write(shapes, name: name, key: run.map { AnyHashable($0) }, slot: slot, change)
+        case .card(let card): write(shapes, name: nil, key: card, slot: slot, change)
         }
     }
 
     private static func put(_ held: HeldValue, as key: String, in record: inout AnyShapeRecord) {
         if key == TypeColorDirective.key {
             record[ColorProperty.self] = held.typed?.stringValue.flatMap { ShapeColor($0) }
-        } else if !key.isEmpty {
+        } else if !key.isEmpty, SchemaDirectives.isField(key) {
             let values = (record[FieldValuesProperty.self] ?? FieldValues()).setting(held.typed, at: FieldPath(field: key))
             record[FieldValuesProperty.self] = values.isEmpty ? nil : values
         }

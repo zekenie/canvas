@@ -92,6 +92,11 @@ public enum Style {
     /// strokes a hover like the selection.
     static let faintIndicatorWidth: CGFloat = 2.5
     static let faintIndicatorOpacity: CGFloat = 0.6
+    /// The words by the pointer while files hover over the canvas, in view points.
+    static var captionFont: NSFont { .systemFont(ofSize: 12) }
+    static let captionPadding = CGSize(width: 8, height: 4)
+    static let captionRadius: CGFloat = 5
+    static let captionOffset = CGPoint(x: 14, y: 18)
     /// The hinted shape's lit part (`editor.hintedPart`, a row a connection would end on, T3's lit row): its rect this far
     /// inside, rounded this much, stroked this wide (view points) and filled faintly, in the hint's color.
     static let hintedPartInset: CGFloat = 2
@@ -100,6 +105,8 @@ public enum Style {
     static let hintedPartRadius: CGFloat = 5
     static let hintedPartWidth: CGFloat = 2
     static let hintedPartFillOpacity: CGFloat = 0.16
+    /// How much shows of a shape dragged over one it's painted behind, which would take it.
+    static let carriedOpacity: CGFloat = 0.5
     /// The light on the shape that would take what's dragged (`editor.dropTargetID`), over it and what's dragged: its outline
     /// stroked this wide (view points), in the hint's color, and filled faintly.
     static let dropTargetWidth: CGFloat = 3

@@ -234,7 +234,8 @@ final class AdornmentState {
             asked.append(Asked(id: record.id, order: order, isPlaceholder: laidOut.shown[index].label.isPlaceholder,
                                depth: document.containers(of: record.id, containingKinds: kinds).count,
                                bounds: bounds, request: AdornmentLayout.TabRequest(shape: rect, item: laidOut.items[index],
-                                                                                   staysFlat: record.id == key.editing)))
+                                                                                   staysFlat: record.id == key.editing,
+                                                                                   trailing: AdornmentLayout.trailing(of: laidOut.items))))
         }
         let ranked = asked.sorted { a, b in
             if a.isPlaceholder != b.isPlaceholder { return b.isPlaceholder }
@@ -613,6 +614,8 @@ final class AdornmentState {
         // The row over the shape's own tab rides on it, lifted or not.
         let tabTop = tabs?.tabs[id].map { $0.isTurned ? -AdornmentLayout.tabHeight / 2 : $0.frame.minY * tabs!.unit / scale } ?? -AdornmentLayout.tabHeight / 2
         let width = anchored.rect.width / scale
+        // Where the shape's own flat tab ends, which what stands by it goes after.
+        let tabEnd = tabs?.tabs[id].flatMap { $0.isTurned ? nil : $0.frame.maxX * tabs!.unit / scale }
         // A title that would be cut at the shape's right edge runs on past it over what the board leaves free.
         var run: CGFloat = 0
         if anchored.slope == nil {
@@ -624,7 +627,7 @@ final class AdornmentState {
                 run = free == band.width ? wanted : free / scale
             }
         }
-        let shift = AdornmentLayout.slots(of: laidOut.items, width: width, slant: slant, run: run, tabTop: tabTop, into: &slots)
+        let shift = AdornmentLayout.slots(of: laidOut.items, width: width, slant: slant, run: run, tabTop: tabTop, tabEnd: tabEnd, into: &slots)
         placeLeads(of: laidOut, in: anchored, into: &slots)
         if laidOut.hasTab { placeTab(of: laidOut, id: id, tabs: tabs, into: &slots) }
         return shift
@@ -940,6 +943,7 @@ struct ShownAdornment {
     let id: AdornmentID
     let label: AdornmentLabel
     let isClickable: Bool
+    let standsByTab: Bool
     /// Text, which gives way at the row's left end; otherwise a symbol's disc.
     let isText: Bool
     let lead: CGFloat
@@ -954,6 +958,7 @@ struct ShownAdornment {
         id = contribution.adornment
         self.label = label
         isClickable = contribution.click != nil
+        standsByTab = contribution.standsByTab
         isText = label.text != nil
         // The layout leaves text the room it needs besides this: its symbol before it, and its number after it.
         lead = AdornmentStyle.lead(of: label, in: id.placement) + AdornmentStyle.countRoom(of: label, in: id.placement)
@@ -964,7 +969,7 @@ struct ShownAdornment {
     func item(width: CGFloat, compactWidth: CGFloat?, overflowWidth: CGFloat?, parts: AdornmentLayout.PartsRoom?) -> AdornmentLayout.Item {
         // What follows a tab's title is no part of its width: the title is placed first, and they take the room there is beside it.
         AdornmentLayout.Item(id.placement, width: width - (parts?.total ?? 0), isText: isText, lead: lead, compact: compactWidth.map { .init(width: $0) },
-                             group: group, overflowWidth: overflowWidth ?? 0, parts: parts)
+                             group: group, overflowWidth: overflowWidth ?? 0, parts: parts, byTab: standsByTab)
     }
 
     /// Whether this, on `shape`, is `button` (the one hovered or pressed): the same label, or the

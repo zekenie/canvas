@@ -77,7 +77,7 @@ public final class RuleFormulaWriter {
         guard let editor, let prompt, let words = editor.formulaWords else { return }
         let names = FormulaNamesKey([key.type])
         let test = FormulaWordsTest(prompt: prompt, fills: "whether a rule of the type \(editor.types?.name(of: key.type) ?? RulesStyle.untitled) holds (yes or no)",
-                                    had: editor.ruleFormula(rule, of: key.type))
+                                    had: editor.ruleFormula(rule, of: key.type), accepts: .yesNo)
         let sample = editor.ruleChips?.samples(of: key.type).first
         asking[key]?.cancel()
         asking[key] = Task { [weak self] in

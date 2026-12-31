@@ -1,0 +1,134 @@
+{
+  "examples": [
+    {
+      "folder": {
+        "owner": "31547D1C-3566-48C0-8222-68B1FC45128C",
+        "place": {
+          "project": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1455"
+        }
+      },
+      "frame": [[89.5, 90.5], [46.5, 45.5]],
+      "origin": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 7263"
+    },
+    {
+      "folder": {
+        "owner": "AD99A9AB-E6EF-4416-810A-941297FFFF82",
+        "place": {
+          "personal": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 491"
+        }
+      },
+      "frame": [[43.5, 44.5], [88.5, 87.5]],
+      "origin": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2605"
+    },
+    {
+      "folder": {
+        "owner": "AD99AAAB-E6EF-45C9-81AC-045534B9D2F1",
+        "place": {
+          "path": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 523"
+        }
+      },
+      "frame": [[46.5, 45.5], [63.5, 64.5]],
+      "origin": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 4394"
+    }
+  ],
+  "schema": {
+    "$defs": {
+      "core.point": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "core.rect": {
+        "items": false,
+        "prefixItems": [
+          {
+            "$ref": "#/$defs/core.point"
+          },
+          {
+            "$ref": "#/$defs/core.size"
+          }
+        ],
+        "type": "array"
+      },
+      "core.shape-id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "core.size": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "folder": {
+        "additionalProperties": false,
+        "properties": {
+          "owner": {
+            "$ref": "#/$defs/core.shape-id"
+          },
+          "place": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  }
+                },
+                "required": ["project"],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "personal": {
+                    "type": "string"
+                  }
+                },
+                "required": ["personal"],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": ["path"],
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "required": ["owner", "place"],
+        "type": "object"
+      },
+      "frame": {
+        "$ref": "#/$defs/core.rect"
+      },
+      "origin": {
+        "type": "string"
+      }
+    },
+    "required": ["frame"],
+    "type": "object"
+  },
+  "steps": []
+}

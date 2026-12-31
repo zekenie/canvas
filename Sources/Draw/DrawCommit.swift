@@ -551,12 +551,12 @@ extension Drawing {
                                             "\(others == 1 ? "a shape" : "\(others) shapes") over the edge of \(subject(of: item)) \(others == 1 ? "was" : "were") nudged wholly in or out of it"))
             }
             guard let before, own != .zero, let after = transaction.document[id]?.box.map({ CGRect(origin: CGPoint(x: $0.minX + item.roomOffset.x, y: $0.minY + item.roomOffset.y), size: item.room) }) else { return }
-            // Said of each container whose edge it was over as it was put down.
-            for container in transaction.document.shapes where container.id != id && registry.isContainer(container) {
-                guard let edge = container.box, Self.overlaps(before, edge), !before.contains(edge), !edge.contains(before) else { continue }
-                let way = edge.contains(after) ? "in" : "out"
-                warnings.append(DrawWarning(line: item.statement.line,
-                                            "\(subject(of: item)) was over the edge of \(self.named(container)), so it was nudged \(way)"))
+            // Said of each container whose edge, or what it keeps clear inside it, it was over as it was put down.
+            for container in transaction.document.shapes where container.id != id {
+                guard let edge = container.box, let room = registry.contentRoom(of: container), Self.overlaps(before, edge), !before.contains(edge),
+                      !room.contains(before) else { continue }
+                let way = edge.contains(after) ? "in" : "out", over = edge.contains(before) ? "what \(self.named(container)) keeps clear" : "the edge of \(self.named(container))"
+                warnings.append(DrawWarning(line: item.statement.line, "\(subject(of: item)) was over \(over), so it was nudged \(way)"))
             }
         }
     }
@@ -695,7 +695,7 @@ extension Drawing {
         var writings: [AttributeWriting] = []
         if !edge.given.isEmpty {
             var settings: JSONObject = [:]
-            writings = try write(edge.given, to: made.id, called: written, holds: made.propertiesJSON ?? [:], before: match?.connection.record,
+            writings = try write(edge.given, to: made.id, of: made.kind, called: written, holds: made.propertiesJSON ?? [:], before: match?.connection.record,
                                  written: edge.settings, into: &settings, statement)
             do throws(ShapePropertiesError) {
                 made = try registry.shape(made, setting: settings)

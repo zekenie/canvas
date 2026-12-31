@@ -202,6 +202,16 @@ import TestKit
             b.settle()
             expectEqual(b.asked.count, before + 1, "\(error) is asked again")
         }
+        // A plan's limit lifts in hours: not hammered meanwhile, nor given up on for the session.
+        let limited = b.box(at: 450)
+        b.answer = .failure(.usageLimit(message: "You've hit your session limit", resets: nil))
+        for (delay, asked) in [(Duration.zero, 1), (ProseMapService.retryDelay, 1), (ProseMapService.limitDelay, 2)] {
+            b.h.scheduler.advance(by: delay)
+            _ = b.read(limited, "the limited")
+            b.frame()
+            b.settle()
+            expectEqual(b.asked.count { $0.messages.last?.text.contains("the limited") == true }, asked, "after \(delay)")
+        }
         let refused = b.box(at: 600)
         b.answer = .failure(.unauthorized)
         _ = b.read(refused, "the unauthorized")

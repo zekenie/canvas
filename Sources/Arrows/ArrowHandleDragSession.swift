@@ -22,9 +22,13 @@ final class ArrowHandleDragSession {
     private var loopsBeside: [ShapeID]?
     /// The bend a port's arrow has with its end where it was last bound: worked out as that changes, not at each move.
     private var bent: (end: ArrowBinding, bend: CGFloat)?
+    /// Where an end taken by its tip was pressed, until the pointer is out of its handle's reach: the tip is clear of the shape the end is
+    /// on, so aiming from there at once would let go of it at the first point of the drag.
+    private var heldAt: CGPoint?
 
     init(arrowID: ShapeID, handle: ArrowHandle, handleOffset: CGPoint, isPrecise: Bool, targeting: ArrowTargeting,
-         connecting: ArrowConnecting? = nil) {
+         connecting: ArrowConnecting? = nil, heldAt: CGPoint? = nil) {
+        self.heldAt = heldAt
         self.arrowID = arrowID
         self.handle = handle
         self.handleOffset = handleOffset
@@ -106,6 +110,12 @@ extension ArrowHandleDragSession: Session {
 extension ArrowHandleDragSession {
     func update(to pointer: CGPoint, modifiers: Modifiers) {
         guard let arrow = targeting.arrow(arrowID) else { return }
+        if let held = heldAt {
+            guard pointer.distance(to: held) * targeting.editor.camera.zoom > ArrowStyle.tipHandleReach else { return }
+            heldAt = nil
+            // The pause that makes a press precise is counted from here.
+            if case .terminal(let end) = handle, arrow[end].binding != nil, !isPrecise { startDragPreciseTimer() }
+        }
         var point = pointer + handleOffset
 
         switch handle {

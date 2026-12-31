@@ -120,6 +120,10 @@ extension CanvasEditor {
     /// port's dots). Without the Selection plugin, nil.
     public var pointerOverCanvas: CGPoint? { selectionState?.lastPointer }
 
+    /// `pointerOverCanvas`, observed: every move of the pointer tells who read it, so what waits for the pointer to move reads it, and
+    /// only while it waits.
+    public var observedPointerOverCanvas: CGPoint? { selectionState?.observedPointer }
+
     /// A plugin's buttons came, went or moved other than through a change to the document (a chip that
     /// fades away): the select tool looks again under the pointer, for the hover and the cursor, once every
     /// service has settled the change being delivered, if one is (`onceSettled`: what a button is asks the
@@ -186,6 +190,8 @@ extension PressingButtonSession: Session {
     func end(_ pointer: Pointer, in editor: CanvasEditor) {
         editor.pressedButton = nil
         if case .click(let click) = source.action, editor.button(atViewPoint: pointer.view) == button {
+            // The press is over before what it clicks is run: a page opens, and a command runs, only between gestures.
+            editor.session = nil
             click(button, editor)
             editor.selectionState?.askHoveredHelpAgain()
         }

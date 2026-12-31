@@ -4,6 +4,7 @@ paths:
   - "Sources/Canvas/Model/Settling.swift"
   - "Sources/Canvas/Model/MakingRoom.swift"
   - "Sources/Canvas/Model/Admission.swift"
+  - "Sources/Canvas/Tools/DropTargets.swift"
   - "Tests/CanvasTests/AdmissionTests.swift"
   - "Sources/Canvas/Model/Enclosing.swift"
   - "Sources/Canvas/Model/Gathering.swift"
@@ -22,7 +23,7 @@ paths:
 
 # Containers
 
-Shapes holding shapes on one board (`ShapeContaining`: a frame, the engineering kit's database): membership, paint order, moving and deleting a container, settling what's put down (the in-or-out rule), making room below a shape that grows (the push), what a place takes in (admission), and putting a container down around shapes.
+Shapes holding shapes on one board (`ShapeContaining`: a frame, the engineering kit's database): membership, paint order, moving and deleting a container, settling what's put down (the in-or-out rule), making room below a shape that grows (the push), what a place takes in (admission), a part that takes what's dropped on it (drop targets), and putting a container down around shapes.
 
 Related: [frames](frames.md), [topology](topology.md), [clipboard](clipboard.md), [locking](locking.md), [command line](command-line.md), [boards in a file](boards-in-a-file.md) ([every topic](../../CLAUDE.md#map)).
 

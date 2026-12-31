@@ -1,0 +1,471 @@
+{
+  "examples": [
+    {
+      "before": {
+        "from": 55,
+        "turns": [
+          {
+            "blanks": [
+              {
+                "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3118",
+                "values": [
+                  {
+                    "card": "59E8C3CE-07B1-47A5-831B-CE424D384D1D",
+                    "label": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3003",
+                    "run": 45,
+                    "turn": "BB9ADB80-BC8D-47D8-8146-5303BA638844"
+                  }
+                ]
+              }
+            ],
+            "heard": [
+              {
+                "card": "75B999C2-CEE5-4086-8D51-5AB8F118E932",
+                "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6283",
+                "sent": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 7670",
+                "words": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8673"
+              }
+            ],
+            "id": "1EEF1574-A0E8-41B7-893F-07401849451F",
+            "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6129"
+          }
+        ]
+      },
+      "blanks": [
+        {
+          "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9203",
+          "values": [
+            {
+              "card": "2D858453-B6C5-4CAE-8ACF-71994C49AEFA",
+              "label": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1278",
+              "run": 40,
+              "turn": "47E68FD6-EEFD-413F-8818-EDB5DA28EA47"
+            }
+          ]
+        }
+      ],
+      "edits": [
+        {
+          "blanks": [
+            {
+              "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9252",
+              "values": [
+                {
+                  "card": "D8BE73A6-0109-43DB-80E4-4DB6AA063503",
+                  "label": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6321",
+                  "run": 81,
+                  "turn": "260AC73A-6F68-4DD6-80D4-2ABE2FCF75C2"
+                }
+              ]
+            }
+          ],
+          "heard": [
+            {
+              "card": "7CEA788A-FB4E-4998-86D4-47D0D143C984",
+              "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2633",
+              "sent": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9936",
+              "words": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5007"
+            }
+          ],
+          "id": "F77BBA1D-AF69-4C9D-864C-F7542A6AB855",
+          "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6743"
+        }
+      ],
+      "effort": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 7279",
+      "frame": [[89.5, 90.5], [46.5, 45.5]],
+      "models": ["Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9671"],
+      "picks": true,
+      "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9486",
+      "turns": [
+        {
+          "blanks": [
+            {
+              "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6009",
+              "values": [
+                {
+                  "card": "03D6A61E-7500-4954-85A4-15CC76AC6F20",
+                  "label": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1692",
+                  "run": 2,
+                  "turn": "5BA2DE89-4206-4FCD-8359-2623CAAD6905"
+                }
+              ]
+            }
+          ],
+          "heard": [
+            {
+              "card": "A3943972-234B-4B87-896E-397D7535CFEF",
+              "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5486",
+              "sent": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5415",
+              "words": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3618"
+            }
+          ],
+          "id": "2FD16C13-1C2B-44B6-837A-605A52E92B22",
+          "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 348"
+        }
+      ]
+    }
+  ],
+  "schema": {
+    "$defs": {
+      "core.part-id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "core.point": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "core.rect": {
+        "items": false,
+        "prefixItems": [
+          {
+            "$ref": "#/$defs/core.point"
+          },
+          {
+            "$ref": "#/$defs/core.size"
+          }
+        ],
+        "type": "array"
+      },
+      "core.shape-id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "core.size": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "mentions.text": {
+        "contentMediaType": "text/x-canvas-mentions",
+        "type": "string"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "before": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "integer"
+          },
+          "turns": {
+            "default": [],
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "blanks": {
+                  "default": [],
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "values": {
+                        "default": [],
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "card": {
+                              "$ref": "#/$defs/core.shape-id"
+                            },
+                            "label": {
+                              "type": "string"
+                            },
+                            "run": {
+                              "type": "integer"
+                            },
+                            "turn": {
+                              "$ref": "#/$defs/core.part-id"
+                            }
+                          },
+                          "required": ["card", "label"],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "required": ["name"],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "heard": {
+                  "default": [],
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "card": {
+                        "$ref": "#/$defs/core.shape-id"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "sent": {
+                        "default": "",
+                        "type": "string"
+                      },
+                      "words": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["card", "name"],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "id": {
+                  "$ref": "#/$defs/core.part-id"
+                },
+                "text": {
+                  "$ref": "#/$defs/mentions.text",
+                  "default": ""
+                }
+              },
+              "required": ["id"],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["from"],
+        "type": "object"
+      },
+      "blanks": {
+        "default": [],
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "values": {
+              "default": [],
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "card": {
+                    "$ref": "#/$defs/core.shape-id"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "run": {
+                    "type": "integer"
+                  },
+                  "turn": {
+                    "$ref": "#/$defs/core.part-id"
+                  }
+                },
+                "required": ["card", "label"],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["name"],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "edits": {
+        "default": [],
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "blanks": {
+              "default": [],
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "values": {
+                    "default": [],
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "card": {
+                          "$ref": "#/$defs/core.shape-id"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "run": {
+                          "type": "integer"
+                        },
+                        "turn": {
+                          "$ref": "#/$defs/core.part-id"
+                        }
+                      },
+                      "required": ["card", "label"],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": ["name"],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "heard": {
+              "default": [],
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "card": {
+                    "$ref": "#/$defs/core.shape-id"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "sent": {
+                    "default": "",
+                    "type": "string"
+                  },
+                  "words": {
+                    "type": "string"
+                  }
+                },
+                "required": ["card", "name"],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "id": {
+              "$ref": "#/$defs/core.part-id"
+            },
+            "text": {
+              "$ref": "#/$defs/mentions.text",
+              "default": ""
+            }
+          },
+          "required": ["id"],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "effort": {
+        "default": "",
+        "type": "string"
+      },
+      "frame": {
+        "$ref": "#/$defs/core.rect"
+      },
+      "models": {
+        "default": [],
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "picks": {
+        "type": "boolean"
+      },
+      "text": {
+        "$ref": "#/$defs/mentions.text",
+        "default": ""
+      },
+      "turns": {
+        "default": [],
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "blanks": {
+              "default": [],
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "values": {
+                    "default": [],
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "card": {
+                          "$ref": "#/$defs/core.shape-id"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "run": {
+                          "type": "integer"
+                        },
+                        "turn": {
+                          "$ref": "#/$defs/core.part-id"
+                        }
+                      },
+                      "required": ["card", "label"],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": ["name"],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "heard": {
+              "default": [],
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "card": {
+                    "$ref": "#/$defs/core.shape-id"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "sent": {
+                    "default": "",
+                    "type": "string"
+                  },
+                  "words": {
+                    "type": "string"
+                  }
+                },
+                "required": ["card", "name"],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "id": {
+              "$ref": "#/$defs/core.part-id"
+            },
+            "text": {
+              "$ref": "#/$defs/mentions.text",
+              "default": ""
+            }
+          },
+          "required": ["id"],
+          "type": "object"
+        },
+        "type": "array"
+      }
+    },
+    "required": ["frame"],
+    "type": "object"
+  },
+  "steps": []
+}

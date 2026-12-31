@@ -96,12 +96,44 @@ public final class CanvasView: NSView {
         editor.onScreen = { [weak self] in self?.window?.occlusionState.contains(.visible) ?? false }
         addSubview(zoomIndicator)
         editor.delegate = self
+        registerForDraggedTypes([.fileURL])
         editor.liveModifiers = { Modifiers(NSEvent.modifierFlags) }
         addTrackingArea(NSTrackingArea(
             rect: .zero,
             options: [.mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
             owner: self
         ))
+    }
+
+    // MARK: Files dragged in
+
+    /// The drag over the canvas now, by its number, and its files, read once of its pasteboard.
+    private var draggedFiles: (sequence: Int, files: [URL])?
+
+    private func files(of sender: NSDraggingInfo) -> [URL] {
+        if let draggedFiles, draggedFiles.sequence == sender.draggingSequenceNumber { return draggedFiles.files }
+        let files = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        draggedFiles = (sender.draggingSequenceNumber, files)
+        return files
+    }
+
+    public override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
+
+    public override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        editor.filesDragged(files(of: sender), to: convert(sender.draggingLocation, from: nil)) ? .copy : []
+    }
+
+    public override func draggingExited(_: NSDraggingInfo?) { editor.filesDragEnded() }
+
+    public override func draggingEnded(_: NSDraggingInfo) {
+        draggedFiles = nil
+        editor.filesDragEnded()
+    }
+
+    public override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        // The keyboard comes to what is dropped on, for Undo, and before it's done: what it does may take the keyboard on (a new shape's text).
+        window?.makeFirstResponder(self)
+        return editor.dropFiles(files(of: sender), at: convert(sender.draggingLocation, from: nil))
     }
 
     @available(*, unavailable)

@@ -83,6 +83,12 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   the arrow is a cubic from one end's curve anchor to the other's, each control the anchor plus its way out (`normal`) times its reach:
   half of how far ahead along that way the other anchor is, or `levelBackReach` (6.25) times the root of how far behind (a C, not a wide loop),
   never under `levelMinReach` (24) (`ArrowStyle`, nonisolated; React Flow's default edge has this shape).
+  An end with a head at a shape that asks to be met level (`isMetLevel`: a prompt's card, a reference's pill) leaves on a straight stub too,
+  of the head's gap and its longest (`ArrowStyle.headStrokes`, 3 stroke widths), so the head lies level however soon the curve turns after it:
+  its base, a head's length back along the line, was else on the turn, and a head came in 45 degrees off beside a card.
+  A head at a row, or at a shape not met so, stays on the curve (stubbed there too, a call and its callback between two stacked APIs crowded their labels);
+  one that fans in at an angle of its own has no stub, its head at that angle; and like a mark's, the stub is cut short where ends face each other too near.
+  tldraw has no level curves (it arcs), so there is nothing of its to match.
   An end that carries a mark leaves its row on a straight stub first, as long as the longest mark's reach and `levelMarkClearance` (6) whatever its own mark
   (`ArrowStyle.levelMarkStub`, `levelStub(ofMark:)`: 36), and the cubic starts at the stub's end (U9, UX walk 3 tables-1, tables-2, structure-2):
   the mark lies level and upright whatever the line does after it, a C between stacked tables, a fan, rows far across;
@@ -233,6 +239,9 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   as it keeps a row's; ↑ ↓ on it (⌥Tab) step from the line to the first row and back, for a plain arrow, as a drag over them goes;
   and a shape lying on it is joined as tldraw joins one.
   ArrowsTests' `levelCurveTests` and ArrowPortsTests' `plainArrowTests` hold it, over CanvasTesting's `Docket`.
+- **A shape that keeps a place for each line** (the core's `ShapeGeometry.entriesFrom`, by the shape at the other end: a prompt's card, its skills'
+  arrows one under another) takes that line there, after the spread and with no fan; a new arrow to or from it is never bent round anything
+  (`ArrowRound`), as its place is known only once it's there.
 - **An end at a shape that is one line** (the core's `ShapeGeometry.isMetLevel`, `ConnectableShape.isMetLevel`: a reference's pill, no card it is expanded to)
   makes the arrow a level curve whatever its other end (a departure: tldraw has no such shape, and its arrow would run straight for the pill's middle):
   pills stand in columns beside what they are joined to, where a straight arrow from far above or below comes in behind the others of the column.
@@ -634,6 +643,24 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   `cancel`) then tells the relationships (`editor.connectionReleased(arrowID)`, once: `connectionDrawn` does it itself), which count the arrow,
   still named by `touching`, as it is now.
   `BindingHintsOverlay` draws for the arrow being dragged (the session's `arrowID`), else the selection, so re-aims and a port's arrow hint alike.
+  **A hint is for an aim, a deviation from tldraw.**
+  tldraw's dashed stub and its dot or cross show where inside a shape an end was aimed; tldraw draws them for an imprecise end too, at the shape's middle.
+  Here an imprecise end has none where nobody could have aimed: an arrow drawn from a dot (the connection being drawn, or one on a channel, both ends),
+  or a shape that takes its arrows as a whole (`Connectables.isMetLevel`: a prompt, a reference's pill, the line over a table's rows).
+  A row's end is exact and has none anyway.
+  The stub ran from the arrow to the shape's middle, through its words, while it was dragged from a dot.
+  An aimed end (precise: a slow arrival or a pause) keeps its stub and cross, and an imprecise end of any other arrow on no channel keeps tldraw's dot,
+  as the proof of concept's fixtures have it.
+  A plain arrow (no channel) drawn from a dot is not told apart from those once let go: selected, it has tldraw's dot.
+  **A handle with no hint is at the tip, a deviation from tldraw.**
+  tldraw has an end's handle at its anchor, which for an imprecise end is in the middle of its shape: with no stub drawn, it lay on the shape's words
+  with nothing joining it to its arrow.
+  An end that draws no hint (`Connectables.isAimed` is false, the one rule for both) has its handle where the arrow is drawn to end:
+  at the tip, and at the start on the card's edge (`ArrowDefinition.handles(of:in:)`), where the keys and VoiceOver have it too.
+  The bend handle's clearance goes by where the two are.
+  A tip is clear of its shape, so a drag that aimed from there at once would let go of it at its first point: an end taken by its tip stays as it
+  is until the pointer is out of the handle's reach (`ArrowStyle.tipHandleReach`), then re-aims as any end does;
+  and a press held there makes it precise only once it has left (the pause is counted from there).
   A port's drag deviates from tldraw on purpose, as data-canvas's does: released free (or on Escape) the arrow is deleted,
   where tldraw keeps a free end (released free, `ArrowConnecting.letGo` hears of it with the arrow as it was drawn:
   where something could be made for what it starts from, Connections opens ⌘L's list there with that arrow still shown, [connections](connections.md));

@@ -178,15 +178,20 @@ public final class ConnectPickerHost {
     /// A pick of something to make (`ConnectMaking`): closed first, as a pick of a shape is, then made and joined in one step, said,
     /// and brought into view with what it was joined from. Then the keyboard goes where it says.
     private func make(_ making: ConnectMaking, _ shown: Shown) {
-        let source = shown.picker.sourceEnd, row = anchor(of: source)
+        make(making, from: shown.picker.sourceEnd, letGo: shown.letGo?.point, didPick: shown.didPick)
+    }
+
+    /// The same for one picked from no list (a drag let go on nothing that makes at once).
+    func make(_ making: ConnectMaking, from source: ConnectEnd, letGo: CGPoint?, didPick: (@MainActor (Bool) -> Void)? = nil) {
+        let row = anchor(of: source)
         isPicking = true
         close()
-        let made = editor.make(making, from: source, letGo: shown.letGo?.point)
+        let made = editor.make(making, from: source, letGo: letGo)
         isPicking = false
         if made != nil { editor.announce(making.step) }
-        shown.didPick?(made != nil)
+        didPick?(made != nil)
         // Made by keys, the keyboard going on from it: a pointer left on what it was made from lights nothing until it moves.
-        if made != nil, shown.letGo == nil { editor.hovered = nil }
+        if made != nil, letGo == nil { editor.hovered = nil }
         guard let made, editor.document[made.shape] != nil else { return }
         editor.revealIfOffscreen([made.shape], keepingFirstOf: [editor.shapeContext.bounds(of: [source.shape]), row].compactMap { $0 })
         making.goesOn?(made, editor)

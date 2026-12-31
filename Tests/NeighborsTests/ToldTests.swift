@@ -265,6 +265,44 @@ private struct Apart {
         expect(h.reach.told == nil)
         expectEqual(h.rings, [])
     },
+    test("a file closed while a reach is worked out: the caller is told there is none, and nothing is read of the editor") {
+        let t = Chain()
+        var h: EditorHarness? = try chainHarness(t)
+        weak var closing = h?.editor
+        let state = try require(h).reach
+        var isAsked = false, answer: Result<ToldReach, any Error>?
+        Task { @MainActor in
+            isAsked = true
+            do { answer = .success(try await state.reach(of: [PartAddress(t.c)], downstream: .max, upstream: nil)) } catch { answer = .failure(error) }
+        }
+        spinRunLoop(until: { isAsked })
+        h = nil
+        expect(closing == nil, "the editor went as its file closed")
+        spinRunLoop(until: { answer != nil })
+        guard case .failure? = answer else { return expect(false, "an answer of a file that's closed: \(String(describing: answer))") }
+    },
+    // A call that waits holds its service, so what that was to do next would still find it.
+    test("a file closed while a told light asks again: what was to be looked at next is let be") {
+        let t = Chain()
+        var h: EditorHarness? = try autoreleasepool { try chainHarness(t) }
+        weak let editor = h?.editor
+        let scheduler = try require(h).scheduler
+        try h?.tell([t.c], down: .max)
+        h?.editor.transact { $0.delete([t.f]) }
+        h?.wait(200)
+        expect(h?.reach.isAsking == true)
+        h?.editor.hovered = t.a
+        var isClosed = false
+        // Behind the task that asks, which has run as far as its wait.
+        Task { @MainActor in
+            autoreleasepool { h = nil }
+            expect(editor == nil)
+            scheduler.advance(by: .seconds(1))
+            isClosed = true
+        }
+        spinRunLoop(until: { isClosed })
+        for _ in 0..<20 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.002)) }
+    },
     test("two lights that serve shapes can't run the same way") {
         let lights = [testLights()[0], testLights()[0]]
         expectThrows(RegistryError.invalid(point: "NeighborLights", reason: "Wired To and Wired To both run downstream")) {

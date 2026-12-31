@@ -2073,7 +2073,9 @@ Types keeps them and shows them:
   The line that adds a value takes `color = …` as a property's formula (`editor.formulaProperty(named:on:)`),
   on a type through `FieldDefiner` and on a shape through `writeOwnFormula`.
 - **Agents**: `formulas: {"$color": "…"}` on a type and on any shape (`FormulaDraw`: a name that starts `$` is refused unless a property takes a formula,
-  saying which), a `color:` beside a formula in one statement keeps the type's `const` (`TypeColorDirective.text`),
+  saying which; one of a property's many slots, `$pick:a`, is written on a shape whose kind takes it and never on a type,
+  and a shape that holds no values takes a property's slots alone),
+  a `color:` beside a formula in one statement keeps the type's `const` (`TypeColorDirective.text`),
   a shape that holds a color a formula would give is warned of by the statement that writes the color (`DrawnFields.propertiesGiven`, or a formula of its own),
   `computed` in a row says what it came to under `$color`, the way the formula is written (on a type's row how many, as a field's;
   one it comes to nothing on is counted blank: `FormulaDraw`), `:typed-over("color")` finds the shapes that hold a color or a formula of their own over their

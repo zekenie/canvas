@@ -219,9 +219,9 @@ final class ToldLight {
         guard let question else { return }
         asking?.cancel()
         changedWhileAsking = false
-        let subjects = question.subjects, downstream = question.downstream, upstream = question.upstream
-        asking = Task { [weak self, weak reach] in
-            let answer = try? await reach?.reach(of: subjects, downstream: downstream, upstream: upstream)
+        let answering = try? reach.asking(of: question.subjects, downstream: question.downstream, upstream: question.upstream)
+        asking = Task { [weak self] in
+            let answer = try? await answering?()
             guard !Task.isCancelled, let self else { return }
             asking = nil
             if let answer {

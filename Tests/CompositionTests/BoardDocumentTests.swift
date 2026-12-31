@@ -17,6 +17,7 @@ import LineRows
 import LanguageModels
 import Mentions
 import Neighbors
+import Prompts
 import Reordering
 import Selection
 import ShippedTesting
@@ -80,6 +81,21 @@ struct MinimapHost: View {
 
 @MainActor func scratchURL(_ name: String) -> URL {
     FileManager.default.temporaryDirectory.appendingPathComponent("BoardDocumentTests-\(UUID().uuidString)-\(name)")
+}
+
+/// As the versions browser has a document it opens: read-only, which only AppKit can make one, so this one's class says so.
+@MainActor private func browse(_ board: BoardDocument) {
+    let name = "BrowsedBoardDocument"
+    let browsed: AnyClass
+    if let made = NSClassFromString(name) {
+        browsed = made
+    } else {
+        browsed = objc_allocateClassPair(BoardDocument.self, name, 0)!
+        let yes: @convention(block) (AnyObject) -> Bool = { _ in true }
+        class_addMethod(browsed, #selector(getter: NSDocument.isInViewingMode), imp_implementationWithBlock(yes), "B@:")
+        objc_registerClassPair(browsed)
+    }
+    object_setClass(board, browsed)
 }
 
 let boardType = "com.example.InfiniteCanvas.board"
@@ -455,9 +471,9 @@ let boardType = "com.example.InfiniteCanvas.board"
         expectEqual(calendar.items.map(\.title), ["Today", "This Week", "Sprint…"], "a new file of the days a plugin says, whatever window is in front")
         // File ▸ Kits: the core's item for each kit, which turns it on or off.
         let kits = try require(file.item(withTitle: "Kits")?.submenu)
-        expectEqual(kits.items.map(\.title), ["Engineering", "GitHub", "Calendar"])
-        expectEqual(kits.items.map { $0.action.map(NSStringFromSelector) }, ["runCommand:", "runCommand:", "runCommand:"])
-        expectEqual(kits.items.compactMap(BoardMenus.command(of:)), [.kit(EngineeringKit.id), .kit(GitHubKit.id), .kit(CalendarKit.id)])
+        expectEqual(kits.items.map(\.title), ["Engineering", "GitHub", "Calendar", "Prompt"])
+        expectEqual(kits.items.map { $0.action.map(NSStringFromSelector) }, ["runCommand:", "runCommand:", "runCommand:", "runCommand:"])
+        expectEqual(kits.items.compactMap(BoardMenus.command(of:)), [.kit(EngineeringKit.id), .kit(GitHubKit.id), .kit(CalendarKit.id), .kit(PromptKit.id)])
         // AppKit's own items, which text answers first, carrying the command that answers each on the board.
         try check("Edit", "Undo", "undo:", "z", runs: .undo)
         try check("Edit", "Redo", "redo:", "z", [.command, .shift], runs: .redo)
@@ -472,15 +488,16 @@ let boardType = "com.example.InfiniteCanvas.board"
         try command("Edit", "Duplicate", .duplicate, "d")
         let edit = try require(menus.main.item(withTitle: "Edit")?.submenu)
         expectEqual(edit.items.map(\.title), ["Undo", "Redo", "", "Cut", "Copy", "Copy as Image", "Paste", "Paste at Pointer", "Paste as Note", "Duplicate", "Delete",
-                                              "Select All", "Remove Mention", "Clear Finished", "", "Apply Changes", "Discard Changes", "", "Find", "Spelling and Grammar"],
+                                              "Select All", "Remove Mention", "Clear Finished", "Move to New File", "", "Apply Changes", "Discard Changes", "", "Find", "Spelling and Grammar"],
                     "the window's own items and Clipboard's, the kit's and Find's, each at its order")
         // Insert: New Shape Beside first, with ⇧Return, then an item for each tool that places a shape, in the toolbar's order.
         try command("Insert", "New Shape Beside", .insertBeside, "\r", .shift)
         try command("Insert", "Note", .insert(ToolID(placing: StickyNote.kind)))
         let insert = try require(menus.main.item(withTitle: "Insert")?.submenu)
-        expectEqual(insert.items.map(\.title), ["New Shape Beside", "Note", "Subboard", "Frame", "Reference", "Engineering", "GitHub", "", "Connect"], "and each kit's tools in a submenu named for it, then Connect (⌘L) in a section of its own")
+        expectEqual(insert.items.map(\.title), ["New Shape Beside", "Note", "Subboard", "Frame", "Reference", "Engineering", "GitHub", "Prompt", "", "Connect"], "and each kit's tools in a submenu named for it, then Connect (⌘L) in a section of its own")
         expectEqual(try require(insert.item(withTitle: "Engineering")?.submenu).items.map(\.title), ["Table", "API", "Class", "State", "Database", "Type"])
         expectEqual(try require(insert.item(withTitle: "GitHub")?.submenu).items.map(\.title), ["Pull Request", "Stack", "Repository", "Search"])
+        expectEqual(try require(insert.item(withTitle: "Prompt")?.submenu).items.map(\.title), ["Skill", "Prompt"])
         let find = try require(edit.item(withTitle: "Find")?.submenu)
         expectEqual(find.items.map(\.title), ["Find…", "Find Next", "Find Previous"])
         expectEqual(find.items.compactMap(BoardMenus.command(of:)), [.find, .findNext, .findPrevious], "never an AppKit find action, which a text view answers")
@@ -543,5 +560,43 @@ let boardType = "com.example.InfiniteCanvas.board"
         editor.selection = id
         canvas.delete(nil)
         expectEqual(editor.document[id], nil)
+    },
+    test("the editor is told where its file is: once saved, as another file, moved, and as it opens") {
+        try configureBoards()
+        let first = scratchURL("a.canvasboard"), second = scratchURL("b.canvasboard"), third = scratchURL("c.canvasboard")
+        defer { for url in [first, second, third] { try? FileManager.default.removeItem(at: url) } }
+        let board = BoardDocument()
+        defer { board.close() }
+        expectEqual(board.editor.fileURL, nil)
+        board.fileURL = first
+        expectEqual(board.editor.fileURL, first)
+        board.fileURL = second
+        expectEqual(board.editor.fileURL, second)
+        try board.data(ofType: boardType).write(to: third)
+        let opened = try BoardDocument(contentsOf: third, ofType: boardType)
+        defer { opened.close() }
+        expectEqual(opened.editor.fileURL?.lastPathComponent, third.lastPathComponent)
+        // NSDocument says a move on the main thread, in a turn or two.
+        try FileManager.default.moveItem(at: third, to: first)
+        opened.presentedItemDidMove(to: first)
+        runLoop { opened.editor.fileURL?.lastPathComponent == first.lastPathComponent }
+        expectEqual(opened.editor.fileURL?.lastPathComponent, first.lastPathComponent)
+    },
+    test("a board being browsed as an earlier version is nowhere, whether that's known before its place or after") {
+        try configureBoards()
+        let url = scratchURL("a.canvasboard")
+        let before = BoardDocument(), after = BoardDocument()
+        defer {
+            before.close()
+            after.close()
+        }
+        browse(before)
+        before.fileURL = url
+        expectEqual(before.editor.fileURL, nil)
+        after.fileURL = url
+        expectEqual(after.editor.fileURL, url)
+        browse(after)
+        after.makeWindowControllers()
+        expectEqual(after.editor.fileURL, nil)
     },
 ])

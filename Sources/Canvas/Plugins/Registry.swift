@@ -103,6 +103,8 @@ public struct Registry {
     let propertyTable: PropertyTable
     /// File properties (`FileProperty`), by key: how each declared one's value is read and written.
     let fileProperties: [PropertyKey: FilePropertyCodec]
+    /// Those Undo leaves alone (`FileProperty.isUndone` false), which every commit that names a file value asks.
+    let fileValuesOutsideUndo: Set<PropertyKey>
     /// Each name a kind was called before (`ShapeProps.formerly`), and what it's called now: for whatever reads a kind's
     /// name that was stored, as a query kept on a shape is.
     public let formerKinds: [ShapeKind: ShapeKind]
@@ -196,6 +198,7 @@ public struct Registry {
             let codec = ($0.value as! FilePropertyDeclaration).codec
             return (codec.key, codec)
         }, uniquingKeysWith: { first, _ in first })
+        fileValuesOutsideUndo = Set(fileProperties.values.lazy.filter { !$0.isUndone }.map(\.key))
         formerKinds = try Self.former(definitions.map { ($0.key, $0.value.kindCodec.formerly) }, "\(CorePoints.Shapes.self)")
         formerProperties = try Self.former(table.codecs.values.map { ($0.key, $0.formerly) }, "\(CorePoints.PropertyDeclarations.self)")
         formerFileProperties = try Self.former(fileProperties.values.map { ($0.key, $0.formerly) }, "\(CorePoints.FilePropertyDeclarations.self)")
@@ -522,12 +525,22 @@ public struct Registry {
         readOnlyRules.contains { $0.holds(shape) }
     }
 
+    /// Whether a rule keeps the shape from being deleted too, as all do but those that say it may be.
+    func isKeptByReadOnly(_ shape: AnyShapeRecord) -> Bool {
+        readOnlyRules.contains { !$0.mayBeDeleted && $0.holds(shape) }
+    }
+
     /// Whether a plugin's rule says the shape can't change with all it holds, the board it owns too (a locked
     /// one), by the record alone: `isReadOnly(_:)`, but for a shape held only itself, whose board stays open
-    /// (`registrar.readOnlyShapes(leavingBoardsOpen:)`). What closes a board, and what a shape can't be
-    /// deleted over the head of, goes by this.
+    /// (`registrar.readOnlyShapes(leavingBoardsOpen:)`). What closes a board goes by this.
     public func isReadOnlyWhole(_ shape: AnyShapeRecord) -> Bool {
         closingRules.contains { $0.holds(shape) }
+    }
+
+    /// Whether a rule holds the shape whole and keeps it from being deleted: what a shape can't be deleted over the
+    /// head of.
+    public func isKeptWhole(_ shape: AnyShapeRecord) -> Bool {
+        closingRules.contains { !$0.mayBeDeleted && $0.holds(shape) }
     }
 
     /// Whether any installed plugin says some shapes can't change: without one, nothing need ask.
@@ -630,16 +643,18 @@ public struct Registry {
 
     /// What makes a shape of a kind for whatever makes one without a person placing it (`canvas draw`, a new type):
     /// its size and its props, the kind's tool's (the first's, if several place it) unless the tool says another
-    /// (`ShapeRegistrar.tool(placing:making:)`). Nil for a kind no tool places (an arrow), or one a tool draws
-    /// instead (a line).
+    /// (`ShapeRegistrar.tool(placing:making:)`), or what a kind with no tool gives (`placedWithoutTool`). Nil for a
+    /// kind nothing places (an arrow), or one a tool draws instead (a line).
     public func placement(for kind: ShapeKind) -> Placement? {
         contributions(to: CorePoints.Tools.self).lazy.map(\.value).first { $0.placement?.kind == kind }.flatMap { $0.making ?? $0.placement }
+            ?? contributions(to: CorePoints.Placements.self, for: kind).first
     }
 
-    /// What a person puts down of a kind: what its placing tool places. For a plugin that puts one down for a person
-    /// some other way than with the tool (a mention of a name nothing has, `/bulk-create`).
+    /// What a person puts down of a kind: what its placing tool places, or what it gives without one
+    /// (`placedWithoutTool`). For a plugin that puts one down for a person some other way than with the tool (a mention
+    /// of a name nothing has, `/bulk-create`).
     public func placementByHand(for kind: ShapeKind) -> Placement? {
-        placingTool(for: kind).flatMap { placement(forTool: $0) }
+        placingTool(for: kind).flatMap { placement(forTool: $0) } ?? contributions(to: CorePoints.Placements.self, for: kind).first
     }
 
     /// What a tool places, for a placing tool (`ShapeRegistrar.tool(placing:)`); nil for any other.
@@ -675,6 +690,10 @@ public struct Registry {
     var overlays: [any CanvasOverlay] { contributions(to: CorePoints.Overlays.self).map(\.value) }
     /// What plugins draw over the minimap, which is the window's.
     @_spi(Host) public var minimapOverlays: [any MinimapOverlay] { contributions(to: CorePoints.MinimapOverlays.self).map(\.value) }
+    var hasDeleteRules: Bool { !contributions(to: CorePoints.KeepsOnDelete.self).isEmpty }
+    func deleteRules(for kind: ShapeKind) -> [CorePoints.KeepsOnDelete.Contribution] {
+        contributions(to: CorePoints.KeepsOnDelete.self, for: kind)
+    }
     var willDeleteHandlers: [@MainActor (Set<ShapeID>, inout Transaction) -> Void] {
         contributions(to: CorePoints.WillDelete.self).map(\.value)
     }
@@ -820,6 +839,8 @@ struct RawContribution {
         default:
             switch P.self {
             case is CorePoints.WillDelete.Type: "willDelete"
+            case is CorePoints.KeepsOnDelete.Type: "keeps on delete → \(target)"
+            case is CorePoints.Placements.Type: "placed without a tool → \(target)"
             case is CorePoints.PartsMoved.Type: "parts moved"
             case is CorePoints.StandInLookups.Type: "stand-in lookup"
             case is CorePoints.KeepsInStep.Type: "keeps in step → \(target)"

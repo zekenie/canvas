@@ -78,6 +78,10 @@ enum SelectionStyle {
     /// the part's rect by this much.
     static let partRingWidth: CGFloat = 2
     static let partRingStandoff: CGFloat = 3
+    /// The ring of a part that's a stretch of its shape: this far inside its rect, its corners this round, over its fill.
+    static let partStretchInset: CGFloat = 1
+    static let partStretchRadius: CGFloat = 3
+    static let partStretchFill = NSColor.controlAccentColor.withAlphaComponent(0.13)
     /// The outline of a run of selected items (`ItemsOverlay`): this wide, its corners this round, this far inside its
     /// shape's sides, in view points.
     static let itemOutlineWidth: CGFloat = 2

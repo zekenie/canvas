@@ -68,8 +68,9 @@ extension FormulaGraph {
             }
             if problem == nil {
                 do throws(FormulaHalt) {
+                    let several = shape == nil || known.cell.map(holdsSeveral) == true
                     let evaluation = try evaluator.evaluate(text.formula, reading: tree, for: (shape ?? known.asOf).map { shapes[$0].id }, in: self,
-                                                            allowsSeveral: shape == nil)
+                                                            allowsSeveral: several)
                     value = evaluation.value ?? .blank
                     emptyRow = evaluation.emptyRow
                     lacks = evaluation.lacks
@@ -128,6 +129,16 @@ extension FormulaGraph {
     /// What is wrong with an answer as what fills a cell's slot; nil for nothing.
     private func problem(with answer: FormulaValue, in cell: CellRef) -> FormulaProblem? {
         problem(with: answer, filling: cells[cell].slot, on: cells[cell].shape)
+    }
+
+    /// Whether several things may be what fills a cell: a property may say so.
+    private func holdsSeveral(_ cell: CellRef) -> Bool {
+        holdsSeveral(slots[cells[cell].slot].name, on: cells[cell].shape)
+    }
+
+    /// The same of a slot of a shape, by name.
+    func holdsSeveral(_ slot: String, on shape: ShapeRef) -> Bool {
+        rules.holdsSeveral(slot, of: shapes[shape].says?.kind)
     }
 
     /// An answer as the property its cell fills holds it; as it is for a value people name.

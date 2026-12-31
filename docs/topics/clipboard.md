@@ -24,6 +24,8 @@ In the guide, `docs/plugin-system.md`: [The clipboard](../plugin-system.md#the-c
   let go of what's left out on their board (a shape left out takes the boards under it), and only boards of kinds that own boards.
   Copying a container (`ShapeContaining`: a frame) copies what it holds, at any depth, that can be copied,
   each copy in the container it was copied with and in none when that one isn't copied (`AnyShapeRecord.copy(as:container:)`, through the paste's one map).
+  What a copy takes that its record doesn't have, a plugin adds (`takesWhenCopied`, the core's, asked through `editor.asCopied` of each shape
+  gathered): a skill's page takes what its pulls last said (Prompts).
   A paste renames every id on every board with one map, puts each owner in with its boards (`insert(_:contents:)`),
   attaching none to a kind that owns none here, lands in place if any of it would be in view (else centered, with `transaction.translate`, the top level only),
   is put down there as one by the in-or-out rule, judged by the laid-out frames the transaction gives what it pasted (a pasted shape is laid out as the paste

@@ -167,6 +167,106 @@ extension Stretcher: EditorService {
         expectEqual(stretcher.boards, [.root, .root, tree.pBoard])
         expectEqual(h.editor.undoHistory.openBoard, nil)
     },
+    test("what follows from the newest step later goes into it; never a step of its own, and never at the cost of a redo") {
+        let tree = PocketTree()
+        let h = try harness(tree.file, []), history = h.editor.undoHistory
+        @MainActor func follow(_ x: CGFloat) -> Bool {
+            history.joiningNewest { h.editor.byItself { h.editor.transact { $0.update(tree.a, as: Box.self) { $0.props.frame.origin.x = x } } } }
+        }
+        expect(!follow(1), "nothing to go into")
+        h.editor.transact("Taller") { $0.update(tree.a, as: Box.self) { $0.props.frame.size.height += 30 } }
+        expect(follow(40) && follow(50))
+        let after = h.editor.file
+        expectEqual(history.undoName, "Taller")
+        h.editor.undo()
+        try expectFile(h, tree.file, "both in one step")
+        expect(!h.editor.canUndo)
+        expect(!follow(60) && h.editor.canRedo, "with something to redo")
+        h.editor.redo()
+        try expectFile(h, after, "and both again")
+        expect(!follow(60), "done again, it was all there")
+        h.editor.transact { $0.update(tree.a, as: Box.self) { $0.props.frame.size.height += 1 } }
+        history.group("Group") { expect(!follow(60), "in an action") }
+        history.breakStep()
+        expect(!follow(60), "saved")
+        let saved = h.file
+        nudge(h, tree.a, to: 10)
+        expect(follow(70), "a run goes on")
+        nudge(h, tree.a, to: 20)
+        expect(follow(80))
+        h.editor.undo()
+        try expectFile(h, saved, "with what followed it, in its one step")
+    },
+    test("what follows from a step goes into it while it's the newest, and else is a step of its own, so undoing what was done since keeps it") {
+        let tree = PocketTree()
+        let h = try harness(tree.file, []), history = h.editor.undoHistory
+        @MainActor func follow(_ mark: Int?, _ x: CGFloat) -> Int? {
+            history.follow(mark, as: "Later") { h.editor.byItself { h.editor.transact { $0.update(tree.a, as: Box.self) { $0.props.frame.origin.x = x } } } }
+        }
+        h.editor.transact("Taller") { $0.update(tree.a, as: Box.self) { $0.props.frame.size.height += 30 } }
+        let mark = history.stepMark
+        expectEqual(follow(mark, 40), mark)
+        expectEqual(history.undoName, "Taller")
+        h.editor.transact("Else") { $0.insert(box(ShapeID())) }
+        let own = follow(mark, 50)
+        expect(own != nil && own != mark)
+        expectEqual(history.undoName, "Later")
+        expectEqual(follow(own, 60), own, "and more of it goes on with that one")
+        h.editor.undo()
+        expectEqual(x(h, tree.a), 40, "what was done since is kept")
+        expectEqual(history.undoName, "Else")
+        expectEqual(follow(mark, 70), nil, "with something to redo")
+    },
+    test("under a step somebody has under way what follows goes beneath it, into the step it follows where that's next") {
+        let tree = PocketTree()
+        let h = try harness(tree.file, [CardsPlugin()]), history = h.editor.undoHistory, card = ShapeID()
+        h.editor.transact { $0.insert(ShapeRecord(id: card, Card(CGRect(x: 0, y: 300, width: 100, height: 60)))) }
+        history.breakStep()
+        let start = h.file
+        h.editor.transact("Taller") { $0.update(tree.a, as: Box.self) { $0.props.frame.size.height += 30 } }
+        let mark = history.stepMark, taller = h.file
+        expect(h.editor.beginEditing(card))
+        let field = try require(h.editor.makeEditingView()?.view as? CardField)
+        field.context.update { $0.text = "a" }
+        expectEqual(history.shapesUnderWay, [card])
+        expectEqual(history.follow(mark, as: "Later") { h.editor.byItself { h.editor.transact { $0.update(tree.a, as: Box.self) { $0.props.frame.origin.x = 40 } } } }, mark)
+        field.context.update { $0.text = "ab" }
+        h.editor.endEditing()
+        h.editor.undo()
+        expectEqual(x(h, tree.a), 40, "the typing alone is undone")
+        expect(h.file.record(card) == taller.record(card), "all of it, as one step")
+        h.editor.undo()
+        try expectFile(h, start, "the step, and what followed it")
+    },
+    test("while a shape is edited what follows goes into the editing's step, which goes on after, or into one that closed since") {
+        let tree = PocketTree()
+        let h = try harness(tree.file, [CardsPlugin()]), history = h.editor.undoHistory, card = ShapeID()
+        h.editor.transact { $0.insert(ShapeRecord(id: card, Card(CGRect(x: 0, y: 300, width: 100, height: 60)))) }
+        history.breakStep()
+        let start = h.file
+        @MainActor func follow(_ x: CGFloat) -> Bool {
+            history.joiningNewest { h.editor.byItself { h.editor.transact { $0.update(tree.a, as: Box.self) { $0.props.frame.origin.x = x } } } }
+        }
+        expect(h.editor.beginEditing(card))
+        expect(!follow(10), "nothing typed yet")
+        let field = try require(h.editor.makeEditingView()?.view as? CardField)
+        field.context.update { $0.text = "a" }
+        expect(follow(20))
+        field.context.update { $0.text = "ab" }
+        expect(follow(30))
+        let typed = h.file
+        history.group("Named") { h.editor.transact { $0.update(tree.a, as: Box.self) { $0.props.frame.size.height += 30 } } }
+        expect(follow(40), "and into what closed it")
+        h.editor.endEditing()
+        let named = h.file
+        h.editor.undo()
+        try expectFile(h, typed, "what was named, with what followed it")
+        h.editor.undo()
+        try expectFile(h, start, "the typing in one step, with what followed it")
+        h.editor.redo()
+        h.editor.redo()
+        try expectFile(h, named, "and all of it again")
+    },
     test("a sealed run goes on when it is resumed, in its one step, with what finishes it; not once anything else was committed, undone or saved, nor in an action") {
         let tree = PocketTree()
         let h = try harness(tree.file, [Contributor(id: "stretcher") { $0.service { _ in Stretcher() } }])

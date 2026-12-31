@@ -10,11 +10,13 @@ import Connections
 import Constraints
 import Engineering
 import Frames
+import FullPage
 import Geometry
 import GitHub
 import Keyboard
 import Locking
 import Mentions
+import Prompts
 import Publishing
 import Scheduling
 import References
@@ -42,8 +44,8 @@ private let censusFields = #"{"type": "object", "properties": {"role": {"type": 
 /// two types with typed notes, a relationship type with fields, a relating arrow, a locked note, a private note that
 /// mentions it, an arrow between those two, a reference standing for the locked note, a frame, a subboard, and the engineering kit's table,
 /// database, API and class and the GitHub kit's four cards (one drawn in, in a group that says one is missing, and a stack and a search with
-/// more than they show), and the calendar kit's day, meeting and a meeting's details (somebody's copies, so none is the calendar's own), with
-/// the three kits on so their ways in are swept too.
+/// more than they show), the calendar kit's day, meeting and a meeting's details (somebody's copies, so none is the calendar's own), and a
+/// skill, its page and a prompt, with every kit on so their ways in are swept too.
 @MainActor
 final class CensusBoard {
     let m: Minute
@@ -108,6 +110,7 @@ final class CensusBoard {
         editor.turn(EngineeringKit.self, on: true)
         editor.turn(GitHubKit.self, on: true)
         editor.turn(CalendarKit.self, on: true)
+        editor.turn(PromptKit.self, on: true)
         var reviews = ShapeRecord(Frame(frame: CGRect(x: 40, y: 1190, width: 440, height: 340)))
         reviews[TitleProperty.self] = "To review"
         reviews[GroupAsks.self] = GroupQuestion("reviews for zed")
@@ -120,6 +123,12 @@ final class CensusBoard {
         let meeting = ShapeRecord(MeetingCard(frame: CGRect(x: 3060, y: 860, width: 420, height: 60), name: "Webhooks design",
                                               when: MeetingTime(day: monday, slot: Slot("14:00-15:00")), calendar: "Work", calendarColor: "#1BADF8"))
         let details = ShapeRecord(MeetingDetails(frame: CGRect(x: 3060, y: 960, width: 320, height: 240)))
+        var skill = ShapeRecord(Skill(frame: CGRect(x: 2500, y: 40, width: 460, height: 300)))
+        skill[TitleProperty.self] = "commit-message"
+        var page = ShapeRecord(SkillFile(frame: CGRect(x: 2520, y: 100, width: 420, height: 82), text: "# Commit messages\n\nSay why."))
+        page[TitleProperty.self] = "SKILL.md"
+        var prompt = ShapeRecord(PromptCard(frame: CGRect(x: 2500, y: 460, width: 360, height: 46), text: "Write one for this."))
+        prompt[TitleProperty.self] = "Try a rename"
         // A note of more types than its chips have room for: a "+N" chip.
         let account = editor.addTypeNote(#"{"type": "object", "properties": {}}"#, title: "Customer Account",
                                          frame: CGRect(x: 1900, y: 40, width: 200, height: 200))
@@ -154,9 +163,13 @@ final class CensusBoard {
             t.insert(day)
             t.insert(meeting)
             t.insert(details)
+            t.insert(skill)
+            t.insert(page)
+            t.insert(prompt)
         }
         editor.put([tucked.id], in: frame.id)
         editor.put([pull.id], in: reviews.id)
+        editor.put([page.id], in: skill.id)
         // Kept as a drawing of its own, as canvas-pr's is.
         let commands = editor.registry.hostCommands
         _ = try awaitResult { try await commands.run("draw", ["script": #"sticky-note "refunds" in "acme/shop#431""#, "drawing": "acme/shop#431"], editor) }
@@ -173,7 +186,7 @@ final class CensusBoard {
                      account: "Customer Account", gig.id: "Gig", table.id: "orders",
                      database.id: "shop", api.id: "orders API", endpoint.id: "cancelOrder", service.id: "RefundsService", state.id: "paid",
                      reviews.id: "To review", pull.id: "acme/shop#431", stack.id: "the stack", repository.id: "acme/shop",
-                     search.id: "the search", day.id: "Mon 14 Dec", meeting.id: "Webhooks design", details.id: "the details"]
+                     search.id: "the search", day.id: "Mon 14 Dec", meeting.id: "Webhooks design", details.id: "the details", skill.id: "commit-message", page.id: "SKILL.md", prompt.id: "Try a rename"]
         for arrow in m.arrows {
             let from = arrow.props.start.binding.flatMap { names[$0.shapeID] } ?? "?", to = arrow.props.end.binding.flatMap { names[$0.shapeID] } ?? "?"
             names[arrow.id] = "the arrow from \(from) to \(to)"
@@ -208,6 +221,8 @@ final class CensusBoard {
     /// "Budget (Note)": a shape as a census line names it.
     func name(_ id: ShapeID) -> String {
         let kind = editor.document[id].map { editor.registry.label(of: $0.kind).name } ?? "shape"
+        // One made by what was pressed has an id of its own each time, as `effect` says of those made.
+        if start[id] == nil, let record = editor.document[id] { return "the new \(kind) at \(record.box ?? .null)" }
         return "\(names[id] ?? String(id.description.prefix(8))) (\(kind))"
     }
 
@@ -224,6 +239,7 @@ final class CensusBoard {
     /// Back to the board as it started, `shape` alone selected, nothing open or edited, the canvas with the keyboard.
     func reset(selecting shape: ShapeID?) {
         editor.closeCard()
+        editor.closePage()
         editor.endEditing()
         settle()
         if editor.board != .root { _ = editor.showBoard(.root) }
@@ -237,6 +253,7 @@ final class CensusBoard {
         expect(editor.document == start, "the census board isn't back as it started after \(undone) undos")
         if editor.currentToolID != startTool, let startTool { editor.setTool(startTool) }
         if editor.camera.zoom != startZoom { editor.camera.zoom = startZoom }
+        for prompt in turned { editor.promptBoard?.look(at: prompt) { $0.isTurned = false } }
         editor.selectedShapeIDs = []
         if let shape { editor.selection = shape }
         m.window.makeFirstResponder(m.canvas)
@@ -244,15 +261,26 @@ final class CensusBoard {
         popped = []
     }
 
+    /// The prompts whose backs show.
+    private var turned: [ShapeID] { editor.document.shapes.map(\.id).filter { editor.promptBoard?.look(of: $0).isTurned == true } }
+
+    private static let turn = PartID()
+
     /// What has changed since the last `reset`, as a click's or a key's effect is compared.
     func effect() -> CensusEffect {
         settle()
-        let shapes = editor.document.shapes, isNew = { [start] (record: AnyShapeRecord) in start[record.id] == nil }
+        // A turn of a prompt has an id of its own too: it's told by what it says.
+        let shapes = editor.document.shapes.map { record in
+            guard var card = record.typed(as: PromptCard.self) else { return record }
+            for place in card.props.turns.indices { card.props.turns[place].id = Self.turn }
+            return AnyShapeRecord(card)
+        }
+        let isNew = { [start] (record: AnyShapeRecord) in start[record.id] == nil }
         // A shape made has an id of its own each time it's made: it's told by what it is, what it's called and where.
         let made = shapes.filter(isNew).map { "\($0.kind) “\(editor.registry.title(of: $0) ?? "")” at \($0.box ?? .null)" }
         return CensusEffect(shapes: editor.document == start ? nil : shapes.filter { !isNew($0) }, made: made, selection: editor.selectedShapeIDs.map(name),
                             editing: editor.editingShapeID.map(name), board: editor.board == .root ? nil : "\(editor.board)",
-                            card: editor.card.map(Self.said(of:)), menu: popped.last?.outline,
+                            card: editor.card.map(Self.said(of:)), page: editor.page.map(name), turned: turned.map(name), menu: popped.last?.outline,
                             tool: editor.currentToolID == startTool ? nil : "\(editor.currentToolID)",
                             zoom: editor.camera.zoom == startZoom ? nil : editor.camera.zoom)
     }
@@ -300,6 +328,8 @@ struct CensusEffect: Equatable, CustomStringConvertible {
     var editing: String?
     var board: String?
     var card: String?
+    var page: String?
+    var turned: [String]
     var menu: [String]?
     var tool: String?
     var zoom: CGFloat?
@@ -312,6 +342,8 @@ struct CensusEffect: Equatable, CustomStringConvertible {
         if let editing { said.append("edited \(editing)") }
         if let board { said.append("showed \(board)") }
         if let card { said.append("opened a card \(card)") }
+        if let page { said.append("opened \(page)'s page") }
+        if !turned.isEmpty { said.append("turned over \(turned.joined(separator: ", "))") }
         if let menu { said.append("popped \(menu)") }
         if let tool { said.append("switched to the \(tool) tool") }
         if let zoom { said.append("zoomed to \(zoom)") }

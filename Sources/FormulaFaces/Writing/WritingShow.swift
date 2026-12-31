@@ -172,7 +172,17 @@ extension InPlaceWriting {
     /// What the board says the formula came to on this shape; a type's comes to something else on each.
     func refreshAnswer(of session: WritingSession) {
         guard session.role == .cell, session.isFormula, session.giver == nil, session.problem == nil, !session.isEmpty else { return }
-        if !SchemaDirectives.isField(session.slot) { return answer(index?.answer(of: session.shape, session.slot)?.value?.shown() ?? "", in: session) }
+        if !SchemaDirectives.isField(session.slot) {
+            let value = index?.answer(of: session.shape, session.slot)?.value
+            // Several are said as how many: the field has room for one. A shape, which only a property that holds several is left with, is its title.
+            func count(_ count: Int) -> String { "\(count) \(count == 1 ? "value" : "values")" }
+            let words: String = switch value {
+            case .list(let items)?: count(items.count)
+            case .shape(let shape)?: title(of: shape).isEmpty ? count(1) : title(of: shape)
+            case let value: value?.shown() ?? ""
+            }
+            return answer(words, in: session)
+        }
         guard let said = editor.shape(inFile: session.shape).flatMap({ record in book?.said(of: record).first { $0.key == session.slot } }),
               case .worked(let worked) = said.words else { return }
         if case .trouble = worked { return answer("", in: session) }

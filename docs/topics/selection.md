@@ -155,6 +155,8 @@ In the guide, `docs/plugin-system.md`: [Selection](../plugin-system.md#selection
   VS Code's selection more than 10 lines away), after a pan or zoom of their own, or a key stepping out of view; a selection in view (a click, the marquee, Tab,
   Escape, a deletion, an undo, `didPlace`) is no step and only moves where the person is, as VS Code replaces its current entry,
   so after following a link and looking around where it led one Back returns to where it was followed from.
+  `navigate(returning:_:)` is for someone in the middle of something, typing: what it's given is done once Back is there again, and takes it up
+  (the caret put back where it was). Left at one place twice, the last is the one. The way forward does nothing of the kind.
   Where the person is (`SelectionState.place`: the board and the camera where it was headed) settles (`settle()`) with every change of the selection,
   with Selection's `reveal` and `revealIfOffscreen` of what's selected (a row's zoom, Tab's, a part's; a reveal of shapes not selected, a Find hit's,
   moves the camera as a pan does), as a one-step way around ends and as Back or Forward arrives, never with a pan or zoom of the person's own,
@@ -219,7 +221,8 @@ In the guide, `docs/plugin-system.md`: [Selection](../plugin-system.md#selection
   settled the change being delivered, if one is, `editor.onceSettled` under a key, so asked again before then it looks once; every commit asks it),
   and `editor.pointerOverCanvas` is where the pointer is over the canvas in the select tool (view points, as it last moved with nothing under way;
   nil once it's left the canvas or gone over the minimap or the editing view, another tool is current, or Escape let go of a dragged button's press,
-  until it moves again), for buttons that show only while it's near (a port's dots).
+  until it moves again), for buttons that show only while it's near (a port's dots);
+  `editor.observedPointerOverCanvas` is the same, observed, for what waits for the pointer to move, and read only while it waits, as every move tells it.
   Something drawn for a shape outside it (`registrar.decorationHits`, the `DecorationHits` point: every adornment) is that shape for the select tool (a press,
   a drag, the release, a double-click), hover and the context menu: `editor.selectableShape(at:)` asks it first, the last plugin's first,
   with `isSelectable` as its `include`, so an unselectable shape's is seen through; buttons still come before it, and the core's `shape(at:)`,
@@ -270,8 +273,8 @@ In the guide, `docs/plugin-system.md`: [Selection](../plugin-system.md#selection
   and `CanvasView` sets its `toolTip` from it whenever the cursor is set (`editorCursorDidChange`: the hover changing is `refreshCursor`),
   and clears it under a view the canvas hosts and when the pointer leaves.
   While the pointer rests on the same button, `findHoveredButton` (after every commit, and `canvasButtonsDidChange`) asks for the help again and sets the cursor
-  again only when it changed, so the tooltip follows what the commit changed; a click's own commit lands while its press still runs (the look waits for the
-  press to end), so `PressingButtonSession.end` asks again itself (`askHoveredHelpAgain`).
+  again only when it changed, so the tooltip follows what the commit changed; `PressingButtonSession.end` lets go of the session before it runs the click
+  (what a click runs may wait for an idle board: `openPage`, a command that runs `.whenIdle`), and asks for the help again after it (`askHoveredHelpAgain`).
   `pointerHelp` is nil off the canvas because a tool clears its hover on `pointerExited` (the select tool does).
   Blank help is none; no `help` is none, as before.
   A tool's tooltip in the toolbar (the host's slot, [host slots](host-slots.md)) is another thing.
@@ -502,6 +505,9 @@ In the guide, `docs/plugin-system.md`: [Selection](../plugin-system.md#selection
   port's dot, [connections](connections.md)); and a drag from a face on a label (`LabeledShape`: a value in an arrow's pill) moves the label.
   DecorationPartTests (`decorationPartTests`) hold it: the part and its id, the spot only where something answers,
   a press that clicks the face and one that is no face, a drag that moves the shape and clicks nothing, the handles, only a plain press, none on a skeleton.
+  A double-click on what's drawn for a shape outside it may mean something of its own (Selection's `DecorationDoubleClicks` point,
+  `decorationDoubleClick` of a kind or a scope, a kind's own asked first: the first that answers true has taken it, before the shape is opened).
+  Titles takes one on a title's pill or tab, to type the name ([titles](titles.md)).
 - Spots (Selection's `ShapeSpots` point, `registrar.shapeSpots(at:)`, Spots.swift) are parts of a shape something on the board answers to while the pointer is
   on them, with no click of their own: a worked-out value, which lights what it came from ([formulas](formulas.md)).
   `editor.hoveredSpot` (a `ShapeSpot`: the shape and the plugin's own id for the part) is observed, and found as a popover's part is:
@@ -751,13 +757,18 @@ In the guide, `docs/plugin-system.md`: [Selection](../plugin-system.md#selection
   and gone back to by Escape before the shape is (the pill that says an answer's formula: [formulas](formulas.md)); none for the shape being edited.
   So ⌥⇧Tab from a selected shape reaches its last arrow at once and ⌥Tab still starts at its first chip (keyboard navigation's principle 3; T7 panel 4:
   one ⌥⇧Tab from orders is its key, where reading order put the resize handles' bottom corners after it).
-  Listed only when a key asks, and for the ring when its kept rect is stale (`SelectionState.focusedPartRect`: kept against `revision`,
+  Listed only when a key asks, and for the ring when its kept rect is stale (`SelectionState.focusedPartOutline`: kept against `revision`,
   `layoutRevision` and the zoom, since an adornment's size and place are in view points and only its plugin knows them):
   so while the zoom changes under a focused part (a pinch, a zoom's glide) the one focused shape's parts are listed each frame,
   that shape's cost alone (its rows, chips and own arrows), never the board's; a ring scaled from the last listing would stand off its chip mid-pinch.
+- A part as wide as its shape says so (`ShapePart.isStretch`: a turn of a prompt's thread): it's lit whole, its ring inside its rect
+  (`SelectionStyle.partStretchInset`), where a ring stood off it would lie over the shape's edge and the parts beside it.
 - A part may stand for shapes (`ShapePart.lights`): while it has the focus they're outlined with the selection, in its color,
   besides the part's ring (`selectionOutlines` adds them; the ring keeps them, `PartRing.lights`).
+  `editor.focusedPartLights` is them, kept from frame to frame: what draws what the pointer is on reads it beside `hoveredShapes`, so the keys light the same.
   A connection's part lights its arrow, so ⌥Tab to a key shows the whole key lit (T7 panel 4).
+  A plugin's own key puts the focus on a part with `editor.focusPart(id, of: shape)`, the shape selected first and the part brought into view,
+  false and nothing changed where there's no such part, or while something is under way or edited (`partsTests`).
 - Delete (`SelectionState.deleteShapes`, `.delete`) names its step for what went along (`DeleteSteps.name(_:asked:along:in:)`, public, Selection's:
   the kinds of the shapes asked for that went, then those `Transaction.deletedAlong` counts, each kind once with its count, the most of a kind first,
   as the registry calls it with an "s" for the plural: "Delete Note and 2 Arrows", "Delete 2 Tables and 5 Arrows"),

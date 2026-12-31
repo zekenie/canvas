@@ -60,7 +60,8 @@ extension FormulaGraph {
                 isExplaining = true
                 defer { isExplaining = false }
                 let slip = try shape.flatMap { shapes[$0].says?.key }.flatMap { key throws(FormulaHalt) in try self.slip(in: ask.formula, reading: tree, for: key) }
-                let evaluation = try evaluator.evaluate(ask.formula, reading: tree, for: ask.shape, in: self, allowsSeveral: ask.allowsSeveral,
+                let several = ask.allowsSeveral || ask.slot.map { slot in shape.map { holdsSeveral(slot, on: $0) } ?? false } == true
+                let evaluation = try evaluator.evaluate(ask.formula, reading: tree, for: ask.shape, in: self, allowsSeveral: several,
                                                         isExplaining: ask.isExplained)
                 // What was meant by a slip is what the shapes it reads have, where the names alone can only guess.
                 if let slip { return FormulaTold(outcome: .problem(slip.hinted(by: evaluation.problem)), working: nil) }

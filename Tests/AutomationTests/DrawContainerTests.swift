@@ -45,6 +45,19 @@ let pens = Contributor(id: "pens") { registrar in
     }
 }
 
+/// A box no tool places, which gives a placement.
+private struct Shelf: BoxShapeProps {
+    static let kind: ShapeKind = "shelf"
+    static let properties = Properties<Shelf>(title: "Shelf") { Property("frame", \.frame).required() }
+    var frame = CGRect.zero
+}
+
+private struct ShelfDefinition {}
+
+extension ShelfDefinition: ShapeDefinition {
+    func render(_ shape: ShapeRecord<Shelf>, in context: RenderContext) {}
+}
+
 /// An editor with names and edges, pens, frozen shapes (`FreezingPlugin`) and pockets.
 @MainActor private func penEditor(_ log: RefusalLog = RefusalLog()) throws -> CanvasEditor {
     try drawEditor([pens, FreezingPlugin(log: log), PocketsPlugin(), namedPockets])
@@ -600,6 +613,25 @@ private func at(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat)
         expectEqual(kind("pen")?["drawable"], true)
         expectEqual(kind("pocket")?["holds"], "board")
         expectEqual(kind("tile")?["holds"], nil)
+    },
+    test("what's put over the strip a container keeps clear is nudged clear of it, and it's said") {
+        let editor = try drawEditor([pens, TraysPlugin()])
+        editor.transact { $0.insert(AnyShapeRecord(ShapeRecord(Tray(CGRect(x: 0, y: 0, width: 600, height: 400))))) }      // its strip from 360 to 400
+        let tray = try require(editor.document.shapes.first?.id)
+        editor.put([tile("M", CGRect(x: 100, y: 180, width: 120, height: 80), in: editor).id], in: tray)
+        let answer = try drawn(#"tile "Low" below "M" (gap: 40)"#, on: editor)
+        let low = try require(editor.document.shapes.last { $0.kind == Tile.kind })
+        expectEqual(editor.holder(of: low.id), tray)
+        expectEqual(low.box?.maxY, 344)
+        expect(messages(answer).contains { $0.hasSuffix("keeps clear, so it was nudged in") }, "\(messages(answer))")
+    },
+    test("a kind placed without a tool is drawn as one with a tool is, at its placement's size") {
+        let editor = try drawEditor([Contributor(id: "shelves") { registrar in
+            registrar.shape(ShelfDefinition()) { shelf in shelf.placedWithoutTool(shelf.placement(size: CGSize(width: 90, height: 30)) { Shelf() }) }
+        }])
+        expectEqual(rows(try drawn("shelf", on: editor)).first?["at"]?.arrayValue?.last, [90, 30])
+        let all = try run(["kinds"], on: nil, registry: editor.registry).get().arrayValue ?? []
+        expectEqual(all.first { $0["kind"] == "shelf" }?["drawable"], true)
     },
     test("a size under the smallest its placement draws is invalid_value, as a size too big is; kinds says it") {
         let editor = try penEditor()

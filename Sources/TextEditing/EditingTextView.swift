@@ -127,7 +127,7 @@ open class EditingTextView: NSTextView {
 
     /// Whether Return, ⌘↩ and Escape are the view's own just now: while a list is open at its caret
     /// (though ⌘↩, where it commits, closes the list and commits), unless a subclass says otherwise.
-    open var holdsKeys: Bool { caretListWindow != nil }
+    open var holdsKeys: Bool { openCaretList != nil }
 
     /// Whether it completes what's typed just now (`complete(_:)`, which ⌥⎋ and F5 send), so
     /// Escape with ⌥ is its own: the panel lets it through. False unless a subclass says.
@@ -138,12 +138,15 @@ open class EditingTextView: NSTextView {
     /// the text's window isn't shown) and what it lists. Nil unless a subclass says.
     open var caretListWindow: CaretListWindow? { nil }
 
+    /// The list its keys act on: that window's, unless a subclass has one in the panel it's typed in (`CaretListPane`).
+    open var openCaretList: (any CaretListShowing)? { caretListWindow }
+
     /// Made read-only (a locked shape's, something else writing the text), it closes the list at
     /// its caret and lets go of its highlights: text that can't be written acts on nothing.
     open override var isEditable: Bool {
         didSet {
             guard !isEditable else { return }
-            caretListWindow?.closeList()
+            openCaretList?.closeList()
             highlights = []
             refreshHighlights()
         }
@@ -162,7 +165,7 @@ open class EditingTextView: NSTextView {
     open override func keyDown(with event: NSEvent) {
         // Tab with nothing to pick and ⇧Tab close the list at the caret, and the key goes on: to the host's `onKeyDown`
         // (a note's hop to the next note), then to the text.
-        if let listWindow = caretListWindow, closesListOnTab, !hasMarkedText(), let reading = KeyMeaning.Reading(event: event),
+        if let listWindow = openCaretList, closesListOnTab, !hasMarkedText(), let reading = KeyMeaning.Reading(event: event),
            reading.modifiers.subtracting(.shift).isEmpty {
             switch reading.meaning {
             case .previous: listWindow.closeList()
@@ -172,7 +175,7 @@ open class EditingTextView: NSTextView {
         }
         if let onKeyDown, !holdsKeys, !hasMarkedText(), onKeyDown(event) { return }
         // ⌘↩ says the text's done, list or not: a list at the caret closes first.
-        if commandCommit != nil, Self.isCommandReturn(event), !hasMarkedText() { caretListWindow?.closeList() }
+        if commandCommit != nil, Self.isCommandReturn(event), !hasMarkedText() { openCaretList?.closeList() }
         if !holdsKeys, Self.isReturn(event), !hasMarkedText() {
             let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
             if modifiers == .command, let onCommit = commandCommit {
@@ -193,7 +196,7 @@ open class EditingTextView: NSTextView {
 
     /// ⌘↩ may come as a key equivalent (before the menus) rather than a key down.
     open override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if commandCommit != nil, window?.firstResponder === self, Self.isCommandReturn(event) { caretListWindow?.closeList() }
+        if commandCommit != nil, window?.firstResponder === self, Self.isCommandReturn(event) { openCaretList?.closeList() }
         if let onCommit = commandCommit, !holdsKeys, window?.firstResponder === self, Self.isCommandReturn(event) {
             onCommit()
             return true
@@ -219,7 +222,7 @@ open class EditingTextView: NSTextView {
     /// text's. Escape leaves the panel. Both are taken as the command comes, before the delegate's
     /// turn: a view with no list and no `onExit` answers every command exactly as a text view does.
     open override func doCommand(by selector: Selector) {
-        if let listWindow = caretListWindow {
+        if let listWindow = openCaretList {
             let (taken, action) = listWindow.list.perform(selector)
             if taken {
                 switch action {
@@ -275,14 +278,14 @@ open class EditingTextView: NSTextView {
     /// panel, the panel leaves; on the canvas, it's the canvas's Cancel, which leaves editing as it
     /// is), and Escape is answered exactly as a text view answers it.
     open override func cancelOperation(_ sender: Any?) {
-        caretListWindow?.closeList()
+        openCaretList?.closeList()
     }
 
     open override func responds(to selector: Selector!) -> Bool {
         guard selector == #selector(NSResponder.cancelOperation(_:)) else { return super.responds(to: selector) }
         // The responder chain asks on the main thread; anything asking elsewhere hears what a text
         // view with no list says.
-        return Thread.isMainThread && MainActor.assumeIsolated { caretListWindow != nil }
+        return Thread.isMainThread && MainActor.assumeIsolated { openCaretList != nil }
     }
 
     // MARK: Text typed as keyed
@@ -346,7 +349,7 @@ open class EditingTextView: NSTextView {
         if resigned {
             spelling?.keepIgnoredWords(of: self)
             if commitsOnLeaving { commit?() }
-            caretListWindow?.closeList()
+            openCaretList?.closeList()
             onLeave?()
         }
         return resigned
@@ -357,7 +360,7 @@ open class EditingTextView: NSTextView {
     /// another, closes the list at the caret, which follows the window it was opened in; for none,
     /// the words it was told to ignore go to `spelling`.
     open override func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow !== window { caretListWindow?.closeList() }
+        if newWindow !== window { openCaretList?.closeList() }
         if newWindow == nil { spelling?.keepIgnoredWords(of: self) }
         if newWindow == nil, commitsOnLeaving, window?.firstResponder === self, let onCommit = commit {
             Task { @MainActor in onCommit() }
@@ -424,6 +427,22 @@ open class EditingTextView: NSTextView {
         return frame.map { CGRect(x: $0.minX + origin.x, y: $0.minY + origin.y, width: max($0.width, 1), height: $0.height) }
     }
 
+    // MARK: Names among the words
+
+    /// What the checking found of a range: what it says of a name is left out.
+    open override func handleTextCheckingResults(_ results: [NSTextCheckingResult], forRange range: NSRange, types: NSTextCheckingTypes,
+                                                 options: [NSSpellChecker.OptionKey: Any] = [:], orthography: NSOrthography, wordCount: Int) {
+        let kept = results.filter { result in !isName(result.range) }
+        super.handleTextCheckingResults(kept, forRange: range, types: types, options: options, orthography: orthography, wordCount: wordCount)
+    }
+
+    private func isName(_ range: NSRange) -> Bool { highlights.contains { $0.isName && NSIntersectionRange($0.range, range).length > 0 } }
+
+    /// A name just finished was words as it was typed, which may be marked.
+    private func unmarkNames(were: [TextHighlight]) {
+        for name in highlights where name.isName && !were.contains(where: { $0.isName && $0.range == name.range }) { setSpellingState(0, range: name.range) }
+    }
+
     // MARK: The placeholder
 
     open override func didChangeText() {
@@ -438,7 +457,9 @@ open class EditingTextView: NSTextView {
         guard let highlighting else { return }
         let derived = highlighting(string)
         if derived != highlights {
+            let were = highlights
             highlights = derived
+            unmarkNames(were: were)
         } else if derived.contains(where: { $0.symbol != nil }) {
             // The same marks over text that changed under them (typed beside one, shown afresh): their room again.
             makeRoomForSymbols()

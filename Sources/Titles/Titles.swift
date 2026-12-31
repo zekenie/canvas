@@ -1,6 +1,7 @@
 import Adornments
 import AppKit
 import Canvas
+import Selection
 import SlashCommands
 import TableOfContents
 
@@ -678,6 +679,8 @@ public struct TitlesPlugin: ListedPlugin {
             named.slashCommands {
                 SlashCommand("title", argument: "title", reach: .one) { shape, arguments in shape[TitleProperty.self] = arguments.text }
             }
+            // A double-click on the pill or tab types the name there (`PillNaming`).
+            named.decorationDoubleClick { editor, id, point in editor.nameAtPill(of: id, at: point) }
         }
         // Zoomed out, where a skeleton has no pill, the title is said on the shape.
         registrar.overlay(TitleCoverOverlay())

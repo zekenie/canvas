@@ -14,7 +14,15 @@ extension CanvasEditor {
     public func fileState() -> FileState { FileState(file: storedFile, of: ObjectIdentifier(self)) }
 
     /// Whether the file is as `state` has it: nothing changed since, or all of it changed back. False for another editor's.
-    public func isAt(_ state: FileState) -> Bool { state.of == ObjectIdentifier(self) && storedFile == state.file }
+    /// The values Undo leaves alone (`FileProperty.isUndone`) are no part of a state: a restore leaves them as they are.
+    public func isAt(_ state: FileState) -> Bool { state.of == ObjectIdentifier(self) && storedFile == keepingValuesOutsideUndo(of: state.file) }
+
+    /// `file` with the values Undo leaves alone as they are here now.
+    func keepingValuesOutsideUndo(of file: CanvasFile) -> CanvasFile {
+        var file = file
+        for key in registry.fileValuesOutsideUndo { file.fileValues[key] = storedFile.fileValues[key] }
+        return file
+    }
 
     /// `state` as it would be had what a commit from outside wrote (`ChangeSet.fromOutside`) been so when it was kept, as the
     /// history's steps take such a commit in: what keeps a state to put back asks this as it hears one, so that a restore
@@ -37,7 +45,7 @@ extension CanvasEditor {
     /// values it would set. Nil for another editor's state. Costs what differs: the boards the two share are passed over.
     public func changes(restoring state: FileState) -> ChangeSet? {
         guard state.of == ObjectIdentifier(self) else { return nil }
-        return ChangeSet(DocumentDelta(from: storedFile, to: state.file, on: shownBoard(restoring: state)))
+        return ChangeSet(DocumentDelta(from: storedFile, to: keepingValuesOutsideUndo(of: state.file), on: shownBoard(restoring: state)))
     }
 
     /// Puts the file back as `state` has it, as one commit and one undo step named `name`, an agent's change unless `byAgent`
@@ -50,12 +58,12 @@ extension CanvasEditor {
     @discardableResult
     public func restore(_ state: FileState, named name: String, byAgent: Bool = true) -> Bool {
         guard state.of == ObjectIdentifier(self), canTransact else { return false }
-        guard storedFile != state.file else { return true }
+        guard storedFile != keepingValuesOutsideUndo(of: state.file) else { return true }
         guard showBoard(shownBoard(restoring: state)) else { return false }
         // A step that finishes with something (a held key's nudges) closes, and commits it, first.
         undoHistory.willTransact(coalescing: nil, origin: .ordinary)
         guard canTransact else { return false }
-        let delta = DocumentDelta(from: storedFile, to: state.file, on: board)
+        let delta = DocumentDelta(from: storedFile, to: keepingValuesOutsideUndo(of: state.file), on: board)
         guard !delta.isEmpty else { return true }
         var document = storedDocument
         document.apply(delta)

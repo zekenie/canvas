@@ -114,7 +114,7 @@ extension MentionState {
         editor.undoHistory.group(making.step, goingOnWith: key) {
             guard let id = editor.place(placement, in: landing.rect, spot: { Surroundings(on: editor.board, moving: $0, in: editor).map { land($0).rect } })
             else { return }
-            if mention(id) { made = editor.document[id] } else { editor.transact(making.step) { $0.delete([id]) } }
+            if mention(id) { made = editor.document[id] } else { editor.transact(making.step) { $0.takeBack([id]) } }
         }
         guard let made else { return nil }
         didPick(made.id)
@@ -139,7 +139,7 @@ extension MentionState {
                 editor.transact(made.step) { $0.insert(made.record) }
                 made.record = editor.document[id] ?? made.record
             } else if !isThere, editor.document[id] == made.record, !isJoined(id) {
-                editor.transact(made.step) { $0.delete([id]) }
+                editor.transact(made.step) { $0.takeBack([id]) }
             }
             words()
         }

@@ -9,6 +9,7 @@ import CoreGraphics
 import Keyboard
 import LanguageRules
 import Mentions
+import Geometry
 import Selection
 import SlashCommands
 import TableOfContents
@@ -98,10 +99,18 @@ struct PortBoard {
         return record.id
     }
 
-    /// Selects `arrow` and drags its handle at `handle` (view points) to `point` at `speed`.
-    func reaim(_ arrow: ShapeID, from handle: CGPoint, to point: CGPoint, speed: CGFloat = fast, release: Bool = true) {
+    /// Where the handle is (view points) of the end of `arrow` whose anchor is nearest `anchor`: at the anchor, or at its tip.
+    func handle(of arrow: ShapeID, anchoredAt anchor: CGPoint) -> CGPoint {
+        guard let geometry = h.editor.arrowGeometry(of: arrow) else { return anchor }
+        let isStart = h.view(geometry.handlePoint(at: .start)).distance(to: anchor) < h.view(geometry.handlePoint(at: .end)).distance(to: anchor)
+        guard let rect = h.editor.shapeParts(of: arrow).first(where: { $0.title == (isStart ? "Start" : "End") })?.rect else { return anchor }
+        return h.view(CGPoint(x: rect.midX, y: rect.midY))
+    }
+
+    /// Selects `arrow` and drags the handle of its end anchored at `anchor` (view points) to `point` at `speed`.
+    func reaim(_ arrow: ShapeID, from anchor: CGPoint, to point: CGPoint, speed: CGFloat = fast, release: Bool = true) {
         h.editor.selection = arrow
-        h.move(to: handle)
+        h.move(to: handle(of: arrow, anchoredAt: anchor))
         h.press()
         h.drag(to: point, speed: speed)
         if release { h.release() }

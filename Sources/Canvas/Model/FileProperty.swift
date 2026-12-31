@@ -18,6 +18,10 @@ import Foundation
 /// rest of its step, heard by services (`ChangeSet.fileValues`), and saved with the file, with its
 /// version. Its history (`migrations`) is its own.
 ///
+/// One that says it isn't undone (`isUndone` false: what the app was answered, which no one typed) is set the same way,
+/// but Undo, Redo, checkpoints and restores leave it as it is: it opens no undo step and clears nothing there is to redo,
+/// and still marks the file edited, so it's saved. Set along with other changes, those are a step and it's none of it.
+///
 /// A file holds a value only while it differs from the default: every file reads the default until
 /// it's set, setting the default takes the value off the file, and a file with none is written as
 /// one always was. The core knows nothing of what a value means.
@@ -33,10 +37,14 @@ public protocol FileProperty {
     static var migrations: [Migration] { get }
     /// What files may still call it, from before its key was `key`; none, by default. See `ShapeProps.formerly`.
     static var formerly: [PropertyKey] { get }
+    /// Whether it goes back and forth with the step it was set in: true, by default. False for a value the file keeps
+    /// whatever is undone.
+    static var isUndone: Bool { get }
 }
 
 extension FileProperty {
     public static var formerly: [PropertyKey] { [] }
+    public static var isUndone: Bool { true }
     public static var migrations: [Migration] { [] }
     /// How many steps the value has been through: what a file records for this property.
     public static var version: Int { migrations.count }

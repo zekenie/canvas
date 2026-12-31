@@ -362,7 +362,7 @@ extension EditorHarness {
         opened.click(at: CGPoint(x: 400, y: 200))
         expectEqual(opened.editor.selection, arrow)
         for (target, bound) in [(frameFrame, nil as ShapeID?), (cFrame, c.id), (subFrame, sub.id)] {
-            let end = opened.view(try require(opened.editor.arrowGeometry(of: arrow)).endHandle)
+            let end = opened.view(try require(opened.editor.arrowGeometry(of: arrow)).visiblePoint(at: .end))
             opened.move(to: end)
             opened.press()
             opened.drag(to: center(target), speed: 3)
@@ -383,7 +383,7 @@ extension EditorHarness {
         h.click(at: CGPoint(x: 420, y: 180))
         expectEqual(h.editor.selection, arrow)
         for (target, bound) in [(noteFrame, nil as ShapeID?), (cFrame, c.id)] {
-            let end = h.view(try require(h.editor.arrowGeometry(of: arrow)).endHandle)
+            let end = h.view(try require(h.editor.arrowGeometry(of: arrow)).visiblePoint(at: .end))
             h.move(to: end)
             h.press()
             h.drag(to: center(target), speed: 3)

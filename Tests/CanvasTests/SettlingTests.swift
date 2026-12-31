@@ -434,6 +434,21 @@ private func eased(_ t: CGFloat) -> CGFloat {
         expectEqual(h.editor.holder(of: b), nil, "out of its container, onto the board")
         expectEqual(h.origin(of: b), CGPoint(x: 1250, y: 650))
     },
+    test("a container that grows lights for what's taller than it, and takes it, in the drag's one step") {
+        let h = try dropHarness(RefusalLog(), [RacksPlugin()])
+        let rack = h.add(Rack(pen))
+        let a = h.add(Box(CGRect(x: 600, y: 150, width: 50, height: 400)))
+        h.press(at: CGPoint(x: 625, y: 175))
+        h.drag(to: CGPoint(x: 400, y: 175))
+        h.drag(to: CGPoint(x: 225, y: 175))
+        expectEqual(h.editor.hintedShapeID, rack)
+        h.release()
+        expectEqual(h.editor.holder(of: a), rack)
+        expectEqual(h.editor.document[rack]?.box?.maxY, 560)
+        h.editor.undo()
+        expectEqual(h.editor.document[rack]?.box, pen)
+        expectEqual(h.origin(of: a), CGPoint(x: 600, y: 150))
+    },
     test("a drag out of a container takes a shape out of it") {
         let h = try dropHarness()
         let held = h.add(Corral(pen))

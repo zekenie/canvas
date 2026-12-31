@@ -249,6 +249,8 @@ final class PlainAnswers {
         let names = names(for: key), own = (record[FormulasProperty.self]?.bySlot ?? [:]).filter { $0.value.formula != nil }
         var slots = Set(names.values.filter { $0.formula != nil }.map(\.key)).union(own.keys.filter { !$0.hasPrefix("$") })
         if takesTint(record), names.targets[TintFormulas.kept]?.formula != nil || own[TintFormulas.kept] != nil { slots.insert(TintFormulas.kept) }
+        // What holds a tint keeps picks too.
+        if takesTint(record) { slots.formUnion(own.keys.filter(PickFormulas.takes)) }
         for giver in key.givers { slots.formUnion((records[giver]?[Recipes.self]?.checks ?? [:]).keys.map { Goods.check + $0 }) }
         return slots.sorted()
     }
@@ -270,7 +272,7 @@ final class PlainAnswers {
             }
             return cell
         }
-        guard !slot.hasPrefix("$") || isTint && takesTint(record) else { return cell }
+        guard !slot.hasPrefix("$") || (isTint || PickFormulas.takes(slot)) && takesTint(record) else { return cell }
         var formulas: [(FormulaSource, FormulaText)] = []
         if let own = record[FormulasProperty.self]?[slot]?.formula { formulas.append((.own, own)) }
         if isTint {
@@ -347,7 +349,7 @@ final class PlainAnswers {
         if let slip = layer.text.slip ?? check(layer.text, for: key) {
             worked.problem = slip
         } else {
-            let evaluation = try! evaluator.evaluate(layer.text, for: shape, in: self)
+            let evaluation = try! evaluator.evaluate(layer.text, for: shape, in: self, allowsSeveral: PickFormulas.takes(slot))
             worked.value = evaluation.value ?? .blank
             worked.emptyRow = evaluation.emptyRow
             worked.problem = evaluation.problem ?? unfit(worked.value, slot, names(for: key))

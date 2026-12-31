@@ -4,7 +4,7 @@ import Geometry
 // The glide: shapes that just moved (a drop nudged in or out of a container, a refused drop sent
 // back) ease to where they are from where they were drawn, with a slight overshoot, through their
 // drawing offsets (`setDrawingOffset`), on `scheduler`: the board already holds where they are, so
-// hit testing, handles and pictures of the board go by that, as with a shake. A new press, a session
+// hit testing and pictures of the board go by that, as with a shake. A new press, a session
 // starting, a commit that touches a gliding shape, or another board shown ends its glide where it is
 // (offset zero).
 extension CanvasEditor {

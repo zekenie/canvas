@@ -130,40 +130,53 @@ import TestKit
         expectEqual(board.h.editor.hintedShapeID, nil)
         expectEqual(board.h.editor.outlines.shapes, [])
     },
-    test("the binding hints show for the connection being drawn, though it isn't selected, as they would selected") {
+    test("an end aimed at a spot is hinted while the connection is drawn, though it isn't selected, as it would be selected") {
         let board = try PortBoard()
         let size = CGSize(width: 700, height: 300)
-        let insideA = CGRect(x: 100, y: 160, width: 170, height: 40)     // the start's dot and stub; the body starts at x 280
-        board.connect(to: boxB.center, release: false)
+        let insideB = CGRect(x: 480, y: 120, width: 140, height: 100)     // where the drag aims, and its stub
+        board.pressDot()
+        board.h.drag(to: CGPoint(x: 380, y: 180), speed: fast)
+        board.h.drag(to: CGPoint(x: 580, y: 140), speed: slow)
         let arrow = try require(board.arrows.first?.id)
+        expectEqual(board.arrows.first?.props.end.binding?.isPrecise, true)
         let dragging = renderBitmap(board.h.editor, size: size)
-        // The same arrow, selected, its handles hidden as a session hides them.
+        // The same arrow, selected, its handles hidden as a session hides them, its target outlined the same.
         let reference = try EditorHarness(plugins: PortBoard.plugins(), document: board.h.editor.document)
         reference.editor.selection = arrow
         reference.editor.session = IdleSession()
-        expectEqual(changedPixels(dragging, renderBitmap(reference.editor, size: size), in: insideA), 0)
+        reference.editor.hintedShapeID = board.b
+        expectEqual(changedPixels(dragging, renderBitmap(reference.editor, size: size), in: insideB), 0)
         board.h.release()
         expectEqual(board.h.editor.selectedShapeIDs, [])
-        expect(changedPixels(dragging, renderBitmap(board.h.editor, size: size), in: insideA) > 0, "released, unselected, it shows none")
+        expect(changedPixels(dragging, renderBitmap(board.h.editor, size: size), in: insideB) > 0, "released, unselected, it shows none")
     },
-    test("while a connection is drawn, its binding hints show in place of the selected arrow's") {
+    test("nothing is drawn inside a shape for an end that aimed at nothing in it: one from a dot, one that arrived quickly, while drawn and selected after") {
+        let board = try PortBoard()
+        let size = CGSize(width: 700, height: 300)
+        let insideA = CGRect(x: 100, y: 160, width: 170, height: 40)     // the start's middle, out to where the body starts
+        let insideB = CGRect(x: 470, y: 160, width: 170, height: 40)
+        board.connect(to: boxB.center, release: false)
+        let arrow = try require(board.arrows.first?.id)
+        let dragging = renderBitmap(board.h.editor, size: size)
+        board.h.release()
+        let plain = renderBitmap(board.h.editor, size: size)
+        expectEqual(changedPixels(dragging, plain, in: insideA), 0, "from the dot")
+        expectEqual(changedPixels(dragging, plain, in: insideB), 0, "arrived quickly")
+        board.h.editor.selection = arrow
+        board.h.editor.session = IdleSession()                          // no handles
+        let selected = renderBitmap(board.h.editor, size: size)
+        expectEqual(changedPixels(selected, plain, in: insideA), 0, "selected")
+        expectEqual(changedPixels(selected, plain, in: insideB), 0, "selected")
+    },
+    test("while a connection is drawn, the selected arrow's binding hints are hidden") {
         let board = try PortBoard()
         let d = board.h.add(Box(boxD))
         let selected = board.h.add(Arrow(start: binding(d), end: binding(board.c)))
         board.h.editor.selection = selected
         let size = CGSize(width: 700, height: 620)
-        let insideA = CGRect(x: 100, y: 160, width: 170, height: 40)
         let insideD = CGRect(x: 100, y: 480, width: 170, height: 40)     // the selected arrow's start
         board.connect(to: boxB.center, release: false)
-        let drawn = try require(board.arrows.last?.id)
         let dragging = renderBitmap(board.h.editor, size: size)
-        // The new arrow selected instead, its handles hidden as a session hides them.
-        let reference = try EditorHarness(plugins: PortBoard.plugins(), document: board.h.editor.document)
-        reference.editor.selection = drawn
-        reference.editor.session = IdleSession()
-        let expected = renderBitmap(reference.editor, size: size)
-        expectEqual(changedPixels(dragging, expected, in: insideA), 0)
-        expectEqual(changedPixels(dragging, expected, in: insideD), 0)
         board.h.release()
         expectEqual(board.h.editor.selection, selected)
         expect(changedPixels(dragging, renderBitmap(board.h.editor, size: size), in: insideD) > 0, "released, the selected arrow's show again")

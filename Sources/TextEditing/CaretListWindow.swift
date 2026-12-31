@@ -13,9 +13,9 @@ public typealias CaretListPost = @MainActor (_ element: Any, _ notification: NSA
 /// below, and on the screen; it has the same size at any zoom, since the anchor's rect is in screen
 /// points. The anchor is a range of the text its owner names (the `@` a mention is typed after),
 /// its rows' text under the anchor's start; or a rect of its own in screen coordinates (a closure,
-/// asked as the window is placed), which the window sits centered under, at its metrics' width: a
-/// field that isn't the text's caret (Jump To's capsule), the text view then only the window's
-/// parent and what it follows, and no reason to close as the anchor leaves it.
+/// asked as the window is placed), which the window sits under, centered or its left edge at the
+/// rect's: a field that isn't the text's caret (Jump To's capsule), the text view then only the
+/// window's parent and what it follows, and no reason to close as the anchor leaves it.
 ///
 /// Its owner makes it as the list opens, calls `listDidChange()` after each change to the list, and
 /// `dismiss()` as it closes. Meanwhile the window follows its anchor as every view the text is in
@@ -29,12 +29,14 @@ public typealias CaretListPost = @MainActor (_ element: Any, _ notification: NSA
 /// `post`. It's never ordered in while its parent window isn't visible (so an unshown window's
 /// tests put nothing on screen), but it's placed all the same: `frame` is where it would be.
 @MainActor
-public final class CaretListWindow: NSPanel {
+public final class CaretListWindow: NSPanel, CaretListShowing {
     public let list: CaretList
     let rowsView: CaretListRowsView
     private let scrollView = NSScrollView()
     private weak var textView: NSTextView?
     private let anchor: Anchor
+    /// Its metrics' width, or more where they let it grow for its rows: never less than it has been, so it's steady under what's typed.
+    private var width: CGFloat
     private let pickByOwner: @MainActor (Int) -> Void
     private let closeByOwner: @MainActor () -> Void
     private let post: CaretListPost
@@ -44,7 +46,7 @@ public final class CaretListWindow: NSPanel {
     /// Where the window goes: under a range of the text, or a rect in screen coordinates.
     private enum Anchor {
         case range(@MainActor () -> NSRange?)
-        case rect(@MainActor () -> CGRect?)
+        case rect(@MainActor () -> CGRect?, centered: Bool)
     }
 
     /// A window for `list` over `textView`, following it from now on. `anchor` is where it goes, a
@@ -57,12 +59,12 @@ public final class CaretListWindow: NSPanel {
     }
 
     /// A window for `list` over `textView`, as above, but under a rect (`anchorRect`, in screen
-    /// coordinates; nil: it stays where it is), centered on it at the list's width, below it, or above
-    /// it where there's no room.
+    /// coordinates; nil: it stays where it is), centered on it or its left edge at the rect's, below it,
+    /// or above it where there's no room.
     public convenience init(_ list: CaretList, accessibilityLabel: String, over textView: NSTextView,
-                            anchorRect: @escaping @MainActor () -> CGRect?, pick: @escaping @MainActor (Int) -> Void,
+                            anchorRect: @escaping @MainActor () -> CGRect?, centered: Bool = true, pick: @escaping @MainActor (Int) -> Void,
                             close: @escaping @MainActor () -> Void, post: CaretListPost? = nil) {
-        self.init(list, accessibilityLabel: accessibilityLabel, over: textView, anchor: .rect(anchorRect), pick: pick, close: close, post: post)
+        self.init(list, accessibilityLabel: accessibilityLabel, over: textView, anchor: .rect(anchorRect, centered: centered), pick: pick, close: close, post: post)
     }
 
     private init(_ list: CaretList, accessibilityLabel: String, over textView: NSTextView, anchor: Anchor,
@@ -71,6 +73,7 @@ public final class CaretListWindow: NSPanel {
         rowsView = CaretListRowsView(list: list, pick: pick)
         self.textView = textView
         self.anchor = anchor
+        width = list.metrics.width
         pickByOwner = pick
         closeByOwner = close
         self.post = post ?? Self.postToVoiceOver
@@ -93,12 +96,7 @@ public final class CaretListWindow: NSPanel {
         effect.maskImage = Self.mask(radius: TextEditingStyle.caretListCornerRadius)
         contentView = effect
 
-        scrollView.drawsBackground = false
-        scrollView.hasVerticalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.scrollerStyle = .overlay
-        scrollView.verticalScrollElasticity = .none
-        scrollView.documentView = rowsView
+        scrollView.hold(rowsView)
         scrollView.autoresizingMask = [.width, .height]
         effect.addSubview(scrollView)
 
@@ -146,10 +144,13 @@ public final class CaretListWindow: NSPanel {
     /// view), shows them, the highlight in view, and VoiceOver hears it.
     public func listDidChange() {
         guard !isDismissed else { return }
+        if let widest = list.metrics.widest, width < widest {
+            width = min(widest, list.rows.lazy.compactMap(\.item).map(CaretListRowsView.wantedWidth).max().map { max($0, self.width) } ?? width)
+        }
         place()
         guard !isDismissed else { return }
         reload()
-        announce()
+        if let textView { rowsView.announce(over: textView, by: post) }
     }
 
     /// Takes the window away as its list closes: it stops following, VoiceOver hears the list go,
@@ -164,10 +165,7 @@ public final class CaretListWindow: NSPanel {
     }
 
     /// How tall it is for its rows: as many as show at once, and its insets.
-    private var fittedHeight: CGFloat {
-        let metrics = list.metrics
-        return CGFloat(min(max(list.rows.count, 1), metrics.rowsShown)) * metrics.rowHeight + 2 * TextEditingStyle.caretListInset
-    }
+    private var fittedHeight: CGFloat { list.shownHeight + 2 * TextEditingStyle.caretListInset }
 
     /// Puts the window under its anchor, shown if the text's window is; for a range of the text,
     /// asks the owner to close the list if the anchor has left what's visible of the text.
@@ -180,21 +178,20 @@ public final class CaretListWindow: NSPanel {
             let rect = textView.firstRect(forCharacterRange: range, actualRange: nil)
             let inView = textView.convert(window.convertFromScreen(rect), from: nil)
             guard textView.visibleRect.intersects(inView.insetBy(dx: -1, dy: -1)) else { return closeList() }
-            place(below: rect, centered: false, on: screen)
-        case .rect(let rect):
+            let inset = TextEditingStyle.caretListRowInset + TextEditingStyle.caretListTextInset
+            place(below: rect, left: rect.minX - inset, on: screen)
+        case .rect(let rect, let centered):
             guard let rect = rect() else { return }
-            place(below: rect, centered: true, on: screen)
+            place(below: rect, left: centered ? rect.midX - width / 2 : rect.minX, on: screen)
         }
         if window.isVisible, !isVisible { window.addChildWindow(self, ordered: .above) }
     }
 
-    /// Places it for an anchor whose rect on screen is `anchor`: its rows' text under the anchor's
-    /// start (or, `centered`, the window centered on the anchor), `offset` below the line, or above
-    /// it where there's no room below, and within `screen`'s visible frame.
-    private func place(below anchor: CGRect, centered: Bool, on screen: CGRect?) {
+    /// Places it for an anchor whose rect on screen is `anchor`: its left edge at `left`, `offset`
+    /// below the line, or above it where there's no room below, and within `screen`'s visible frame.
+    private func place(below anchor: CGRect, left: CGFloat, on screen: CGRect?) {
         let metrics = list.metrics
-        let size = CGSize(width: metrics.width, height: fittedHeight)
-        let left = centered ? anchor.midX - size.width / 2 : anchor.minX - TextEditingStyle.caretListRowInset - TextEditingStyle.caretListTextInset
+        let size = CGSize(width: width, height: fittedHeight)
         var origin = CGPoint(x: left, y: anchor.minY - metrics.offset - size.height)
         if let screen {
             if origin.y < screen.minY { origin.y = anchor.maxY + metrics.offset }
@@ -218,17 +215,6 @@ public final class CaretListWindow: NSPanel {
         if let index = list.highlighted { rowsView.scrollToVisible(rowsView.rect(ofRow: index)) }
     }
 
-    /// Says the highlighted row to VoiceOver, or an empty state's words; nothing where a list of actions has none highlighted, since no
-    /// key does one until it is.
-    private func announce() {
-        post(rowsView, .selectedChildrenChanged, nil)
-        guard let textView, let index = list.highlighted ?? list.rows.indices.first(where: { list.rows[$0].item == nil }) else { return }
-        post(textView, .announcementRequested, [
-            .announcement: CaretListRowsView.spoken(list, row: index),
-            .priority: NSAccessibilityPriorityLevel.high.rawValue,
-        ])
-    }
-
     // MARK: Following the text
 
     /// Re-anchors the window whenever a view the text is in moves or is scaled, and closes the list
@@ -244,13 +230,25 @@ public final class CaretListWindow: NSPanel {
                         resignedKey: { [weak self] in self?.closeList() })
     }
 
-    private static func postToVoiceOver(_ element: Any, _ notification: NSAccessibility.Notification,
+    static func postToVoiceOver(_ element: Any, _ notification: NSAccessibility.Notification,
                                         _ userInfo: [NSAccessibility.NotificationUserInfoKey: Any]?) {
         if let userInfo {
             NSAccessibility.post(element: element, notification: notification, userInfo: userInfo)
         } else {
             NSAccessibility.post(element: element, notification: notification)
         }
+    }
+}
+
+extension NSScrollView {
+    /// Scrolls a caret list's rows, drawing nothing of its own.
+    func hold(_ rows: CaretListRowsView) {
+        drawsBackground = false
+        hasVerticalScroller = true
+        autohidesScrollers = true
+        scrollerStyle = .overlay
+        verticalScrollElasticity = .none
+        documentView = rows
     }
 }
 
@@ -311,6 +309,17 @@ final class CaretListRowsView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     private var rowHeight: CGFloat { list.metrics.rowHeight }
+
+    /// Says the highlighted row to VoiceOver, or an empty state's words; nothing where a list of actions has none highlighted, since no
+    /// key does one until it is.
+    func announce(over textView: NSTextView, by post: CaretListPost) {
+        post(self, .selectedChildrenChanged, nil)
+        guard let index = list.highlighted ?? list.rows.indices.first(where: { if case .empty = list.rows[$0] { true } else { false } }) else { return }
+        post(textView, .announcementRequested, [
+            .announcement: Self.spoken(list, row: index),
+            .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
+    }
 
     /// As tall as all its rows, and as wide as the window.
     func fit(width: CGFloat) {
@@ -392,11 +401,12 @@ final class CaretListRowsView: NSView {
         let primary = isSolid ? onHighlight : .labelColor
         let secondary = isSolid ? onHighlight.withAlphaComponent(0.75) : .secondaryLabelColor
 
-        // The symbol, in the item's tint; a chip's is inside its capsule.
+        // The symbol, in the item's tint, or the tick, in the title's color, its room kept where it's off; a chip's symbol is inside its capsule.
         var x = row.minX + TextEditingStyle.caretListTextInset
-        if let name = item.symbol, item.chip == nil {
-            let symbolColor = isSolid ? onHighlight : item.tint ?? .secondaryLabelColor
-            if let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+        if item.hasLead, item.chip == nil {
+            let name = item.isTicked.map { $0 ? "checkmark" : nil } ?? item.symbol
+            let symbolColor = isSolid ? onHighlight : item.isTicked == nil ? item.tint ?? .secondaryLabelColor : .labelColor
+            if let name, let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
                 .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: TextEditingStyle.caretListLabelSize, weight: .regular)
                     .applying(NSImage.SymbolConfiguration(paletteColors: [symbolColor]))) {
                 let size = symbol.size
@@ -425,13 +435,19 @@ final class CaretListRowsView: NSView {
                 .applying(NSImage.SymbolConfiguration(paletteColors: [secondary])))
         let trailingWidth = trailing.map { $0.size.width + TextEditingStyle.caretListGap } ?? 0
         let leftByTitle = row.maxX - TextEditingStyle.caretListTextInset - x - ceil(label.size().width) - chipPadding - trailingWidth - TextEditingStyle.caretListGap
-        let detailRoom = max(leftByTitle, row.width * TextEditingStyle.caretListDetailShare)
+        var least = row.width * TextEditingStyle.caretListDetailShare
+        if let keeps = item.detailKeeps { least = min(least, keeps == 0 ? 0 : Self.detailWidth(String((item.detail ?? "").prefix(keeps)) + "…")) }
+        let detailRoom = max(leftByTitle, least)
         let detail = Self.detail(item, color: secondary, room: detailRoom)
-        let detailWidth = max(0, min(ceil(detail.size().width), detailRoom))
+        let detailWidth = item.isSwitchOn == nil ? max(0, min(ceil(detail.size().width), detailRoom)) : TextEditingStyle.caretListSwitchSize.width
         let detailX = row.maxX - TextEditingStyle.caretListTextInset - detailWidth
         let detailHeight = detail.size().height
-        detail.draw(with: CGRect(x: detailX, y: row.midY - detailHeight / 2, width: detailWidth, height: detailHeight),
-                    options: item.detailTruncatesHead ? [.usesLineFragmentOrigin] : [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        if let isOn = item.isSwitchOn {
+            drawSwitch(isOn: isOn, highlighted: isSolid, at: CGPoint(x: detailX, y: row.midY - TextEditingStyle.caretListSwitchSize.height / 2))
+        } else {
+            detail.draw(with: CGRect(x: detailX, y: row.midY - detailHeight / 2, width: detailWidth, height: detailHeight),
+                        options: item.detailTruncatesHead ? [.usesLineFragmentOrigin] : [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        }
 
         let room = max(0, detailX - TextEditingStyle.caretListGap - x - trailingWidth - chipPadding)
         let labelWidth = min(ceil(label.size().width), room)
@@ -457,6 +473,23 @@ final class CaretListRowsView: NSView {
             let size = trailing.size
             trailing.draw(in: CGRect(x: end + TextEditingStyle.caretListGap, y: row.midY - size.height / 2, width: size.width, height: size.height))
         }
+    }
+
+    /// A switch as AppKit's small one is drawn: a capsule in the accent when on, its knob at the far end.
+    private func drawSwitch(isOn: Bool, highlighted: Bool, at origin: CGPoint) {
+        let track = CGRect(origin: origin, size: TextEditingStyle.caretListSwitchSize)
+        // On a highlighted row the accent is the row's, so the track is told from it by an edge.
+        (isOn ? NSColor.controlAccentColor : NSColor.labelColor.withAlphaComponent(TextEditingStyle.caretListSwitchOffAlpha)).setFill()
+        let path = NSBezierPath(roundedRect: track, xRadius: track.height / 2, yRadius: track.height / 2)
+        path.fill()
+        if highlighted {
+            NSColor.white.setStroke()
+            path.stroke()
+        }
+        let knob = track.height - 2 * TextEditingStyle.caretListSwitchInset
+        NSColor.white.setFill()
+        NSBezierPath(ovalIn: CGRect(x: isOn ? track.maxX - knob - TextEditingStyle.caretListSwitchInset : track.minX + TextEditingStyle.caretListSwitchInset,
+                                    y: track.minY + TextEditingStyle.caretListSwitchInset, width: knob, height: knob)).fill()
     }
 
     /// An item's title, its matched characters in semibold, cut short with "…".
@@ -494,6 +527,15 @@ final class CaretListRowsView: NSView {
         }
         return string
     }
+
+    /// How wide a list is for a row that's cut nowhere: its symbol, its title and its detail, clear of each other.
+    static func wantedWidth(_ item: CaretListItem) -> CGFloat {
+        let lead = !item.hasLead ? 0 : TextEditingStyle.caretListSymbolWidth + TextEditingStyle.caretListGap
+        let detail = item.detail.map { TextEditingStyle.caretListColumnGap + detailWidth($0) } ?? 0
+        return 2 * (TextEditingStyle.caretListRowInset + TextEditingStyle.caretListTextInset) + lead + ceil(label(item, color: .labelColor).size().width) + detail
+    }
+
+    private static func detailWidth(_ words: String) -> CGFloat { ceil((words as NSString).size(withAttributes: [.font: detailFonts().regular]).width) }
 
     /// The detail's font and its semibold.
     static func detailFonts() -> (regular: NSFont, bold: NSFont) {

@@ -60,6 +60,20 @@ import Topology
         expect(!topology.hasEdges(of: a, view: .recorded))
     },
 
+    test("a lens answered with nothing is told to followers, as one that has stopped looking; one already answered isn't told the same again") {
+        let r = ShapeID()
+        let h = try lensing(CanvasFile(root: board(lens(r, asks: "first"))))
+        let topology = h.topology
+        var heard: [Set<ShapeID>] = []
+        let following = topology.follow { heard.append($0.touched) }
+        topology.provide([r: answer("first", [], 1)])
+        expectEqual(topology.pendingStandIns, [])
+        expectEqual(heard, [[r]])
+        topology.provide([r: answer("first", [], 2)])
+        expectEqual(heard.count, 1)
+        following.cancel()
+    },
+
     test("an answer for another key, an older one, and one for a shape that isn't a lens are dropped, touching nothing") {
         let a = ShapeID(), c = ShapeID(), b = ShapeID(), r = ShapeID(), p = ShapeID(), l = ShapeID()
         let h = try lensing(CanvasFile(root: board(box(a), box(c), box(b), lens(r, asks: "first"), proxy(p, [a]), link(l, b, r))))

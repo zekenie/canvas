@@ -430,12 +430,12 @@ private func forAcme(_ answer: JSON) -> JSON { ["shapes": 2, "blank": 1, "first"
         let problems = try own.map { script in rows(try desk.draw(script, ["--dry-run"])).compactMap { $0["problems"]?.arrayValue?.first?["message"]?.stringValue }.first ?? "" }
         expectEqual(shapes.dropFirst().map { backticked($0[0]).first ?? "" }, problems)
     },
-    test("canvas kinds says formulas: beside fieldValues:, on every kind that holds values") {
+    test("canvas kinds says formulas: beside fieldValues:, on every kind that holds values, a type and a skill's file") {
         let desk = try CustomerDesk()
         defer { desk.close() }
         let kinds = try desk.kinds()
         func holding(_ name: String) -> [String] { kinds.filter { $0["attributes"]?[name] != nil }.compactMap { $0["kind"]?.stringValue } }
-        expectEqual(Set(holding("formulas")), Set(holding("fieldValues")).union([TypeCard.kind.rawValue]), "and a type's, which its shapes go by")
+        expectEqual(Set(holding("formulas")), Set(holding("fieldValues")).union([TypeCard.kind.rawValue, "skill-file"]), "and a type's, which its shapes go by, and a page's, whose lines they are")
         expect(Set(holding("formulas")).isSuperset(of: ["sticky-note", "frame", "subboard", "arrow"]))
         expect(kinds.first { $0["kind"] == "sticky-note" }?["attributes"]?["formulas"]?.compactText.contains("a formula for each value; on a type, for every shape of it") == true)
     },

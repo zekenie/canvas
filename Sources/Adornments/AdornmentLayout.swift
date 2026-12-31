@@ -118,8 +118,11 @@ public enum AdornmentLayout {
         public var overflowWidth: CGFloat
         /// The parts after its text (a tab's values), which its `width` leaves out: they take what room is left beside it.
         public var parts: PartsRoom?
+        /// It stands on the line of its shape's flat tab, after it (`Adornment.standsByTab`).
+        public var byTab: Bool
         public init(_ placement: AdornmentPlacement, width: CGFloat, isText: Bool, lead: CGFloat = 0, compact: Compact? = nil,
-                    group: Int? = nil, overflowWidth: CGFloat = 0, parts: PartsRoom? = nil) {
+                    group: Int? = nil, overflowWidth: CGFloat = 0, parts: PartsRoom? = nil,
+                    byTab: Bool = false) {
             self.placement = placement
             self.width = width
             self.isText = isText
@@ -128,6 +131,7 @@ public enum AdornmentLayout {
             self.group = group
             self.overflowWidth = overflowWidth
             self.parts = parts
+            self.byTab = byTab
         }
 
         /// What an item's compact face needs: only its width, since the right end places whole.
@@ -180,11 +184,19 @@ public enum AdornmentLayout {
         /// Never turned down the left edge, however much more of the text that would show: the shape being edited's, whose words
         /// are typed over its tab, on a line.
         public var staysFlat: Bool
-        public init(shape: CGRect, item: Item, staysFlat: Bool = false) {
+        /// What a flat tab leaves free after it for what stands by it (`trailing(of:)`).
+        public var trailing: CGFloat
+        public init(shape: CGRect, item: Item, staysFlat: Bool = false, trailing: CGFloat = 0) {
             self.shape = shape
             self.item = item
             self.staysFlat = staysFlat
+            self.trailing = trailing
         }
+    }
+
+    /// What stands on a flat tab's line after it takes, the gaps before each included.
+    public static func trailing(of items: [Item]) -> CGFloat {
+        items.reduce(0) { $1.byTab && $1.placement == .aboveTopLeft ? $0 + spacing + $1.width : $0 }
     }
 
     /// Each shape's tab, placed in the order given (the caller ranks them: the outermost shape first, then
@@ -200,7 +212,10 @@ public enum AdornmentLayout {
         var placed: [CGRect] = []
         return requests.map { request -> Tab? in
             guard let tab = tab(of: request, clearOf: placed) else { return nil }
-            placed.append(tab.frame)
+            var taken = tab.frame
+            // With what stands by it, where that has its room.
+            if !tab.isTurned, taken.maxX + request.trailing <= request.shape.maxX - tabEndGap { taken.size.width += request.trailing }
+            placed.append(taken)
             return tab
         }
     }
@@ -215,7 +230,7 @@ public enum AdornmentLayout {
         for (index, request) in requests.enumerated() {
             guard let parts = request.item.parts, let tab = tabs[index], !tab.isTurned, tab.length >= request.item.width,
                   tab.frame.maxX > request.shape.minX else { continue }
-            var end = request.shape.maxX - tabEndGap
+            var end = request.shape.maxX - tabEndGap - request.trailing
             let row = tab.frame.insetBy(dx: 0, dy: nearly - spacing)
             let others = tabs.enumerated().compactMap { $0.offset == index ? nil : $0.element?.frame }
             for next in others + (beside[index] ?? []) where next.minY < row.maxY && next.maxY > row.minY && next.maxX > tab.frame.minX {
@@ -229,7 +244,9 @@ public enum AdornmentLayout {
     /// One shape's tab, clear of `placed`.
     static func tab(of request: TabRequest, clearOf placed: [CGRect]) -> Tab? {
         let shape = request.shape, item = request.item
-        let flat = slide(along: shape, turned: false, item: item, clearOf: placed)
+        // Flat, the text is cut to leave what stands by it its room; with no room for both, that goes in the row.
+        let flat = slide(along: shape, turned: false, item: item, trailing: request.trailing, clearOf: placed)
+            ?? slide(along: shape, turned: false, item: item, clearOf: placed)
         if let flat, flat.length >= item.width { return flat }
         guard !request.staysFlat, shape.height >= 2 * shape.width, let turned = slide(along: shape, turned: true, item: item, clearOf: placed),
               turned.length > flat?.length ?? 0 else { return flat }
@@ -238,9 +255,9 @@ public enum AdornmentLayout {
 
     /// A tab along one edge, from `tabInset` in, slid past each tab of `placed` it meets while its edge
     /// has room: text needs `minTextRoom` and its lead, a symbol its width.
-    private static func slide(along shape: CGRect, turned: Bool, item: Item, clearOf placed: [CGRect]) -> Tab? {
+    private static func slide(along shape: CGRect, turned: Bool, item: Item, trailing: CGFloat = 0, clearOf placed: [CGRect]) -> Tab? {
         guard (turned ? shape.width : shape.height) >= tabLeastDepth else { return nil }
-        let end = (turned ? shape.maxY : shape.maxX) - tabEndGap
+        let end = (turned ? shape.maxY : shape.maxX) - tabEndGap - trailing
         let least = item.isText ? minTextRoom + item.lead : item.width
         var start = (turned ? shape.minY : shape.minX) + tabInset
         while end - start >= least {
@@ -248,7 +265,9 @@ public enum AdornmentLayout {
             let frame = turned ? CGRect(x: shape.minX - tabHeight / 2, y: start, width: tabHeight, height: length)
                                : CGRect(x: start, y: shape.minY - tabHeight / 2, width: length, height: tabHeight)
             var past: CGFloat?
-            for other in placed where other.insetBy(dx: -spacing, dy: -spacing).intersects(frame) {
+            var taken = frame
+            taken.size.width += trailing
+            for other in placed where other.insetBy(dx: -spacing, dy: -spacing).intersects(taken) {
                 past = max(past ?? -.infinity, (turned ? other.maxY : other.maxX) + spacing)
             }
             guard let past else { return Tab(frame: frame, isTurned: turned) }
@@ -284,13 +303,15 @@ public enum AdornmentLayout {
     /// tab turns down its left edge, has none above it.
     public static func extent(of items: [Item], in width: CGFloat, height: CGFloat = .infinity) -> CGFloat {
         var reach: CGFloat = 0
-        for slot in slots(of: items, width: width) {
+        let alone = items.first { $0.placement == .onTopEdge }.flatMap { tab in
+            Self.tab(of: TabRequest(shape: CGRect(x: 0, y: 0, width: width, height: height.isFinite ? height : tabLeastDepth), item: tab,
+                                    trailing: trailing(of: items)), clearOf: [])
+        }
+        for slot in slots(of: items, width: width, tabEnd: alone.flatMap { $0.isTurned ? nil : $0.frame.maxX }) {
             if let slot { reach = max(reach, -slot.frame.minY) }
         }
         // A tab, on a shape with nothing beside it, reaches half its height above the edge where it lies flat.
-        if let tab = items.first(where: { $0.placement == .onTopEdge }),
-           let alone = Self.tab(of: TabRequest(shape: CGRect(x: 0, y: 0, width: width, height: height.isFinite ? height : tabLeastDepth), item: tab),
-                                clearOf: []), !alone.isTurned {
+        if let alone, !alone.isTurned {
             reach = max(reach, tabHeight / 2)
         }
         return reach
@@ -304,13 +325,16 @@ public enum AdornmentLayout {
         let tab = items.first { $0.placement == .onTopEdge }
         guard !row.isEmpty || tab != nil else { return 0 }
         func whole(_ width: CGFloat) -> Bool {
-            let placed = slots(of: items, width: width)
+            let request = tab.map {
+                TabRequest(shape: CGRect(x: 0, y: 0, width: width, height: max(tabLeastDepth * 4, 64)), item: $0, trailing: trailing(of: items))
+            }
+            let alone = request.flatMap { Self.tab(of: $0, clearOf: []) }
+            let placed = slots(of: items, width: width, tabEnd: alone.flatMap { $0.isTurned ? nil : $0.frame.maxX })
             for (item, slot) in zip(items, placed) where item.placement != .onTopEdge && item.placement != .inLabelLead {
                 guard let slot, !slot.isOverflow, !slot.isCompact, slot.frame.width >= item.width - 0.5 else { return false }
             }
             if let tab {
-                let request = TabRequest(shape: CGRect(x: 0, y: 0, width: width, height: max(tabLeastDepth * 4, 64)), item: tab)
-                guard let placed = Self.tab(of: request, clearOf: []), !placed.isTurned, placed.length >= tab.width - 0.5 else { return false }
+                guard let alone, !alone.isTurned, alone.length >= tab.width - 0.5 else { return false }
             }
             return true
         }
@@ -332,8 +356,9 @@ public enum AdornmentLayout {
     /// `run`: how far past the shape's right edge the row's left end may run where nothing is at its right end (`wantedRun`).
     /// `tabTop`: where the shape's own tab's top is, from its top edge (the tab on the edge, unless it was lifted off it: the row
     /// over the tab rides on it).
-    public static func frames(of items: [Item], width: CGFloat, slant: Slant? = nil, run: CGFloat = 0, tabTop: CGFloat = -tabHeight / 2) -> [CGRect?] {
-        slots(of: items, width: width, slant: slant, run: run, tabTop: tabTop).map { slot in slot.map { $0.frame(width: width) } }
+    public static func frames(of items: [Item], width: CGFloat, slant: Slant? = nil, run: CGFloat = 0, tabTop: CGFloat = -tabHeight / 2,
+                              tabEnd: CGFloat? = nil) -> [CGRect?] {
+        slots(of: items, width: width, slant: slant, run: run, tabTop: tabTop, tabEnd: tabEnd).map { slot in slot.map { $0.frame(width: width) } }
     }
 
     /// Where an item goes: its frame from the top corner its place runs from, the right one for the
@@ -354,6 +379,8 @@ public enum AdornmentLayout {
         /// A tab on the top edge (`AdornmentPlacement.onTopEdge`): world units a point, the same size on screen
         /// at every zoom, where the rest shrink below `fullSizeZoom`. Its frame is from the top-left corner.
         var tabUnit: CGFloat?
+        /// It stands on the line of its shape's tab, over the edge: drawn on paper, so the edge doesn't show through its tint.
+        var isByTab = false
         /// The tab is turned down the left edge: its frame is upright, and its face is drawn turned a quarter.
         var isTurned = false
 
@@ -379,9 +406,10 @@ public enum AdornmentLayout {
         }
     }
 
-    static func slots(of items: [Item], width: CGFloat, slant: Slant? = nil, run: CGFloat = 0, tabTop: CGFloat = -tabHeight / 2) -> [Slot?] {
+    static func slots(of items: [Item], width: CGFloat, slant: Slant? = nil, run: CGFloat = 0, tabTop: CGFloat = -tabHeight / 2,
+                      tabEnd: CGFloat? = nil) -> [Slot?] {
         var slots: [Slot?] = []
-        self.slots(of: items, width: width, slant: slant, run: run, tabTop: tabTop, into: &slots)
+        self.slots(of: items, width: width, slant: slant, run: run, tabTop: tabTop, tabEnd: tabEnd, into: &slots)
         return slots
     }
 
@@ -398,30 +426,31 @@ public enum AdornmentLayout {
     /// Returns how far the row slid along the anchor, in view points (0 for a level shape, one not read, or a row
     /// already clear): where something that hangs from the row (a card, a menu) hangs.
     @discardableResult
-    static func slots(of items: [Item], width: CGFloat, slant: Slant? = nil, run: CGFloat = 0, tabTop: CGFloat = -tabHeight / 2, into slots: inout [Slot?]) -> CGFloat {
-        placeRow(items, width: width, run: run, tabTop: tabTop, into: &slots)
+    static func slots(of items: [Item], width: CGFloat, slant: Slant? = nil, run: CGFloat = 0, tabTop: CGFloat = -tabHeight / 2,
+                      tabEnd: CGFloat? = nil, into slots: inout [Slot?]) -> CGFloat {
+        placeRow(items, width: width, run: run, tabTop: tabTop, tabEnd: tabEnd, into: &slots)
         return slideRow(items, width: width, slant: slant, into: &slots)
     }
 
     /// The row and the corner, with the compact faces where they give the left end's text the most room.
-    private static func placeRow(_ items: [Item], width: CGFloat, run: CGFloat = 0, tabTop: CGFloat = -tabHeight / 2, into slots: inout [Slot?]) {
+    private static func placeRow(_ items: [Item], width: CGFloat, run: CGFloat = 0, tabTop: CGFloat = -tabHeight / 2, tabEnd: CGFloat?, into slots: inout [Slot?]) {
         var compactable = 0
         var overTab = false
         for item in items {
             if item.placement == .aboveTopRight && item.compact != nil { compactable += 1 }
             if item.placement == .onTopEdge { overTab = true }
         }
-        place(items, width: width, compacting: 0, overTab: overTab, run: run, tabTop: tabTop, into: &slots)
+        place(items, width: width, compacting: 0, overTab: overTab, run: run, tabTop: tabTop, tabEnd: tabEnd, into: &slots)
         guard compactable > 0, !leftText(items, slots).isWhole else { return }
         // The most the text gets: every face compact. If it shows none even then, that's the layout.
-        place(items, width: width, compacting: compactable, overTab: overTab, run: run, tabTop: tabTop, into: &slots)
+        place(items, width: width, compacting: compactable, overTab: overTab, run: run, tabTop: tabTop, tabEnd: tabEnd, into: &slots)
         let most = leftText(items, slots)
         guard most.shown > 0 else { return }
         for count in 0..<compactable {
-            place(items, width: width, compacting: count, overTab: overTab, run: run, tabTop: tabTop, into: &slots)
+            place(items, width: width, compacting: count, overTab: overTab, run: run, tabTop: tabTop, tabEnd: tabEnd, into: &slots)
             if leftText(items, slots).shown == most.shown { return }
         }
-        place(items, width: width, compacting: compactable, overTab: overTab, run: run, tabTop: tabTop, into: &slots)
+        place(items, width: width, compacting: compactable, overTab: overTab, run: run, tabTop: tabTop, tabEnd: tabEnd, into: &slots)
     }
 
     /// How the row's left end's texts are shown: whether every one is at its full width, and how
@@ -446,7 +475,8 @@ public enum AdornmentLayout {
 
     /// The layout itself, with the first `compacting` of the right end's compactable items (in the
     /// order they're claimed) in their compact faces; `overTab`, the shape has a tab on its top edge.
-    private static func place(_ items: [Item], width: CGFloat, compacting: Int, overTab: Bool, run: CGFloat = 0, tabTop: CGFloat = -tabHeight / 2, into slots: inout [Slot?]) {
+    private static func place(_ items: [Item], width: CGFloat, compacting: Int, overTab: Bool, run: CGFloat = 0, tabTop: CGFloat = -tabHeight / 2, tabEnd: CGFloat?,
+                              into slots: inout [Slot?]) {
         slots.removeAll(keepingCapacity: true)
         slots.append(contentsOf: repeatElement(Slot?.none, count: items.count))
         // Over a tab on the top edge the row is lifted clear of it, wherever the tab is, and its left end starts where the tab does.
@@ -479,9 +509,17 @@ public enum AdornmentLayout {
         // The row's left end, rightward from the left edge (from the tab's start over a tab), in the room the right end leaves.
         // With nothing at the right end the left end's text may run on past the shape's right edge, by the `run` the board leaves it.
         var left: CGFloat = overTab ? tabInset : 0
+        let edge = width
         let width = right == 0 ? width + run : width
         var folded: Int?
-        for i in items.indices where items[i].placement == .aboveTopLeft {
+        // What stands by the tab goes on its line, after it; what finds no room there is in the row with the rest.
+        if var next = tabEnd.map({ $0 + spacing }) {
+            for i in items.indices where items[i].placement == .aboveTopLeft && items[i].byTab && next + items[i].width <= edge - tabEndGap + 0.001 {
+                slots[i] = Slot(frame: CGRect(x: next, y: tabTop, width: items[i].width, height: rowHeight), isFromRight: false, isByTab: true)
+                next += items[i].width + spacing
+            }
+        }
+        for i in items.indices where items[i].placement == .aboveTopLeft && slots[i] == nil {
             let item = items[i]
             if let group = item.group, group == folded { continue }
             let room = width + right - left
@@ -578,7 +616,7 @@ public enum AdornmentLayout {
         for item in items {
             if item.placement == .aboveTopRight { return 0 }
             if item.placement == .onTopEdge { end += tabInset }
-            guard item.placement == .aboveTopLeft, !inGroup else { continue }
+            guard item.placement == .aboveTopLeft, !item.byTab, !inGroup else { continue }
             if item.group != nil {
                 end += item.overflowWidth + spacing
                 inGroup = true

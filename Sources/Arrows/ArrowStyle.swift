@@ -11,6 +11,8 @@ enum ArrowStyle {
     /// What an arrow is shown by: its row, its kind's label.
     static let symbol = "arrow.up.right"
     static let strokeWidth: CGFloat = 3.5
+    /// The longest a head is, in stroke widths.
+    nonisolated static let headStrokes: CGFloat = 3
     /// How strong one whose look is faint is: its line, and its words, which have to be read.
     static let faintOpacity: CGFloat = 0.42
     static let faintTextOpacity: CGFloat = 0.75
@@ -127,6 +129,8 @@ enum ArrowStyle {
     /// How wide a handle's part is, in view points: the handle as drawn (Selection's handle, 4 points across its middle), which the focus ring goes round.
     static let handlePartSize: CGFloat = 8
     /// What VoiceOver calls each.
+    /// How far (view points) the pointer goes from a handle at an arrow's tip before its drag aims the end: the handle's reach.
+    static let tipHandleReach: CGFloat = 12
     static let startPart = "Start"
     static let endPart = "End"
     static let bendPart = "Bend"

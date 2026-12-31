@@ -4,11 +4,15 @@ import os
 import TestKit
 
 /// The network, stubbed: a session whose every request goes to `StubProtocol`, which keeps it and
-/// answers what the test said to (a status and a body, a transport error, or nothing, until the
-/// request is cancelled). Nothing leaves the machine.
+/// answers what the test said to (a status and a body, server-sent events in pieces, a transport
+/// error, or nothing, until the request is cancelled), one answer for each request in turn, the last
+/// for any after. Nothing leaves the machine.
 final class StubProtocol: URLProtocol, @unchecked Sendable {
     enum Answer: Sendable {
         case http(status: Int, body: String)
+        /// `body` given `piece` bytes at a time, as events arrive, wherever that cuts them; then,
+        /// with `hangs`, never ended.
+        case events(String, piece: Int = 37, status: Int = 200, headers: [String: String] = [:], hangs: Bool = false)
         case failure(URLError.Code)
         /// Never answers: the request waits until it's cancelled.
         case hang
@@ -21,21 +25,23 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
     }
 
     private struct State {
-        var answer: Answer = .failure(.notConnectedToInternet)
+        var answers: [Answer] = [.failure(.notConnectedToInternet)]
         var received: [Received] = []
     }
 
     private static let state = OSAllocatedUnfairLock(initialState: State())
 
     /// A session that reaches only this stub, answering `answer` from now on.
-    static func session(answering answer: Answer) -> URLSession {
-        state.withLock { $0 = State(answer: answer) }
+    static func session(answering answers: Answer...) -> URLSession {
+        state.withLock { $0 = State(answers: answers) }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubProtocol.self]
         return URLSession(configuration: configuration)
     }
 
     static var received: [Received] { state.withLock { $0.received } }
+
+    static func answer(_ answers: [Answer]) { state.withLock { $0.answers = answers } }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -44,7 +50,7 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
         let body = request.httpBody ?? request.httpBodyStream.map(Self.readAll) ?? Data()
         let answer = Self.state.withLock { state in
             state.received.append(Received(request: request, body: body))
-            return state.answer
+            return state.answers.count > 1 ? state.answers.removeFirst() : state.answers[0]
         }
         switch answer {
         case let .http(status, text):
@@ -53,6 +59,16 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: Data(text.utf8))
             client?.urlProtocolDidFinishLoading(self)
+        case let .events(text, piece, status, headers, hangs):
+            let type = status == 200 ? "text/event-stream" : "application/json"
+            let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1",
+                                           headerFields: headers.merging(["content-type": type]) { given, _ in given })!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            let bytes = Data(text.utf8)
+            for start in stride(from: 0, to: bytes.count, by: piece) {
+                client?.urlProtocol(self, didLoad: bytes.subdata(in: start..<min(start + piece, bytes.count)))
+            }
+            if !hangs { client?.urlProtocolDidFinishLoading(self) }
         case let .failure(code):
             client?.urlProtocol(self, didFailWithError: URLError(code))
         case .hang:
@@ -139,7 +155,9 @@ struct FakeClaude {
     var executable: URL { directory.appending(path: "claude", directoryHint: .notDirectory) }
     /// The app's Claude Code folder, as the tests' `ClaudeCode` names it.
     var configDirectory: URL { directory.deletingLastPathComponent().appending(path: "claude-code", directoryHint: .isDirectory) }
-    var claudeCode: ClaudeCode { ClaudeCode(executable: executable, configDirectory: configDirectory) }
+    /// Where a run that reads files gets its folder.
+    var runsDirectory: URL { directory.deletingLastPathComponent().appending(path: "runs", directoryHint: .isDirectory) }
+    var claudeCode: ClaudeCode { ClaudeCode(executable: executable, configDirectory: configDirectory, runsDirectory: runsDirectory) }
 
     init(in directory: URL) throws {
         self.directory = directory
@@ -153,11 +171,23 @@ struct FakeClaude {
         : > "$dir/args-$key"
         for a in "$@"; do printf '%s\n' "$a" >> "$dir/args-$key"; done
         env > "$dir/env-$key"
+        previous=
+        for a in "$@"; do
+          if [ "$previous" = --system-prompt-file ]; then
+            cp "$a" "$dir/system-$key"
+            rm -rf "$dir/seen-$key"
+            cp -R . "$dir/seen-$key"
+            pwd -P > "$dir/cwd-$key"
+            stat -f %Lp . .. "$a" > "$dir/modes-$key"
+          fi
+          previous="$a"
+        done
         cat > "$dir/stdin-$key"
         [ -f "$dir/hang-$key" ] && echo $$ > "$dir/pid-$key" && exec sleep 30
         if [ -f "$dir/hold-$key" ]; then sleep 30 & echo $! >> "$dir/held-$key"; fi
-        [ -f "$dir/out-$key" ] && cat "$dir/out-$key"
+        [ -f "$dir/out-$key" ] && sed "s|RUNDIR|$(pwd -P)|g" "$dir/out-$key"
         [ -f "$dir/err-$key" ] && cat "$dir/err-$key" >&2
+        [ -f "$dir/then-hang-$key" ] && echo $$ > "$dir/pid-$key" && exec sleep 30
         exit "$(cat "$dir/status-$key" 2>/dev/null || echo 0)"
         """#
         try script.write(to: executable, atomically: true, encoding: .utf8)
@@ -169,6 +199,31 @@ struct FakeClaude {
         try stdout.write(to: file("out", command), atomically: true, encoding: .utf8)
         try stderr.write(to: file("err", command), atomically: true, encoding: .utf8)
         try String(status).write(to: file("status", command), atomically: true, encoding: .utf8)
+    }
+
+    /// Writes `lines`, one JSON value each, as `claude -p --output-format stream-json` does, a
+    /// `RUNDIR` in them being the folder it runs in; then, with `thenHang`, waits until stopped.
+    func stream(_ lines: [String], thenHang: Bool = false, stderr: String = "", status: Int32 = 0) throws {
+        try answer(.print, stdout: lines.map { $0 + "\n" }.joined(), stderr: stderr, status: status)
+        if thenHang { try "".write(to: file("then-hang", .print), atomically: true, encoding: .utf8) }
+    }
+
+    /// What the last streamed run saw: its system prompt, the folder it ran in, the files there
+    /// (path to text), and the permissions of that folder, the run's and the system prompt's file.
+    var system: String? { try? String(contentsOf: file("system", .print), encoding: .utf8) }
+    var workingDirectory: String? {
+        (try? String(contentsOf: file("cwd", .print), encoding: .utf8))?.trimmingCharacters(in: .newlines)
+    }
+    var modes: [String] {
+        ((try? String(contentsOf: file("modes", .print), encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+    }
+    var seenFiles: [String: String] {
+        let root = file("seen", .print)
+        var files: [String: String] = [:]
+        for case let path as String in FileManager.default.enumerator(atPath: root.path) ?? .init() {
+            if let text = try? String(contentsOf: root.appending(path: path), encoding: .utf8) { files[path] = text }
+        }
+        return files
     }
 
     /// Never answers `command`: it waits until it's stopped.

@@ -186,6 +186,9 @@ In the guide, `docs/plugin-system.md`: [Find](../plugin-system.md#find).
   and shown only while shapes are selected; hiding the inspector while Find is open closes Find (the keyboard back to the canvas),
   since its highlights and ⌘G would go on with no panel to close it by: the window's rule for whatever takes the panel over (CanvasUI's `BoardChrome`,
   through the detail panel's inspector: [host slots](host-slots.md)), which Find knows nothing of.
+- A text may have words of another shape's in it, shown there too (`FindableText.borrowed`: a note's on a page that pulls them in).
+  A hit all in them is the other shape's alone, and one that only runs into them is this one's.
+  A snippet, `shownTexts(of:)` and `findWords` have them as they read.
 - `FindState.rangesHit(of:)` (K17): the ranges hit in each field of a shape's texts, for a plugin that shows a hidden text only where its hits are drawn in it
   (LineRows' folds: an API's endpoint hit only in its group's prefix stays folded, its hit drawn on the header).
   The kit's API texts (`APIFind`, [engineering](engineering.md)) are an endpoint's method and full path a row, the prefix's hits drawn on the group's header,
@@ -207,6 +210,9 @@ In the guide, `docs/plugin-system.md`: [Find](../plugin-system.md#find).
 - Words one shape shows (`ShapeWords.swift`): what points at words (a highlight) asks for exactly these, on this shape, and where they are now.
   `editor.findWords(_:on:)` gives a `ShapeWords` for a shape on any board that can be shown; `rects(of:)` a rect a line in world units,
   on the board shown only; `texts(near:on:limit:)` the lines most like words it doesn't show, for a refusal.
+  What reads a shape's words to use them (`ShapeWords.swift` too): `editor.shownTexts(of:)` gives every text it shows, whole, in the order given,
+  each a `ShownText` that says whether it `isName`, on any board that can be shown; none without `FindPlugin`.
+  A title whose pill a look hides is none of them, so there may be no name among them (`registry.title(of:)` has it).
   It reads the same `FindableTexts` through the index's own reading (`FindIndex.texts(of:)`), and needs no ⌘F: the index isn't built for it.
   Matching is FuzzyMatching's `ReadingPhrase` over the same `FoldedText`: besides case, diacritics and width, a run of white space is one space,
   curly quotes and apostrophes are straight ones, a no-break hyphen and an en dash are hyphens, no typo is forgiven, and only whole characters match.
@@ -267,4 +273,5 @@ In the guide, `docs/plugin-system.md`: [Find](../plugin-system.md#find).
   an arrow's label and a title found and highlighted; a hit orange and standing out on a note and a type note, light and dark;
   Find's list no table (`InspectorWindow.tables`); a subboard's contents from the root, each board's rows headed as the path names the board, and Back).
 - `shapeWordsTests` (ShapeWordsTests: the matching table, whole words and the title last, another board, a shape changed, deleted and restored,
-  nothing read or laid out twice, texts changed with no commit, the zoom, the hint's lines); GitHubTests' `cardFindTests` place words on the cards.
+  nothing read or laid out twice, texts changed with no commit, the zoom, the hint's lines,
+  the whole texts); GitHubTests' `cardFindTests` place words on the cards.

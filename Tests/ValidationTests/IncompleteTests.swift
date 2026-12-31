@@ -87,6 +87,27 @@ private let needRules = Contributor(id: "rules") { r in
             expect(with != nil && with == without, "nothing is drawn for it at \(zoom * 100)%")
         }
     },
+    test("a shape that says an issue itself has no ring for it in full, and has one for any other, zoomed out, and everywhere else the issue is read") {
+        let says = Contributor(id: "says") { registrar in
+            registrar.forShapes(adopting: .box) { boxes in boxes.issuesSaid { shape, issue, _ in issue.field == "frame" && (shape.box?.width ?? 0) > 10 } }
+        }
+        let wide = Contributor(id: "wide") { registrar in
+            registrar.forShapes(adopting: .box) { boxes in boxes.validate { shape, _ in [.error("Too wide.", field: "frame")] + (shape.box?.minX == 90 ? [.warning("Too low.")] : []) } }
+        }
+        @MainActor func render(_ plugins: [any CanvasPlugin], _ boxes: [CGRect], zoom: CGFloat = 1) throws -> Data? {
+            let h = try EditorHarness(plugins: [FixturesPlugin(), ValidationPlugin()] + plugins)
+            for box in boxes { h.add(Box(box)) }
+            h.editor.camera = Camera(origin: .zero, zoom: zoom)
+            if plugins.count == 2 { expect(h.editor.document.shapes.allSatisfy { h.editor.validation?.results[$0.id]?.worst == .error }) }
+            return renderBitmap(h.editor, size: CGSize(width: 300, height: 220)).tiffRepresentation
+        }
+        let said = CGRect(x: 40, y: 40, width: 40, height: 40), more = CGRect(x: 90, y: 90, width: 40, height: 40), unsaid = CGRect(x: 40, y: 40, width: 8, height: 40)
+        expect(try render([wide, says], [said]) == render([], [said]), "no ring")
+        expect(try render([wide], [said]) != render([], [said]), "but for its saying it")
+        expect(try render([wide, says], [unsaid]) == render([wide], [unsaid]), "asked as it's drawn")
+        expect(try render([wide, says], [more]) != render([], [more]) && render([wide, says], [more]) != render([wide], [more]), "the warning's ring, not the error's")
+        expect(try render([wide, says], [said], zoom: 0.2) == render([wide], [said], zoom: 0.2), "the map of rings zoomed out")
+    },
     test("the ring of a shape with a warning too is the warning's, and goes with it") {
         let h = try EditorHarness(plugins: [FixturesPlugin(), ValidationPlugin(), needRules])
         let both = h.add(Box(CGRect(x: 40, y: 40, width: 0, height: 0)))

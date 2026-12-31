@@ -55,7 +55,7 @@ paths:
 
 # The editor
 
-What `CanvasEditor`, the headless core, lends every plugin: how a board holds its shapes (a value that costs what a change reaches), labels and symbols, the default tool, outlines and their standoff, read-only shapes, drawing offsets, the glide, skeleton levels, cards, commands (each declared once by its plugin, what it acts on and when) and zoom, shapes placed later, keys, the hand and the middle button, the translation adjuster and taker, service and session hooks and the order services hear a change in, edge scrolling.
+What `CanvasEditor`, the headless core, lends every plugin: how a board holds its shapes (a value that costs what a change reaches), labels and symbols, the default tool, outlines and their standoff, read-only shapes, drawing offsets, the glide, skeleton levels, cards, commands (each declared once by its plugin, what it acts on and when) and zoom, shapes placed later, keys, the hand and the middle button, the translation adjuster and taker, files dragged in from the Finder, where the editor's file is, service and session hooks and the order services hear a change in, edge scrolling.
 
 Related: [plugins and kinds](plugins-and-kinds.md), [undo](undo.md), [editing](editing.md), [drawing](drawing.md), [keyboard](keyboard.md), [selection](selection.md), [snapping](snapping.md), [locking](locking.md), [boards in a file](boards-in-a-file.md), [types](types.md) ([every topic](../../CLAUDE.md#map)).
 

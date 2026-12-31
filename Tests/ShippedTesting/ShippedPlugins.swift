@@ -10,14 +10,15 @@ import Foundation
 import GitHub
 import LanguageModels
 import Neighbors
+import Prompts
 import StickyNotes
 import TestKit
 
 /// The product's plugins, for the tests of what ships: the list the app is made of (`ShippedList`,
 /// Package.swift's table, which the build puts in a test executable whose line ends `+ shipped`),
-/// each plugin made by its name, with a pasteboard, three models, a GitHub and a calendar of the test's own in place of
-/// the six that reach outside the process (`OutwardPlugin`: the clipboard's, the language model's,
-/// the decision model's, the embedding model's, GitHub's and the calendar's), and Neighbors and FormulaFaces with settings of the
+/// each plugin made by its name, with a pasteboard, three models, a GitHub, a calendar and folders of the test's own in
+/// place of the six that reach outside the process (`OutwardPlugin`: the clipboard's, the language model's,
+/// the decision model's, the embedding model's, GitHub's, the calendar's and the skills' folders'), and Neighbors and FormulaFaces with settings of the
 /// test's own in place of the system's Reduce Motion (`reach`, and what an answer lights fading in and
 /// out), and one day for the formulas that read `today` (`today`). So a test checks exactly what ships,
 /// comes out the same on any day, and reaches neither the network nor the user's pasteboard, files or
@@ -30,8 +31,9 @@ import TestKit
 /// `ScriptedEmbeddingModel` unless a test passes its own (`embeddingModel:`), its vectors kept in
 /// memory only, so none reaches OpenAI or the vector file; GitHub is an empty `ScriptedGitHub` unless a
 /// test passes its own (`gitHub:`), whose pages open nowhere, so none runs `gh`, opens a browser or keeps
-/// a file; the calendar is an empty `PretendCalendar`, on `today` at nine in Greenwich, unless a test passes
-/// its own hub (`calendar:`), so none asks for the person's or reads it. The list itself refuses to load without
+/// each plugin made by its name, with a pasteboard, three models, a GitHub, a calendar and folders of the test's own in
+/// place of the seven that reach outside the process (`OutwardPlugin`: the clipboard's, the language model's,
+/// the decision model's, the embedding model's, GitHub's, the calendar's and the skills' folders'), and Neighbors and FormulaFaces with settings of the
 /// all six plugins (`ShippedListError.notSupplied`), and only the app and its extension may load
 /// it whole.
 @MainActor
@@ -57,6 +59,9 @@ public enum ShippedPlugins {
     /// `registry` and `makeEditor` take when a test passes none: so no test reads the system's setting.
     public static var reach: ReachSettings { ReachSettings(reducesMotion: { false }) }
 
+    /// Skills' folders under a home that isn't there.
+    public static var folders: SkillFolders { SkillFolders(home: URL(filePath: "/nowhere", directoryHint: .isDirectory)) }
+
     /// The day it is for every formula of a test's: 12 December 2026.
     public static let today = FormulaDay(year: 2026, month: 12, day: 12)
 
@@ -81,7 +86,7 @@ public enum ShippedPlugins {
                                                        DecisionModelsPlugin(model: decisionModel),
                                                        EmbeddingModelsPlugin(model: embeddingModel), GitHubPlugin(client: gitHub ?? ScriptedGitHub(), open: { _ in }),
                                                        CalendarPlugin(hub: calendar ?? ShippedPlugins.calendar()),
-                                                       NeighborsPlugin(reach: reach),
+                                                       PromptsPlugin(folders: folders, reducesMotion: { true }), NeighborsPlugin(reach: reach),
                                                        FormulasPlugin(today: { today }), FormulaFacesPlugin(reducesMotion: { false })])
         } catch {
             fatalError("The shipped plugins don't load: \(error)")   // ShippedTests' first test says why

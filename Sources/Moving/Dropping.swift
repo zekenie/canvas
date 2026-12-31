@@ -61,12 +61,12 @@ struct Drop {
         let card = place.board == source ? nil : Self.card(on: place.board, over: source, in: editor)
         if let container = place.container {
             let there = editor.contents(of: place.board)
-            guard let holder = there[container], !holder.isOpaque, registry.isContainer(holder), let frame = holder.box,
+            guard let holder = there[container], !holder.isOpaque, let room = registry.contentRoom(of: holder),
                   !editor.isReadOnly(inFile: container) else { return nil }
             if source == place.board, let first = movers.first, let left = Self.outermostLeft(first.id, for: container, in: here, kinds: kinds) {
                 way = .beside(left, within: container)
             } else {
-                guard block.box.width <= frame.width, block.box.height <= frame.height else { return nil }
+                guard block.box.width <= room.width, block.box.height <= room.height else { return nil }
                 if let card, there.containers(of: card, containingKinds: kinds).contains(container) {
                     way = .outOf(Self.outermostLeft(card, for: container, in: there, kinds: kinds) ?? card, within: container)
                 } else {

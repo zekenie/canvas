@@ -312,9 +312,9 @@ public final class TopologyIndex {
     /// An answer for another key than the one the stand-in's record holds now, for a shape that
     /// isn't such a stand-in (on a board the editor can show), or older (`revision`) than the one
     /// held for that key, is dropped; one that names what the one held names is taken as newer and
-    /// changes nothing else. What each stand-in stands for is worked out again, the revisions of the
-    /// ends of the edges that changed bumped, and, if any edge changed, the change told to followers
-    /// (`.provide`); `touched` is then its ends.
+    /// changes nothing else. What each stand-in stands for is worked out again, the revisions of
+    /// the ends of the edges that changed bumped, and, if any edge changed or a pending stand-in
+    /// was answered, the change told to followers (`.provide`); `touched` is then its ends.
     ///
     /// `prepared` is what a preparer worked out of these answers on another thread
     /// (`preparer()`, `ForwardingPreparer.prepare`): each answer it holds as given is taken as it was
@@ -328,6 +328,7 @@ public final class TopologyIndex {
         assert(!delivering, "a follower never provides")
         let since = prepared.flatMap { changes(since: $0.generation) }
         var work = Upkeep(), answered: Set<ShapeID> = [], taken: [(id: ShapeID, answer: PreparedAnswer)] = []
+        let waiting = pendingStandIns.intersection(answers.keys)
         for (id, answer) in answers {
             if let since, let entry = prepared?.answers[id], entry.answer == answer, !since.contains(id), entry.holds(since) {
                 taken.append((id, entry))
@@ -380,6 +381,11 @@ public final class TopologyIndex {
             moved.formUnion(apply(&work, in: &lookup))
         }
         if !answered.isEmpty { log(answered.union(moved)) }
+        // One that was asked and is answered is told of even where the answer is nothing: it has stopped looking.
+        for id in waiting.subtracting(pendingStandIns) {
+            touched.insert(id)
+            touchedByType[StandingEdge.id, default: []].insert(id)
+        }
         if touched.isEmpty {
             (touched, touchedByType) = before
         } else {

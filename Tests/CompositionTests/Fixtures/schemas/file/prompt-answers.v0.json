@@ -1,0 +1,461 @@
+{
+  "examples": [
+    {
+      "texts": {
+        "any name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 7715"
+      },
+      "turns": {
+        "any name": [
+          {
+            "at": "2026-01-02T03:04:05Z",
+            "carried": [
+              {
+                "file": "B0DB29DE-960A-4075-8D95-10D9EC8D416D",
+                "forced": true,
+                "hidden": true,
+                "home": "181F1F8B-04E8-42D8-8241-B20ED5720B44",
+                "listing": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8005",
+                "path": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 7180",
+                "skill": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3752",
+                "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2124",
+                "tokens": 70,
+                "wasGiven": false
+              }
+            ],
+            "effort": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3505",
+            "filled": {
+              "any name": {
+                "card": "9CF89EDF-368C-47F9-8271-A83025B689E1",
+                "label": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9575",
+                "run": 27,
+                "turn": "5B708E4F-FFC8-44BC-823D-E192996CAD68"
+              }
+            },
+            "from": 32,
+            "message": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 7846",
+            "model": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 4564",
+            "outcome": "failed",
+            "passed": true,
+            "read": [
+              {
+                "file": "FFC5B349-7636-4095-8837-D172FE061F0D",
+                "forced": true,
+                "hidden": true,
+                "home": "6A6FA8F5-E7F7-4BF8-8F98-6236F2701964",
+                "listing": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8229",
+                "path": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 7052",
+                "skill": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 7064",
+                "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 4012",
+                "tokens": 56,
+                "wasGiven": false
+              }
+            ],
+            "reason": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1523",
+            "seconds": 59.5,
+            "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8592"
+          },
+          {
+            "at": "2026-01-02T03:04:05Z",
+            "carried": [
+              {
+                "file": "375A2C50-C4CC-42FB-8E74-D7539B9A4623",
+                "forced": true,
+                "hidden": true,
+                "home": "0F941620-C93C-4DF6-84B3-15E16A2B9FE2",
+                "listing": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 439",
+                "path": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1918",
+                "skill": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1598",
+                "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1302",
+                "tokens": 66,
+                "wasGiven": false
+              }
+            ],
+            "effort": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8019",
+            "filled": {
+              "any name": {
+                "card": "576BC24E-D6E6-4D5F-8CFF-F2D2277DEFE7",
+                "label": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 7165",
+                "run": 9,
+                "turn": "28A4FEAD-5831-46FA-826C-0F1F48B07DD6"
+              }
+            },
+            "from": 66,
+            "message": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 4592",
+            "model": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2282",
+            "outcome": "declined",
+            "passed": true,
+            "read": [
+              {
+                "file": "3879E6CB-9F8F-481B-809C-ED07A5E159C3",
+                "forced": true,
+                "hidden": true,
+                "home": "0D4CD09B-A11A-4716-8999-9838B1576A82",
+                "listing": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3111",
+                "path": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9278",
+                "skill": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9886",
+                "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8070",
+                "tokens": 64,
+                "wasGiven": false
+              }
+            ],
+            "reason": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1377",
+            "seconds": 77.5,
+            "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5782"
+          },
+          {
+            "at": "2026-01-02T03:04:05Z",
+            "carried": [
+              {
+                "file": "AD51E845-028D-4036-86E1-CDB28DDBAAA2",
+                "forced": true,
+                "hidden": true,
+                "home": "C0E82656-B7CE-4C77-8252-AA4E8C45BC5F",
+                "listing": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9200",
+                "path": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1159",
+                "skill": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 7869",
+                "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 983",
+                "tokens": 31,
+                "wasGiven": false
+              }
+            ],
+            "effort": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9808",
+            "filled": {
+              "any name": {
+                "card": "F1A0E096-FE4A-405A-868C-654897AD6136",
+                "label": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8642",
+                "run": 32,
+                "turn": "8FEEC4E4-496E-495B-8105-50C498456E83"
+              }
+            },
+            "from": 65,
+            "message": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2803",
+            "model": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 493",
+            "outcome": "cutOff",
+            "passed": true,
+            "read": [
+              {
+                "file": "012967ED-AF36-4AD6-8874-1E4CE3DABAC2",
+                "forced": true,
+                "hidden": true,
+                "home": "6B44A5FA-7C78-4C17-8E12-72D6FAC77F7F",
+                "listing": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 7232",
+                "path": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9047",
+                "skill": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 13",
+                "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8679",
+                "tokens": 19,
+                "wasGiven": false
+              }
+            ],
+            "reason": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3166",
+            "seconds": 78.5,
+            "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3993"
+          },
+          {
+            "at": "2026-01-02T03:04:05Z",
+            "carried": [
+              {
+                "file": "119754FF-B4BD-4CE9-8E8E-55878B6D8B11",
+                "forced": true,
+                "hidden": true,
+                "home": "8C0BA376-88FE-487C-8721-8A92C9086AA8",
+                "listing": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5017",
+                "path": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 4624",
+                "skill": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1244",
+                "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8176",
+                "tokens": 62,
+                "wasGiven": false
+              }
+            ],
+            "effort": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 7285",
+            "filled": {
+              "any name": {
+                "card": "2E5C7A9C-AADA-4375-8D92-A10027CC5C6D",
+                "label": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3899",
+                "run": 87,
+                "turn": "CD3FB35B-FBFC-4AE8-8EF6-45BB78399414"
+              }
+            },
+            "from": 68,
+            "message": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3858",
+            "model": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3016",
+            "outcome": "stopped",
+            "passed": true,
+            "read": [
+              {
+                "file": "601ADCFE-9722-4889-865E-7F27E2248131",
+                "forced": true,
+                "hidden": true,
+                "home": "2DAF2B70-8083-431C-8C50-D7E5695207C8",
+                "listing": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1865",
+                "path": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5408",
+                "skill": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 4380",
+                "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1088",
+                "tokens": 24,
+                "wasGiven": false
+              }
+            ],
+            "reason": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 7799",
+            "seconds": 71.5,
+            "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2204"
+          },
+          {
+            "at": "2026-01-02T03:04:05Z",
+            "carried": [
+              {
+                "file": "A4A6656F-49D0-4744-83FE-BACBF649ED10",
+                "forced": true,
+                "hidden": true,
+                "home": "B28437A4-E20E-48FD-86CD-06EF91754135",
+                "listing": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1186",
+                "path": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9873",
+                "skill": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9907",
+                "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1049",
+                "tokens": 57,
+                "wasGiven": false
+              }
+            ],
+            "effort": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9074",
+            "filled": {
+              "any name": {
+                "card": "5911144B-73B5-4A88-8726-352A0BE85C34",
+                "label": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5384",
+                "run": 14,
+                "turn": "CC4A43ED-18F1-4E01-85C2-4AAC7AEAA709"
+              }
+            },
+            "from": 67,
+            "message": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2069",
+            "model": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1227",
+            "outcome": "finished",
+            "passed": true,
+            "read": [
+              {
+                "file": "040E0678-13AC-47E4-8FEF-E49BB71F26B0",
+                "forced": true,
+                "hidden": true,
+                "home": "650BD8A8-C10A-489D-8FD2-436B48390455",
+                "listing": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2594",
+                "path": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8161",
+                "skill": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9395",
+                "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1353",
+                "tokens": 39,
+                "wasGiven": false
+              }
+            ],
+            "reason": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9588",
+            "seconds": 72.5,
+            "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 415"
+          }
+        ]
+      }
+    }
+  ],
+  "schema": {
+    "$defs": {
+      "core.part-id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "core.shape-id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "texts": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "default": {},
+        "type": "object"
+      },
+      "turns": {
+        "additionalProperties": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "carried": {
+                "default": [],
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "file": {
+                      "$ref": "#/$defs/core.shape-id"
+                    },
+                    "forced": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "hidden": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "home": {
+                      "$ref": "#/$defs/core.shape-id"
+                    },
+                    "listing": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "skill": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "tokens": {
+                      "default": 0,
+                      "type": "integer"
+                    },
+                    "wasGiven": {
+                      "default": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["path"],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "effort": {
+                "default": "",
+                "type": "string"
+              },
+              "filled": {
+                "additionalProperties": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "card": {
+                      "$ref": "#/$defs/core.shape-id"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "run": {
+                      "type": "integer"
+                    },
+                    "turn": {
+                      "$ref": "#/$defs/core.part-id"
+                    }
+                  },
+                  "required": ["card", "label"],
+                  "type": "object"
+                },
+                "default": {},
+                "type": "object"
+              },
+              "from": {
+                "default": 0,
+                "type": "integer"
+              },
+              "message": {
+                "default": "",
+                "type": "string"
+              },
+              "model": {
+                "default": "",
+                "type": "string"
+              },
+              "outcome": {
+                "default": "finished",
+                "oneOf": [
+                  {
+                    "const": "finished"
+                  },
+                  {
+                    "const": "stopped"
+                  },
+                  {
+                    "const": "cutOff"
+                  },
+                  {
+                    "const": "declined"
+                  },
+                  {
+                    "const": "failed"
+                  }
+                ],
+                "type": "string"
+              },
+              "passed": {
+                "default": false,
+                "type": "boolean"
+              },
+              "read": {
+                "default": [],
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "file": {
+                      "$ref": "#/$defs/core.shape-id"
+                    },
+                    "forced": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "hidden": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "home": {
+                      "$ref": "#/$defs/core.shape-id"
+                    },
+                    "listing": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "skill": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "tokens": {
+                      "default": 0,
+                      "type": "integer"
+                    },
+                    "wasGiven": {
+                      "default": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["path"],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "reason": {
+                "default": "",
+                "type": "string"
+              },
+              "seconds": {
+                "default": 0,
+                "type": "number"
+              },
+              "text": {
+                "default": "",
+                "type": "string"
+              }
+            },
+            "required": ["at"],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "default": {},
+        "type": "object"
+      }
+    },
+    "type": "object"
+  },
+  "steps": []
+}

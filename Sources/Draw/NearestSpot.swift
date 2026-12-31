@@ -99,9 +99,9 @@ private struct NearestSpots {
         holders = surroundings.grid.obstacles(in: target).filter {
             $0.id != own && shapes.indices.contains($0.id) && registry.isContainer(shapes[$0.id]) && (within.contains(shapes[$0.id].id) || $0.rect.contains(target))
         }.sorted { $0.rect.width * $0.rect.height < $1.rect.width * $1.rect.height }.map { holder in
-            let rect = holder.rect
-            let margin = min(target.minX - rect.minX, target.minY - rect.minY, rect.maxX - target.maxX, rect.maxY - target.maxY)
-            let inset = min(Self.across, max(Surroundings.leastInset, margin)), room = rect.insetBy(dx: inset, dy: inset)
+            let rect = holder.rect, inner = registry.contentRoom(of: shapes[holder.id]) ?? rect
+            let margin = min(target.minX - inner.minX, target.minY - inner.minY, inner.maxX - target.maxX, inner.maxY - target.maxY)
+            let inset = min(Self.across, max(Surroundings.leastInset, margin)), room = inner.insetBy(dx: inset, dy: inset)
             return Holder(id: holder.id, shape: shapes[holder.id].id, rect: rect, room: room.isNull || reading.isReadOnly(shapes[holder.id]) ? nil : room)
         }
     }

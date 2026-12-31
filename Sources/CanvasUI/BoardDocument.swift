@@ -68,6 +68,7 @@ public final class BoardViewState {
 /// or is undone, takes its change back; one redone puts it back. So undoing to what was saved reads
 /// unedited, and undoing past it edited. Text's own undo (a field, a note being typed into) is the
 /// board's window's (`BoardWindow`), and isn't counted: what the typing wrote is the board's step.
+/// A file value Undo leaves alone (`FileProperty.isUndone`) marks it edited until it's saved, whatever is undone.
 ///
 /// A save closes the step under way (`breakStep`), so what's typed after it is a step of its own that
 /// the save didn't see, and undo goes back to exactly what was saved. A periodic autosave during a
@@ -110,6 +111,10 @@ public final class BoardDocument: NSDocument {
     /// An autosave that can wait, waits: a press is under way, or a key is held whose repeats are
     /// part of its step, each with changes.
     private var autosaveWaits: Bool { editor.undoHistory.isPressing || editor.undoHistory.isKeyHolding }
+
+    /// How often a value Undo leaves alone was written (`UndoEvent.keptOutside`): in all, by the time the save under way took the file,
+    /// and by the time the last one that finished did.
+    private var valueWrites = (made: 0, taken: 0, saved: 0)
 
     /// What a save is to write, taken on the main actor as the save takes its change count and read by the
     /// thread that writes (`data(ofType:)`), which takes it out: the file as it was then, or that the
@@ -159,8 +164,11 @@ public final class BoardDocument: NSDocument {
     private func historyDidChange(_ event: UndoEvent) {
         switch event {
         case .began: updateChangeCount(.changeDone)
-        case .discarded, .undid: updateChangeCount(.changeUndone)
-        case .redid: updateChangeCount(.changeRedone)
+        case .discarded, .undid: updateChangeCount(holdsUnsavedValue ? .changeDone : .changeUndone)
+        case .redid: updateChangeCount(holdsUnsavedValue ? .changeDone : .changeRedone)
+        case .keptOutside:
+            valueWrites.made += 1
+            updateChangeCount(.changeDone)
         case .cameFromOutside:
             // Saved as an edit is, and nobody is asked about it: a board with no file, or one that can't be written, does without.
             if fileURL != nil, !isInViewingMode, let discardable = NSDocument.ChangeType(rawValue: NSDocument.ChangeType.changeDone.rawValue | NSDocument.ChangeType.changeDiscardable.rawValue) {
@@ -172,6 +180,40 @@ public final class BoardDocument: NSDocument {
             autosaveWaited = false
             scheduleAutosaving()
         }
+    }
+
+    /// A value Undo leaves alone was written and isn't saved: no undo or redo comes back to what was saved, so each counts as another
+    /// change, never as one taken back (saved, written, then a step from before the save undone would count to nothing).
+    private var holdsUnsavedValue: Bool { valueWrites.made != valueWrites.saved }
+
+    public override func updateChangeCount(_ change: NSDocument.ChangeType) {
+        super.updateChangeCount(change)
+        if change == .changeCleared { valueWrites.saved = valueWrites.made }
+    }
+
+    /// A save is over: what it took is saved, and what was written as it was encoded isn't.
+    public override func updateChangeCount(withToken token: Any, for saveOperation: NSDocument.SaveOperationType) {
+        super.updateChangeCount(withToken: token, for: saveOperation)
+        if saveOperation != .autosaveElsewhereOperation { valueWrites.saved = valueWrites.taken }
+    }
+
+    /// Where the file is: set by NSDocument as it opens, first saves, saves as, and as the file is moved or renamed, which
+    /// the editor is told (`CanvasEditor.fileURL`). Set off the main thread, it is told on it.
+    public nonisolated override var fileURL: URL? {
+        get { super.fileURL }
+        set {
+            super.fileURL = newValue
+            if Thread.isMainThread {
+                MainActor.assumeIsolated { noteLocation() }
+            } else {
+                Task { @MainActor [weak self] in self?.noteLocation() }
+            }
+        }
+    }
+
+    /// Nothing while an earlier version is browsed: what that shows is no file of anyone's.
+    private func noteLocation() {
+        editor.fileLocationDidChange(to: isInViewingMode ? nil : fileURL)
     }
 
     public nonisolated override class var autosavesInPlace: Bool { true }
@@ -269,6 +311,7 @@ public final class BoardDocument: NSDocument {
     public override func changeCountToken(for saveOperation: NSDocument.SaveOperationType) -> Any {
         let next = begin(implicitlyCancellable: autosavingIsImplicitlyCancellable)
         saving.withLock { $0 = next }
+        valueWrites.taken = valueWrites.made
         return super.changeCountToken(for: saveOperation)
     }
 
@@ -368,6 +411,8 @@ public final class BoardDocument: NSDocument {
     /// so the zoom it opens at isn't a change of zoom to show. A file with something in it that this Mac remembers no view of opens fitted into
     /// the window, as its other boards do the first time they are shown.
     public override func makeWindowControllers() {
+        // Whether this is a version being browsed may be said after where it is.
+        noteLocation()
         let saved = fileURL.flatMap { viewMemory.recall(for: $0) }
         if let saved {
             editor.camera = saved.camera

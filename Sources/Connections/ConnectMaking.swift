@@ -25,6 +25,8 @@ public struct ConnectMaking {
     /// `orders`), or a call written out (`Order.create`). It then comes before what only says them, unless they are the beginnings of
     /// longer words there (`Pay` of `PaymentsGateway`), which is a search.
     public var isWhole = false
+    /// Whether a drag let go on nothing makes it at once, with no list, where it's the only thing there is to make.
+    public var isMadeAtOnce = false
     /// How far from what it's joined to a shape made stands (nil: `PlacingStyle.pillReach`): further where the connection says words.
     public var reach: CGFloat?
     /// Whether a shape made belongs with the one it's joined to (the next state of a machine): it stays in what holds that one, which
@@ -43,13 +45,14 @@ public struct ConnectMaking {
     }
 
     public init(title: String, detail: String? = nil, symbol: String? = nil, step: String, made: Made, isWhole: Bool = false,
-                goesOn: (@MainActor (ConnectEnd, CanvasEditor) -> Void)? = nil) {
+                isMadeAtOnce: Bool = false, goesOn: (@MainActor (ConnectEnd, CanvasEditor) -> Void)? = nil) {
         self.title = title
         self.detail = detail
         self.symbol = symbol
         self.step = step
         self.made = made
         self.isWhole = isWhole
+        self.isMadeAtOnce = isMadeAtOnce
         self.goesOn = goesOn
     }
 }
@@ -111,6 +114,14 @@ extension ShapeRegistrar {
     }
 }
 
+extension PluginRegistrar {
+    /// The same for a kind another plugin registers (`ShapeRegistrar.connectMakings`): what joins a shape of it may be another plugin's to say.
+    /// Switched off with this plugin's kit, not the kind's.
+    public mutating func connectMakings<P: ShapeProps>(_: P.Type, _ makings: @escaping @MainActor (_ words: String, _ from: ConnectEnd, CanvasEditor) -> [ConnectMaking]) {
+        contribute(ConnectMakingsContribution(called: { _, _, _ in nil }, makings: makings), to: ConnectMakings.self, for: .kind(P.kind))
+    }
+}
+
 extension CanvasEditor {
     /// What can be made from `source`, for the words typed: its kind's, while the kit it's in is on and the board takes shapes.
     func connectMakings(_ words: String, from source: ConnectEnd) -> [ConnectMaking] {
@@ -131,14 +142,18 @@ extension CanvasEditor {
 
     /// A connection drawn from a port, let go on nothing at `point` (world units): ⌘L's list opens there, where something could be
     /// made for what it starts from, with the connection, as it was drawn (`drawn`, no shape of the board), still shown until the list
-    /// closes. Let go near where it was pressed, inside the shape it starts from (a database's own room) or on one it can't end on, it's a
+    /// closes; or, where the one thing there is to make says so (`ConnectMaking.isMadeAtOnce`), it's made there with no list.
+    /// Let go near where it was pressed, inside the shape it starts from (a database's own room) or on one it can't end on, it's a
     /// drag given up: nothing, as for a kind nothing is made for.
     public func connectionLetGo(_ connection: Connection, drawn: AnyShapeRecord, at point: CGPoint) {
         guard let picker = connectPicker, makesFromConnections(connection.shape),
               hypot(point.x - connection.origin.x, point.y - connection.origin.y) * camera.zoom >= ConnectionsStyle.letGoReach,
               shapeContext.geometry(of: connection.shape)?.bounds.contains(point) != true,
               shape(at: point, where: { !self.registry.isContainer($0) }) == nil else { return }
-        picker.open(on: ConnectEnd(connection.shape, part: connection.part), letGo: ConnectLetGo(point: point, drawn: drawn))
+        let source = asJoined(ConnectEnd(connection.shape, part: connection.part))
+        let makings = connectMakings("", from: source)
+        if makings.count == 1, let only = makings.first, only.isMadeAtOnce { return picker.make(only, from: source, letGo: point) }
+        picker.open(on: source, letGo: ConnectLetGo(point: point, drawn: drawn))
     }
 }
 
@@ -154,7 +169,9 @@ extension CanvasEditor {
     /// Makes `making` and joins `source` to it, one step of its name: a shape beside the row or shape it's joined from, level with it
     /// (`Surroundings.landing(joinedFrom:of:meeting:)`), or, for a drag let go, where that was; a row in its shape. Nothing is made
     /// where the connection can't be: the step comes to nothing, and what refused shakes. What it made, the connection's end there.
-    func make(_ making: ConnectMaking, from source: ConnectEnd, letGo: CGPoint? = nil) -> ConnectEnd? {
+    /// Public for a plugin whose menu makes what its kind's ports make (an answer kept as a note).
+    @discardableResult
+    public func make(_ making: ConnectMaking, from source: ConnectEnd, letGo: CGPoint? = nil) -> ConnectEnd? {
         let source = asJoined(source)
         switch making.made {
         case .row(let row, let shape, let adding):
@@ -183,7 +200,7 @@ extension CanvasEditor {
                 let end = ConnectEnd(made, part: row)
                 guard case .plan(let plan) = connectPlan(from: source, to: end), connect(plan.from, to: plan.to, plan: plan) != nil else {
                     // Nothing joins it: the board is as it was.
-                    transact { $0.delete([made]) }
+                    transact { $0.takeBack([made]) }
                     putBack()
                     return nil
                 }
@@ -197,7 +214,7 @@ extension CanvasEditor {
 
     /// Grows `holder` to hold `rect` as far in from its edges as the shape `near` in it is.
     private func grow(_ holder: ShapeID, toHold rect: CGRect, asFarInAs near: ShapeID) {
-        guard let edge = document[holder]?.box, let bounds = shapeContext.geometry(of: near)?.bounds else { return }
+        guard let edge = document[holder].flatMap(registry.contentRoom), let bounds = shapeContext.geometry(of: near)?.bounds else { return }
         let inset = min(bounds.minX - edge.minX, bounds.minY - edge.minY, edge.maxX - bounds.maxX, edge.maxY - bounds.maxY)
         transact { _ = $0.grow(holder, toHold: rect, inset: min(max(inset, ConnectionsStyle.leastHeldInset), ConnectionsStyle.mostHeldInset)) }
     }

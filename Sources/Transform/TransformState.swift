@@ -85,7 +85,7 @@ public final class TransformState {
         for id in ids {
             let document = transaction.document
             guard let record = document[id], let box = transaction.shapes.frame(of: record), let container = document.container(of: record, containingKinds: kinds),
-                  let edge = document[container]?.box else { continue }
+                  let edge = document[container].flatMap(transaction.shapes.registry.contentRoom) else { continue }
             let kept = Settlement.kept(box, inside: edge)
             let shift = CGPoint(x: kept.minX - box.minX, y: kept.minY - box.minY)
             guard shift != .zero else { continue }

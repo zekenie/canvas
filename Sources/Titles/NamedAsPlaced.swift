@@ -1,4 +1,5 @@
 import Adornments
+import AppKit
 import Canvas
 import CoreGraphics
 
@@ -20,12 +21,18 @@ public protocol NamedAsPlaced: Editable where Props: BoxShapeProps {
     /// What one is called: its field is "Frame name" to VoiceOver, it says "Untitled Frame", dimmed, where its pill or its tab has
     /// no placeholder of its own, and the step that names one again is "Rename Frame".
     var kindName: String { get }
+    /// What typing `typed` leaves in the field, for a kind whose names have a shape they're held to as they're typed. By default all of it.
+    func fixedName(_ typed: String) -> String
+    /// What follows the name of a shape being left, by how typing ended. By default nothing.
+    @MainActor func didName(_ ending: TitleField.Ending, context: EditContext<Props>)
     /// Whether Escape with no name typed takes away a shape just put down that holds nothing (`EditContext.endTakingBack`): one that
     /// a stray drag may make (a block on a day's hours). Default false: it stays, with no name.
     func isTakenBack(_ shape: ShapeRecord<Props>) -> Bool
 }
 
 extension NamedAsPlaced {
+    public func fixedName(_ typed: String) -> String { typed }
+    public func didName(_ ending: TitleField.Ending, context: EditContext<Props>) {}
     public var opensByEditing: Bool { false }
     public func isTakenBack(_ shape: ShapeRecord<Props>) -> Bool { false }
     /// Its field goes where its pill or its tab is, which only the board shown draws.
@@ -51,14 +58,22 @@ extension NamedAsPlaced {
             if let field { context.keepInView(field.chipRect, skippingNudges: true) }
         }
         field.typed = { [weak field] text in
-            let title = TitleProperty.folded(text)
+            let fixed = fixedName(text)
+            // The caret stays after what's before it, and what an input method is still composing is left to it.
+            if let view = field?.field, fixed != text, !view.hasMarkedText() {
+                let before = fixedName((text as NSString).substring(to: min(view.selectedRange().location, text.utf16.count)))
+                view.string = fixed
+                view.setSelectedRange(NSRange(location: min(before.utf16.count, fixed.utf16.count), length: 0))
+            }
+            let title = TitleProperty.folded(fixed)
             // A change that changes nothing (the same blank twice) is no step.
-            if context.shape?[TitleProperty.self] != title { context.transact { $0.update(id) { $0[TitleProperty.self] = title } } }
+            if context.shape?[TitleProperty.self] != title { context.transact(editingStepName) { $0.update(id) { $0[TitleProperty.self] = title } } }
             if let field { context.keepInView(field.chipRect) }
         }
         field.finished = { ending in
-            guard ending == .escape, let shape = context.shape, shape[TitleProperty.self] == nil, isTakenBack(shape) else { return context.end() }
-            context.endTakingBack()
+            if ending == .escape, let shape = context.shape, shape[TitleProperty.self] == nil, isTakenBack(shape) { return context.endTakingBack() }
+            context.end()
+            didName(ending, context: context)
         }
         return EditingView(view: field, firstResponder: field.field)
     }

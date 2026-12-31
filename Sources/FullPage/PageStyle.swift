@@ -63,6 +63,8 @@ public enum PageStyle {
     static let partHeight: CGFloat = 26
     static let matchHeight: CGFloat = 24
     static let groupHeight: CGFloat = 30
+    /// Over a part of no group that follows a group's.
+    static let apartGap: CGFloat = 8
     /// A group's words sit nearer its rows than the ones above it.
     static let groupMiddle: CGFloat = 17
     static let indent: CGFloat = 14

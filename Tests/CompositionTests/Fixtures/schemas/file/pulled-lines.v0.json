@@ -1,0 +1,65 @@
+{
+  "examples": [
+    {
+      "pulls": [
+        {
+          "id": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6578",
+          "lines": [
+            {
+              "source": "5C942044-EACB-4379-8224-8678087A7961",
+              "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 283"
+            }
+          ],
+          "page": "41E20438-25F9-44D4-8352-C4E17B5A4EA0"
+        }
+      ]
+    }
+  ],
+  "schema": {
+    "$defs": {
+      "core.shape-id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "pulls": {
+        "default": [],
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "lines": {
+              "default": [],
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "source": {
+                    "$ref": "#/$defs/core.shape-id"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": ["text"],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "page": {
+              "$ref": "#/$defs/core.shape-id"
+            }
+          },
+          "required": ["page", "id"],
+          "type": "object"
+        },
+        "type": "array"
+      }
+    },
+    "type": "object"
+  },
+  "steps": []
+}

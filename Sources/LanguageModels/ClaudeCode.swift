@@ -20,12 +20,16 @@ public struct ClaudeCode: Sendable {
     /// The app's Claude Code configuration (`CLAUDE_CONFIG_DIR` for every run): its sign-in, its
     /// settings, what Claude Code caches. Never the person's own (`~/.claude`).
     public let configDirectory: URL
+    /// Where each run that may read files gets a folder of its own (`ClaudeCodeStream`), made for it
+    /// and removed after.
+    public let runsDirectory: URL
 
-    /// The program at `executable`, configured in `configDirectory` (tests give a script and a
-    /// temporary directory).
-    public init(executable: URL, configDirectory: URL) {
+    /// The program at `executable`, configured in `configDirectory` (tests give a script and
+    /// temporary directories).
+    public init(executable: URL, configDirectory: URL, runsDirectory: URL = ClaudeCode.standardRunsDirectory) {
         locate = { _ in FileManager.default.isExecutableFile(atPath: executable.path) ? executable : nil }
         self.configDirectory = configDirectory
+        self.runsDirectory = runsDirectory
     }
 
     /// The person's program, found as their login shell finds it, else where Claude Code's
@@ -40,9 +44,15 @@ public struct ClaudeCode: Sendable {
         AnthropicKeyStore.standard.url.deletingLastPathComponent().appending(path: "claude-code", directoryHint: .isDirectory)
     }
 
+    /// Under the empty directory every run runs in, so outside the person's home.
+    public static var standardRunsDirectory: URL {
+        FileManager.default.temporaryDirectory.appending(path: "InfiniteCanvas-ClaudeCode/runs", directoryHint: .isDirectory)
+    }
+
     init(locator: ProgramLocator, configDirectory: URL) {
         locate = { locator.find(lookingAgain: $0) }
         self.configDirectory = configDirectory
+        runsDirectory = Self.standardRunsDirectory
     }
 
     /// The program; nil when it isn't installed, or wasn't a moment ago (a model's call on every
@@ -120,15 +130,18 @@ public struct ClaudeCode: Sendable {
 
     // MARK: Running it
 
-    /// Runs `executable` with `arguments` in an empty directory, with the app's folder and its
-    /// environment (`environment(for:extra:)`), `input` on its standard input; stopped when the
-    /// task asking is cancelled or `timeout` passes.
-    func run(_ executable: URL, _ arguments: [String], input: Data = Data(), extra: [String: String] = [:],
-             timeout: TimeInterval) async throws(ProgramFailure) -> ProgramOutput {
+    /// Runs `executable` with `arguments` in `directory` (an empty one when nil), with the app's
+    /// folder and its environment (`environment(for:extra:)`), `input` on its standard input;
+    /// stopped when the task asking is cancelled or `timeout` passes, or it writes nothing for
+    /// `idleTimeout`; `onOutput` hears what it writes as it comes (`Program.run`).
+    func run(_ executable: URL, _ arguments: [String], input: Data = Data(), extra: [String: String] = [:], directory: URL? = nil,
+             timeout: TimeInterval, idleTimeout: TimeInterval? = nil,
+             onOutput: (@Sendable (Data) -> Void)? = nil) async throws(ProgramFailure) -> ProgramOutput {
         try? FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true,
                                                  attributes: [.posixPermissions: 0o700])
         return try await Program.run(executable, arguments, input: input, environment: environment(for: executable, extra: extra),
-                                        directory: Self.workingDirectory(), timeout: timeout)
+                                        directory: directory ?? Self.workingDirectory(), timeout: timeout, idleTimeout: idleTimeout,
+                                        onOutput: onOutput)
     }
 
     /// The variables `claude` gets from the app's own environment: who and where the person is,
@@ -205,11 +218,14 @@ public struct ClaudeCodeAccount: Equatable, Sendable {
     }
 }
 
-/// How many `claude -p` the app runs at once, at most: a type's sync over many notes asks many
-/// questions together, and each is a program of its own on the person's machine. A call waits its
-/// turn here, and waiting is cancellable.
-public actor ClaudeCodeTurns {
-    public static let shared = ClaudeCodeTurns(limit: 4)
+/// How many model calls of a sort go at once, at most, the rest waiting their turn, which is
+/// cancellable. `shared` is Claude Code's `respond`: a type's sync over many notes asks many
+/// questions together, and each is a program of its own on the person's machine. `runs` is for the
+/// long ones a person starts and watches (`stream`, which takes no turn itself), counted apart, so
+/// the app's own questions never hold them up unseen.
+public actor ModelTurns {
+    public static let shared = ModelTurns(limit: 4)
+    public static let runs = ModelTurns(limit: 4)
 
     public let limit: Int
     private var running = 0
@@ -218,7 +234,7 @@ public actor ClaudeCodeTurns {
     public init(limit: Int) { self.limit = limit }
 
     /// Waits for a turn: true once it has one, false if the task asking was cancelled first.
-    func take() async -> Bool {
+    public func take() async -> Bool {
         if Task.isCancelled { return false }
         if running < limit {
             running += 1
@@ -235,7 +251,7 @@ public actor ClaudeCodeTurns {
     }
 
     /// Ends a turn taken, handing it to the next waiting.
-    func done() {
+    public func done() {
         if waiting.isEmpty {
             running -= 1
         } else {

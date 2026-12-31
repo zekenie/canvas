@@ -68,6 +68,25 @@ private let area = CGRect(x: 100, y: 100, width: 100, height: 60)
 @MainActor let slashBarTests = Suite("The command bar", [
     // MARK: Opening
 
+    test("choices read late fill an open list, the row picked staying picked") {
+        let late = LateChoices()
+        let rig = try BarRig(targets: false, more: [LatePlugin(late: late)])
+        rig.slash()
+        rig.window.type("fetch ")
+        expectEqual(rig.choices, ["New"])
+        late.rows = ["New", "Alpha", "Beta"]
+        rig.editor.slashCommands?.choicesDidChange()
+        expectEqual(rig.choices, ["New", "Alpha", "Beta"])
+        rig.typing?.choices?.moveHighlight(by: 1)
+        expectEqual(rig.typing?.choices?.highlightedChoice?.title, "Alpha")
+        late.rows = ["New", "Aardvark", "Alpha", "Beta"]
+        rig.editor.slashCommands?.choicesDidChange()
+        expectEqual(rig.typing?.choices?.highlightedChoice?.title, "Alpha")
+        rig.window.pressEscape()
+        rig.editor.slashCommands?.choicesDidChange()
+        expect(rig.typing == nil || rig.choices.isEmpty)
+    },
+
     test("/ with a card selected opens the bar under it, 4 points below its outline, left edges together, its field with the keyboard and a / listing what the card offers") {
         let rig = try BarRig(targets: false)
         let card = rig.card()
@@ -671,3 +690,16 @@ private let area = CGRect(x: 100, y: 100, width: 100, height: 60)
     },
 
 ])
+
+@MainActor private final class LateChoices { var rows = ["New"] }
+
+private struct LatePlugin: CanvasPlugin {
+    let id: PluginID = "late-choices"
+    let late: LateChoices
+
+    func register(into registrar: inout PluginRegistrar) {
+        let late = late
+        registrar.selectionSlashCommand(.choosing("fetch", argument: "which", when: { _, _ in true },
+                                                  choices: { _, _ in late.rows.map { SlashChoice($0, title: $0) } }) { _, _, _ in })
+    }
+}

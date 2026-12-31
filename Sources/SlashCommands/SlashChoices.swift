@@ -65,7 +65,7 @@ public final class SlashChoicePicker {
     public private(set) var nameRange: NSRange
     /// Where what's typed begins: after the space that follows the name.
     public let start: Int
-    private let choices: [SlashChoice]
+    private var choices: [SlashChoice]
 
     init(offering command: OfferedSlashCommand, nameRange: NSRange, start: Int) {
         self.command = command
@@ -130,6 +130,14 @@ public final class SlashChoicePicker {
             }
         list.setRows(rows, highlighting: lit)
         if query.isEmpty, let preferred = listed.firstIndex(where: \.isPreferred) { list.highlight(row: preferred) }
+    }
+
+    /// Asks the choices again, the highlight staying on the choice it was on.
+    func relist() {
+        let picked = highlightedChoice?.id
+        choices = command.choices()
+        setRows(for: query)
+        if let picked, let found = listed.firstIndex(where: { $0.id == picked }) { list.highlight(row: found) }
     }
 
     /// Highlights a row (the pointer's over it).

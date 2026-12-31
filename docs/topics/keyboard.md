@@ -24,7 +24,9 @@ In the guide, `docs/plugin-system.md`: [Keyboard shortcuts](../plugin-system.md#
   command key shares (FormulaFaces' `=`: Add Value runs before Zoom In while one shape that takes a value is selected,
   and the key goes on to zoom when no command can run;
   References' ⌘↓: Go to Original runs before Open Selection, of a reference with somewhere to go;
-  the joined key must run commands already, or the registry refuses it, and it claims no chord),
+  it claims no chord),
+  the joined key being a command's or a custom one (⌘.'s Cancel, which a command takes while it can run, the key doing what it did otherwise);
+  a tool's or a held key's is refused,
   and `registrar.shortcut(chord, "Title", forCommands: [...])` for one key that runs the first of several commands that can (Locking's ⇧L, `[.lock, .unlock]`,
   never both possible: each command's items show the key, and the Keyboard Shortcuts window lists one row under the title said, "Lock or Unlock",
   filed as the first command) (Keyboard gives the core's Hand H, Space held its pan (`registrar.shortcut(chord, "Title", whileHeld:released:)`: down,

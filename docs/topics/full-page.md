@@ -22,13 +22,17 @@ The design is the owner's doc "Full page view" (https://claude.ai/artifact/89pan
 - **FullPage** (`Sources/FullPage`, platform, a surface, on Adornments, Canvas, Chrome, Keyboard, Palette, Selection and TextEditing; `FullPagePlugin`,
   id `full-page`) knows no kind and no trait.
 - **What a kind gives** (`FullPage.swift`): a `DetailPage`, by `x.fullPage(page)`.
-  `parts(of:in:)` are its `PagePart`s, a row of the list each: an id, a `PageLabel` (a chip and words, and what VoiceOver reads), a group, a depth,
-  and `searchText`, what the filter finds it by besides.
+  `parts(of:in:)` are its `PagePart`s, a row of the list each: an id, a `PageLabel` (a chip and words, a count at the row's end, and what VoiceOver
+  reads), a group, a depth, and `searchText`, what the filter finds it by besides.
+  A part of no group after a group's parts stands apart from it.
   A part's label and search text are autoclosures, worked out once and only when asked: a page of thousands says few of them.
   `makeBody(of:in:)` is the view of its contents, a `PageBody`: `reveal`, `focus`, `mark` (the filter's words), `refresh(_:)`, `spot` and `go(to:)`,
   `onPartAtTop` and `keyboardEntry`.
+  A body whose column of words doesn't start at the page's own inset (`PageStyle.inset(in:)`) says where it does (`leading(in:)`),
+  and the header starts there too.
   `apply(_:to:in:)` does what the list asks (a `PageListEdit`: delete, move, add), `summary` is what VoiceOver says it holds,
-  and `startingPart` the part the person was at on the board; those three have defaults.
+  `startingPart` the part the person was at on the board, and `title` what the title bar and a Back button to it call it where the shape's name won't do
+  (a prompt that has run: "commit-message run"); those four have defaults.
 - **The point** is `DetailPages` (keyed, one a kind, switched with its kit: `KitSwitched`), read through the editor;
   `ShapeCapability.fullPage` is the kinds that have one.
   A `DetailPageContribution` finds its page in the registry, so another module's sugar can make one of what the kind gave it (LineRows' `fullPage()`),
@@ -41,7 +45,13 @@ The design is the owner's doc "Full page view" (https://claude.ai/artifact/89pan
   (`reached`), which is shown where it was done; what an agent did on the board while the page showed counts as elsewhere.
   A deleted shape's page says so, with the way back (`PageGoneView`), and is itself again, at the same spot, if the shape comes back.
   It offers Undo only while the step that deleted the shape is the last one, and an undo that doesn't bring it back leaves for the board.
+  What else that step commits as it closes (a link that pointed at the shape, written without it) is no other step (`followRemovingStep`).
   Nothing of it is saved: a file reopens on its board.
+- **A page whose parts come from outside the file** (an answer being written) isn't heard of by a commit: its kind calls
+  `editor.pages?.partsDidChange(of:)`, and where that shape's page shows, its name, chips and list are read again, the part picked and the place kept, and
+  the summary is announced if it is another than the one last said.
+  It may be called from a service hearing a change (it waits for `onceSettled`).
+  The contents aren't told (`PageBody.refresh` is a commit's): the kind keeps its own view up through `editor.pages?.contents`.
 - **The window** is told by the host slot `registrar.hostPage(isShown:showsList:setShowsList:keyboardEntry:)` ([host slots](host-slots.md)):
   `BoardChrome` shows the page over everything, with the canvas out of sight under it, and `editor.isBoardCovered` is true.
   A key or the menu bar then runs only a command declared `whileCovered: true`: Undo and Redo, Back and Forward, and Find….
@@ -50,6 +60,7 @@ The design is the owner's doc "Full page view" (https://claude.ai/artifact/89pan
 - **Back** is Selection's: `registrar.navigationPlace(current:leave:)` makes a page a place, so opening one, following a link and going back are each one step
   ([selection](selection.md)).
   The page goes back to the spot it was at, the board to its camera and selection.
+  A body that says where its words are typed in (`PageSpot.typing`) has the keyboard there again, by `focus`; else the list has it.
   A link to a part of the page it is on is a step too (`Page.jump`): ⌘[ returns to the link.
   The back button and Escape in the list go past those, straight to where the page was opened from.
 - **Words being typed** are written before the page goes, however it goes: `finishTyping` takes the keyboard out of the contents as it is left, before another

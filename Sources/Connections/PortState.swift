@@ -36,6 +36,8 @@ final class PortState {
     let connector: ConnectorContribution?
     let kinds: [ShapeKind: KindPorts]
     let colors: [ChannelID: NSColor]
+    /// The kinds whose dots may show at rest.
+    let restingKinds: Set<ShapeKind>
     /// The shape whose dots show: the one with ports the pointer is over, or last was, while it's
     /// still within reach of them.
     private(set) var host: ShapeID? {
@@ -63,6 +65,7 @@ final class PortState {
         connector = registry.connector
         kinds = KindPorts.table(in: registry)
         colors = Dictionary(registry.contributions(to: Channels.self).map { ($0.value.id, $0.value.color) }) { first, _ in first }
+        restingKinds = Set(kinds.filter { $0.value.showsAtRest != nil }.keys)
     }
 
     // MARK: Where a connection ends
@@ -199,6 +202,12 @@ final class PortState {
         return connector.canConnect(id, editor.shapeContext)
     }
 
+    /// Whether a shape's dots show now with no pointer near.
+    func showsAtRest(_ id: ShapeID) -> Bool {
+        guard let record = editor.document[id], restingKinds.contains(record.kind), hasDots(id) else { return false }
+        return kinds[record.kind]?.showsAtRest?(id, editor) == true
+    }
+
     /// A shape's dots, in the order of `PortSide.allCases`, with their centers in world units: just
     /// outside the middle of each side of its bounds, `PortStyle.offset` view points out; then, for `part` (a row shown,
     /// with dots on its rows), one just outside each end of it, left then right. A shape with dots on its rows has its own
@@ -207,8 +216,9 @@ final class PortState {
     func dots(of id: ShapeID, part: PartID? = nil) -> [PlacedDot] {
         guard let record = editor.document[id], let ports = ports(of: record), let bounds = bounds(of: id),
               let geometry = editor.shapeContext.geometry(of: id) else { return [] }
-        let out = PortStyle.offset / editor.camera.zoom, hasRows = !ports.partDots.isEmpty
+        let out = PortStyle.offset / editor.camera.zoom, hasRows = ports.hasPartDots
         let own = hasRows ? wholeRow(of: record) : nil
+        let part = part ?? (ports.joinsAtParts ? restingPart(of: geometry) : nil)
         var placed: [PlacedDot] = PortSide.allCases.compactMap { side in
             guard ports.dots[side] != nil else { return nil }
             var edge = middle(of: side, of: bounds)
@@ -219,13 +229,16 @@ final class PortState {
             return PlacedDot(dot: PortDot(shape: id, side: side, part: own), center: Self.out(from: edge, on: side, by: out), edge: edge)
         }
         if let part = part ?? own, hasRows, let frame = geometry.parts.frame(part), frame.isShown {
-            for side in [PortSide.left, .right] {
+            for side in [PortSide.left, .right] where !ports.partDots.isEmpty || ports.dots[side] != nil {
                 let edge = middle(of: side, of: frame.rect)
                 placed.append(PlacedDot(dot: PortDot(shape: id, side: side, part: part), center: Self.out(from: edge, on: side, by: out), edge: edge))
             }
         }
         return placed
     }
+
+    /// The part whose dots a shape that is joined at its parts shows with no pointer on any: its last.
+    private func restingPart(of geometry: ShapeGeometry) -> PartID? { geometry.parts.shownFrames.last(where: \.isConnectable)?.id }
 
     /// The row a shape is all of (an endpoint taken out of its API); nil for any other.
     private func wholeRow(of record: AnyShapeRecord) -> PartID? {
@@ -247,7 +260,7 @@ final class PortState {
     /// band as wide as the shape and a dot's reach on each side; nil for a shape with no dots on its rows, or none there. A shape
     /// that is all its one row is that row wherever the point is.
     func part(of id: ShapeID, atViewPoint point: CGPoint) -> PartID? {
-        guard let record = editor.document[id], ports(of: record)?.partDots.isEmpty == false,
+        guard let record = editor.document[id], ports(of: record)?.hasPartDots == true,
               let geometry = editor.shapeContext.geometry(of: id) else { return nil }
         let camera = editor.camera, world = camera.toWorld(point)
         let reach = (PortStyle.offset + PortStyle.hitRadius) / camera.zoom
@@ -283,13 +296,15 @@ final class PortState {
     /// binds costs far less than hitting its line.
     func liveDots(of id: ShapeID, part: PartID? = nil, on wanted: Set<PortDot>? = nil) -> [PlacedDot] {
         let shapes = editor.shapeContext, isMetLevel = isMetLevel(id)
+        // An arrow from a part leaves by its dot, painted beneath the card or not.
+        let atParts = editor.document[id].flatMap(ports(of:))?.joinsAtParts == true
         return dots(of: id, part: part).filter { dot in
             guard wanted?.contains(dot.dot) ?? true else { return false }
             let near = CGRect(enclosing: [dot.edge, dot.center]).insetBy(dx: -1, dy: -1)
             let order = editor.paintOrder(in: near)                   // back to front
             if let position = order.firstIndex(where: { $0.id == id }),
                order[(position + 1)...].contains(where: { above in
-                   !(isMetLevel && above.boundShapes(in: shapes).contains(id)) && shapes.hitTest(dot.center, shape: above.id) && editor.isSelectable(above.id)
+                   !((isMetLevel || atParts) && above.boundShapes(in: shapes).contains(id)) && shapes.hitTest(dot.center, shape: above.id) && editor.isSelectable(above.id)
                }) { return false }
             return editor.drawnPart(at: dot.center) == nil
         }
@@ -415,6 +430,9 @@ final class PortState {
         guard let connecting, editor.session === connecting else { return nil }
         return connection
     }
+
+    /// Whether a shape's dots stay where a connection already leaves: each is another drag of what's there (an answer, dragged out again).
+    func keepsTakenDots(_ id: ShapeID) -> Bool { editor.document[id].flatMap(ports(of:))?.joinsAtParts == true }
 
     /// The color of a dot: its first channel's, and gray for a plain one, which is on none.
     func color(of dot: PortDot) -> NSColor {

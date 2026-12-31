@@ -18,9 +18,11 @@ extension MentionLayouts: KeyedExtensionPoint {
 @MainActor
 public struct MentionLayoutContribution {
     let text: @MainActor (AnyShapeRecord) -> MentionText?
+    let naming: MentionNaming
 
-    init<P: ShapeProps>(_: P.Type, _ text: @escaping @MainActor (ShapeRecord<P>) -> MentionText) {
+    init<P: ShapeProps>(_: P.Type, naming: MentionNaming, _ text: @escaping @MainActor (ShapeRecord<P>) -> MentionText) {
         self.text = { record in record.typed(as: P.self).map(text) }
+        self.naming = naming
     }
 }
 
@@ -29,11 +31,11 @@ extension ShapeRegistrar {
     /// show now: it reads them with `context.mentionNames(of:)` and measures with them
     /// (`MentionTextStyle.measuredString(_:width:names:)`), nil meaning the names the text holds.
     /// A rename, on this board or another, then lays the shapes that mention it out again, with no
-    /// transaction, no undo step and nothing stored.
+    /// transaction, no undo step and nothing stored. `naming` is its style's.
     ///
     ///     arrow.mentionLayout { $0.props.text }
-    public mutating func mentionLayout(_ text: @escaping @MainActor (ShapeRecord<Definition.Props>) -> MentionText) {
-        contribute(MentionLayoutContribution(Definition.Props.self, text), to: MentionLayouts.self)
+    public mutating func mentionLayout(naming: MentionNaming = .label, _ text: @escaping @MainActor (ShapeRecord<Definition.Props>) -> MentionText) {
+        contribute(MentionLayoutContribution(Definition.Props.self, naming: naming, text), to: MentionLayouts.self)
     }
 }
 
@@ -60,14 +62,14 @@ extension MentionState {
         guard !layoutKinds.isEmpty else { return }
         for id in ids {
             guard let record = editor.document[id] ?? editor.shape(inFile: id), layoutKinds.contains(record.kind),
-                  let text = registry.contributions(to: MentionLayouts.self, for: record.kind).first?.text(record) else {
+                  let layout = registry.contributions(to: MentionLayouts.self, for: record.kind).first, let text = layout.text(record) else {
                 if laidOutByNames.remove(id) != nil { editor.setLayoutInput(MentionLayout.names, nil, for: id) }
                 continue
             }
             var names: [String] = [], differs = false
             for run in text.runs {
                 guard case .mention(let target, let held) = run else { continue }
-                let live = kept(of: target).appearance?.label
+                let live = kept(of: target).appearance?.name(by: layout.naming)
                 names.append(live ?? held)
                 if let live, live != held { differs = true }
             }

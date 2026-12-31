@@ -152,6 +152,12 @@ public struct PluginRegistrar {
         contribute(begin, to: CorePoints.ResizeAdjusters.self)
     }
 
+    /// `ShapeRegistrar.placedWithoutTool` for a kind another plugin registers, of `size` and made by `props`: what ⇧↩ beside one puts
+    /// down, and what `canvas draw` makes.
+    public mutating func placedWithoutTool<P: BoxShapeProps>(_: P.Type, size: CGSize, minimumSize: CGSize = .zero, props: @escaping @MainActor () -> P) {
+        contribute(Placement(kind: P.kind, size: size, minimumSize: minimumSize, completion: .edit, props: props), to: CorePoints.Placements.self, for: .kind(P.kind))
+    }
+
     /// Where a shape Insert puts down goes (`editor.insert`): `spot` gets its size and the shapes it
     /// goes beside (the selection, on the board shown; none for anywhere in view), and returns the
     /// frame to put it in, world units, or nil to leave it in the middle of the view. At most one
@@ -195,6 +201,15 @@ public struct PluginRegistrar {
         contribute(StandInLookup(lookup: lookup, names: names, namers: namers), to: CorePoints.StandInLookups.self)
     }
 
+    /// Keeps a shape of this kind when it's deleted but what holds it isn't: asked of each one asked for, as the
+    /// board is in the transaction (`Transaction.delete`), unless the container it's in goes too. What it says is why
+    /// it stays ("SKILL.md stays"), and nil lets it go: a kept shape is refused, so it shakes and VoiceOver hears why,
+    /// and the rest asked for go. A shape that goes with a board's owner is never asked about, nor one its own step made.
+    public mutating func keepsOnDelete<P: ShapeProps>(_: P.Type, _ rule: @escaping @MainActor (ShapeRecord<P>, Transaction) -> String?) {
+        contribute({ record, transaction in record.typed(as: P.self).flatMap { rule($0, transaction) } },
+                   to: CorePoints.KeepsOnDelete.self, for: .kind(P.kind))
+    }
+
     /// `ShapeRegistrar.keepsInStep` for another plugin's kind.
     public mutating func keepsInStep<P: ShapeProps>(_: P.Type, _ rule: @escaping StepRule) {
         contribute(KeptInStep(readsProps: false) { before, record, _ in rule(before, &record) }, to: CorePoints.KeepsInStep.self, for: .kind(P.kind))
@@ -229,13 +244,18 @@ public struct PluginRegistrar {
     /// it's given: a transaction asks it of a shape before and after a change, and the detail panel of
     /// the record it shows. A transaction asks about every shape it changes, so keep it cheap.
     ///
+    /// `mayBeDeleted`: the shape is only read, and still goes when it's deleted, with what it holds
+    /// (a plugin's skill, whose words are somebody else's, taken off the board).
+    ///
     /// `leavingBoardsOpen`: only the shape itself is held, where it is and as it is, and the board it owns
     /// is anybody's: a card something outside the file keeps (a calendar's meeting), which nobody moves or
     /// deletes here and everybody writes on. A container it holds is held as any read-only one is. What
     /// keeps such shapes writes them from outside (`CanvasEditor.fromOutside(_:)`), which these rules, and
     /// no others, let through.
-    public mutating func readOnlyShapes(leavingBoardsOpen: Bool = false, where isReadOnly: @escaping @MainActor (AnyShapeRecord) -> Bool) {
-        contribute(CorePoints.ReadOnlyRule(leavesBoardsOpen: leavingBoardsOpen, holds: isReadOnly), to: CorePoints.ReadOnlyRules.self)
+    public mutating func readOnlyShapes(mayBeDeleted: Bool = false, leavingBoardsOpen: Bool = false,
+                                        where isReadOnly: @escaping @MainActor (AnyShapeRecord) -> Bool) {
+        contribute(CorePoints.ReadOnlyRule(mayBeDeleted: mayBeDeleted, leavesBoardsOpen: leavingBoardsOpen, holds: isReadOnly),
+                   to: CorePoints.ReadOnlyRules.self)
     }
 
     /// What a place takes in: `judge` is asked about shapes about to come into a container, or onto a
@@ -282,6 +302,22 @@ public struct PluginRegistrar {
     }
 }
 
+extension ScopedRegistrar {
+    /// What a copy of one of these shapes takes that its record doesn't have: something the file keeps of it outside it, or worked out of
+    /// shapes that may not go where the copy lands. Answers the record as it's copied, given it as it is on its board, by every handler for
+    /// its kind in plugin order. Asked by whatever copies shapes (`editor.asCopied`), for those under a board it copies too.
+    public mutating func takesWhenCopied(_ adds: @escaping @MainActor (AnyShapeRecord, CanvasEditor) -> AnyShapeRecord) {
+        contribute(adds, to: CorePoints.CopyAdditions.self)
+    }
+}
+
+extension CanvasEditor {
+    /// A shape of the file as a copy of it is made (`takesWhenCopied`).
+    public func asCopied(_ record: AnyShapeRecord) -> AnyShapeRecord {
+        registry.contributions(to: CorePoints.CopyAdditions.self, for: record.kind).reduce(record) { $1($0, self) }
+    }
+}
+
 /// Registers things for one shape kind; everything is stamped with that kind.
 @MainActor
 public struct ShapeRegistrar<Definition: ShapeDefinition> {
@@ -306,6 +342,13 @@ public struct ShapeRegistrar<Definition: ShapeDefinition> {
     /// (`registry.placement(for:)`), when that's another size than a person's.
     public mutating func tool(_ id: ToolID? = nil, label: String, systemImage: String, placing placement: Placement, making: Placement? = nil) {
         tool(id, label: label, systemImage: systemImage, placing: placement, making: making) { _ in PlaceShapeTool(placement) }
+    }
+
+    /// What makes a shape of a kind that has no tool: nothing in the toolbar or the Insert menu, but ⇧↩ beside one of
+    /// its kind puts one down (`editor.insertBeside`), and `canvas draw` makes them (`registry.placement(for:)`).
+    /// A kit switches it, as it does a tool. A kind with a tool that places it says what makes one there (`making:`).
+    public mutating func placedWithoutTool(_ placement: Placement) {
+        contribute(placement, to: CorePoints.Placements.self)
     }
 
     /// The kind's own fit of a placed shape to where it landed (`registrar.placementFit`), asked after every plugin's:

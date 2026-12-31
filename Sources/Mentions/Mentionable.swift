@@ -41,12 +41,14 @@ public struct MentionContribution {
     let detail: (@MainActor (AnyShapeRecord) -> String?)?
     let tint: (@MainActor (AnyShapeRecord) -> NSColor?)?
     let following: MentionFollowing
+    let detailIsName: Bool
 
     init<P: ShapeProps>(_: P.Type, label: (@MainActor (ShapeRecord<P>) -> String?)?, untitled: (@MainActor (ShapeRecord<P>) -> String?)?,
                         symbol: (@MainActor (ShapeRecord<P>) -> String?)?, detail: (@MainActor (ShapeRecord<P>) -> String?)?,
-                        tint: (@MainActor (ShapeRecord<P>) -> NSColor?)?, following: MentionFollowing) {
+                        tint: (@MainActor (ShapeRecord<P>) -> NSColor?)?, following: MentionFollowing, detailIsName: Bool) {
         applies = nil
         self.following = following
+        self.detailIsName = detailIsName
         self.label = Self.erased(label)
         self.untitled = Self.erased(untitled)
         self.symbol = Self.erased(symbol)
@@ -68,6 +70,7 @@ public struct MentionContribution {
         detail = nil
         tint = nil
         following = .goesTo
+        detailIsName = false
     }
 }
 
@@ -85,6 +88,11 @@ public struct MentionAppearance: Hashable, Sendable {
     public var kindName: String
     /// Said beside the label in the picker: the kind's `detail`, else its name.
     public var detail: String
+    /// The detail where it's the shape's own and not its kind's name: what else it's called (a pull request's title). The picker
+    /// finds the shape by it and says it even of a shape in a container.
+    public var ownDetail: String? { detail == kindName ? nil : detail }
+    /// Whether that's another name for the shape (a pull request's title), and not a fact about it (a meeting's day).
+    public var detailIsName: Bool
     /// The symbol's color on neutral surfaces; nil for none. A dynamic color follows light and dark.
     public var tint: NSColor?
     /// For a row's (`PartName`), what leads it as the row draws it (an endpoint's method in its chip, `POST`), which a pill for
@@ -92,7 +100,7 @@ public struct MentionAppearance: Hashable, Sendable {
     public var lead: PartLead
 
     public init(label: String, isPlaceholder: Bool = false, systemImage: String, kindName: String, detail: String, tint: NSColor? = nil,
-                lead: PartLead = .none) {
+                lead: PartLead = .none, detailIsName: Bool = false) {
         self.label = label
         self.isPlaceholder = isPlaceholder
         self.systemImage = systemImage
@@ -100,7 +108,22 @@ public struct MentionAppearance: Hashable, Sendable {
         self.detail = detail
         self.tint = tint
         self.lead = lead
+        self.detailIsName = detailIsName
     }
+}
+
+/// What a text's pills call the shapes they name.
+public enum MentionNaming: Hashable, Sendable {
+    /// By their labels: a pull request by its number.
+    case label
+    /// By what else they're called, where they have that (`ownDetail` that's a name, `detailIsName`: a pull request by its title), for text read
+    /// on its own.
+    case headline
+}
+
+extension MentionAppearance {
+    /// What a pill calls it.
+    public func name(by naming: MentionNaming) -> String { naming == .headline && detailIsName ? ownDetail ?? label : label }
 }
 
 /// What a mention of a shape shows now.
@@ -119,6 +142,17 @@ public enum MentionResolution: Hashable, Sendable {
     }
 
     public var isLive: Bool { appearance != nil }
+
+    /// A live one called `name`, and nothing else, whatever its shape is called now; one that isn't live as it is.
+    public func called(_ name: String) -> MentionResolution {
+        guard var appearance else { return self }
+        (appearance.label, appearance.detail) = (name, appearance.kindName)
+        return .live(appearance)
+    }
+
+    func named(by naming: MentionNaming) -> MentionResolution {
+        naming == .label ? self : appearance.map { called($0.name(by: naming)) } ?? self
+    }
 
     /// What a mention shows: a live target's label, else the name it holds, else, holding none, what
     /// its tooltip says ("Deleted", "Not available").
@@ -148,7 +182,8 @@ extension ShapeRegistrar {
     /// answers nil for a shape leaves it its kind's, so it can't untint one (a color the shape has of
     /// its own, `editor.tint(of:)`, comes before it). `following` says what
     /// following a mention does: go to the shape, or into it (`.opens`: a subboard enters its
-    /// board). An `untitled` that reads the shape's own mention text leaves every other shape's
+    /// board). `detailIsName` says the detail is another name for the shape, so text read on its own calls it by that
+    /// (`MentionNaming.headline`); a fact about it, a meeting's day, never is. An `untitled` that reads the shape's own mention text leaves every other shape's
     /// name out of it (`firstLine`, where each mention is "@…"): a mention holds its target's name
     /// as written, so names made of names would take each other in and grow.
     ///
@@ -159,9 +194,9 @@ extension ShapeRegistrar {
                                      symbol: (@MainActor (ShapeRecord<Definition.Props>) -> String?)? = nil,
                                      detail: (@MainActor (ShapeRecord<Definition.Props>) -> String?)? = nil,
                                      tint: (@MainActor (ShapeRecord<Definition.Props>) -> NSColor?)? = nil,
-                                     following: MentionFollowing = .goesTo) {
+                                     following: MentionFollowing = .goesTo, detailIsName: Bool = false) {
         contribute(MentionContribution(Definition.Props.self, label: label, untitled: untitled, symbol: symbol, detail: detail, tint: tint,
-                                       following: following),
+                                       following: following, detailIsName: detailIsName),
                    to: ShapeMentions.self)
     }
 }
@@ -174,9 +209,9 @@ extension PluginRegistrar {
                                                     symbol: (@MainActor (ShapeRecord<P>) -> String?)? = nil,
                                                     detail: (@MainActor (ShapeRecord<P>) -> String?)? = nil,
                                                     tint: (@MainActor (ShapeRecord<P>) -> NSColor?)? = nil,
-                                                    following: MentionFollowing = .goesTo) {
+                                                    following: MentionFollowing = .goesTo, detailIsName: Bool = false) {
         contribute(MentionContribution(P.self, label: label, untitled: untitled, symbol: symbol, detail: detail, tint: tint,
-                                       following: following),
+                                       following: following, detailIsName: detailIsName),
                    to: ShapeMentions.self, for: .kind(P.kind))
     }
 
@@ -249,7 +284,7 @@ extension Registry {
                                  systemImage: oneLine(contribution.symbol?(shape)) ?? defaults.symbol,
                                  kindName: defaults.name,
                                  detail: oneLine(contribution.detail?(shape)) ?? defaults.name,
-                                 tint: shapeTint ?? contribution.tint?(shape) ?? defaults.tint)
+                                 tint: shapeTint ?? contribution.tint?(shape) ?? defaults.tint, detailIsName: contribution.detailIsName)
     }
 
     /// What a mention of `target` shows now: live, with its appearance (a shape that is all its one row as that row:

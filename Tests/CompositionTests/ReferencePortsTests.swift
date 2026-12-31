@@ -281,7 +281,7 @@ extension EditorHarness {
             h.editor.transact { $0.insert(record) }
             h.editor.selection = record.id
             let rect = try frame(of: pill, in: h)
-            h.move(to: CGPoint(x: 775, y: 150))
+            h.move(to: try require(h.editor.arrowGeometry(of: record.id)).visiblePoint(at: .end))
             h.press()
             h.drag(to: rect.center, speed: 3)
             expectEqual(h.editor.hintedShapeID, takes ? pill : nil, what)

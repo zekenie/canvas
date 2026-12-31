@@ -116,6 +116,14 @@ public final class SlashCommandTyping {
         readArguments = arguments
         findShapes = takesShapes ? shapes : nil
         self.takesShapes = takesShapes
+        commands.watch(self)
+    }
+
+    /// Lists an open list's choices again (`SlashCommandState.choicesDidChange`).
+    func relist() {
+        picker?.relist()
+        choices?.relist()
+        showCommand()
     }
 
     /// What the target offers now that this field can give what it takes.
@@ -479,7 +487,8 @@ public final class SlashCommandTyping {
     /// alone). The color is the text's own, so the marks follow the surface the text is on.
     private func showCommand() {
         guard let view else { return }
-        view.highlights = marks(over: view)
+        // What the view marks of its own text (`highlighting`, a prompt's blanks) stays marked under a command's.
+        view.highlights = (view.highlighting?(view.string) ?? []) + marks(over: view)
     }
 
     private func marks(over view: EditingTextView) -> [TextHighlight] {

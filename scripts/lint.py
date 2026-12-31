@@ -166,6 +166,7 @@ BANS = [
             "Sources/Canvas/Editor/Scheduler.swift": "the scheduler itself",
             "Sources/Programs/": "a process's time limit, kept off the main actor and with no editor",
             "Sources/CanvasRPC/": "the wire, which imports nothing and has no editor",
+            "Sources/LanguageModels/AnthropicModel.swift": "a busy service's wait, off the main actor with no editor; a test passes its own",
         }),
     Ban(r"\bNSPasteboard\.general\b|\bNSPasteboard\??\s*=\s*\.general\b|\w*[pP]asteboard:\s*\.general\b|\bNSPasteboard\(name:\s*\.general\b",
         "the person's own pasteboard: use editor.pasteboard, and in a test NSPasteboard.withUniqueName()",

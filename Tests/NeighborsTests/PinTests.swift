@@ -90,6 +90,19 @@ private extension CGRect {
         expectEqual(h.focus, nil)
         expectEqual(h.editor.announcements, ["Pinned box", "Unpinned"])
     },
+    test("what's pinned stays lit as something is typed") {
+        let chain = Chain()
+        let h = try pinHarness(chain.file())
+        h.rest(on: chain.b)
+        expect(h.pressX())
+        let lit = h.litShapes
+        h.editor.typing = { true }
+        h.editor.transact { $0.update(chain.b) { $0.box?.origin.x += 1 } }
+        h.settle()
+        h.wait(400)
+        expectEqual(h.litShapes, lit)
+        expect(!lit.isEmpty)
+    },
     test("X as soon as the pointer is on a shape, or just after it leaves, pins that shape; it lights whole as a rest would have it") {
         let chain = Chain()
         let h = try pinHarness(chain.file())

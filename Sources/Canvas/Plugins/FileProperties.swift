@@ -30,6 +30,7 @@ struct FilePropertyCodec: Sendable {
     let key: PropertyKey
     let formerly: [PropertyKey]
     let version: Int
+    let isUndone: Bool
     let migrations: [Migration]
     /// The property's type: a write names its property by type, and only the declared one is taken.
     let property: ObjectIdentifier
@@ -48,6 +49,7 @@ struct FilePropertyCodec: Sendable {
         typeName = "\(P.self)"
         schema = { P.Value.schema(in: &$0) }
         version = P.version
+        isUndone = P.isUndone
         migrations = P.migrations
         property = ObjectIdentifier(P.self)
         // Through a single-value container, so the decoder's settings apply (a date as a board writes one).

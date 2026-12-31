@@ -171,12 +171,12 @@ final class ClipboardState {
         if !along.isEmpty {
             records = (records + along.compactMap { document[$0] }).sorted { (document.index(of: $0.id) ?? 0) < (document.index(of: $1.id) ?? 0) }
         }
-        let copied = keepingContainers(carry(records, renaming: { $0 }, in: editor.shapeContext), of: editor.document)
+        let copied = keepingContainers(carry(records, renaming: { $0 }, in: editor.shapeContext), of: editor.document).map(editor.asCopied)
         guard !copied.isEmpty else { return nil }
         var children: [ShapeID: CanvasDocument] = [:], whole: Set<ShapeID> = []
         for record in copied {
             let under = boards(under: record, reading: { editor.contents(of: BoardID(owner: $0)) }, keeping: isCopyable)
-            children.merge(under.boards) { old, _ in old }
+            children.merge(under.boards.mapValues { CanvasDocument(shapes: $0.shapes.map(editor.asCopied)) }) { old, _ in old }
             if under.isWhole { whole.insert(record.id) }
         }
         return (CanvasFile(root: CanvasDocument(shapes: copied), children: children), copied.map(\.id), whole, along)
@@ -542,7 +542,7 @@ final class ClipboardState {
             if fixed == nil, let offset = centered ?? offset(placing: placed, in: transaction.shapes), offset != .zero {
                 transaction.translate(Set(placed), by: offset)
             }
-            guard case .settled(let nudges) = transaction.settle(placed, takingIn: fixed == nil) else { throw Transaction.Refused() }
+            guard case .settled(let nudges) = transaction.settle(placed, takingIn: fixed == nil, apart: fixed == nil) else { throw Transaction.Refused() }
             if let fixed, fixed != .zero { transaction.translate(Set(placed), by: fixed) }
             let pastedIDs = Set(placed), document = transaction.document
             let tops = placed.filter { id in !(document.container(of: id, containingKinds: kinds).map(pastedIDs.contains) ?? false) }

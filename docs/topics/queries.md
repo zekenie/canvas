@@ -109,7 +109,8 @@ In the guide, `docs/plugin-system.md`: [Queries](../plugin-system.md#queries), [
   `QueryState.run` asks each distinct path once and appends `unknown_field` to the result's warnings,
   its message `No type in the file has fieldValues.stauts.` and `Did you mean fieldValues.status?` when a known member is near (`Suggestions.closest`);
   a batch and `translate` ask nothing; shipped: `TypeQueriesPlugin` over `FileFields`, [types](types.md)) and `QueryTextFormats` (by media type,
-  `queryTextFormat(mediaType:describes:prepare:read:)`, and the same with `reads: .file`: `MentionQueriesPlugin`'s reads the file,
+  `queryTextFormat(mediaType:describes:prepare:read:)`, and the same with `reads: .file`, whose `readOf:` is told whose text it is too, for text that reads
+  by its shape (a page's pulls, `PromptAgentsPlugin`): `MentionQueriesPlugin`'s reads the file,
   through `MentionState.labels` as the fact `MentionedNames`, so `[text*=…]` and `:contains` are `readsOnlyTheFile`) and `QueryEngines` (`QueriesPlugin`'s mark,
   `registry.answersQueries`); report lines `query names`, `query board names`, `query word :x`, `query text <type>`, `query engine`.
   `editor.queries` (a `QueryState`, nil without `QueriesPlugin`): `vocabulary` (a `QueryVocabulary`, `Sendable`, made on the first query,
@@ -240,6 +241,8 @@ In the guide, `docs/plugin-system.md`: [Queries](../plugin-system.md#queries), [
   both Validation's words (`:incomplete` also lists a note with a Needed relationship row left empty,
   its `problems` saying the row's name and `layer is needed`, `class` `needed`) (`QueryRow.problems`, written by `QueryOutput.row`).
 
+- `:running`, `:finished`, `:failed` and `:answered` (the Prompt kit's `PromptAgentsPlugin`, `PromptAgents.swift`): `reads: .file` words over
+  `PromptStandings: QueryFileFact`, the runs going and the answers the file keeps; `:answered`'s rows say `answer` ([prompts](prompts.md#the-rest-of-the-app)).
 - `:misfit` (Types' `TypeQueriesPlugin`, `Engines/TypeQueries.swift`): an arrow whose ends do not fit its relationship type,
   a `reads: .file` word over `RelationshipFacts: QueryFileFact { graph }` (`editor.relationships.graph`, taken in O(1) in the turn the query takes up the file,
   with the kinds that relate and the kinds that are pills), seeded by the shapes that list types, judged off the main actor by `MisfitFacts.isMisfit`:

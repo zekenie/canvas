@@ -48,6 +48,10 @@ struct KindPorts {
     private(set) var dots: [PortSide: [ChannelID]] = [:]
     /// Whether its shapes may be joined to any other by a plain connection (`x.joinsAnything(sides:)`).
     private(set) var joinsAnything = false
+    /// Whether its plain dots are its parts', where it has any that can be joined to (`joinsAnything(_:sides:atParts:)`).
+    private(set) var joinsAtParts = false
+    /// When a shape's dots show with no pointer near (`PortContribution.showsAtRest`); a stand-in has none.
+    private(set) var showsAtRest: (@MainActor (ShapeID, CanvasEditor) -> Bool)?
     /// The channels a part's dots start connections on, in plugin order: none, no dots on its rows.
     private(set) var partDots: [ChannelID] = []
 
@@ -62,6 +66,8 @@ struct KindPorts {
             if contribution.value.joinsAnything {
                 joinsAnything = true
                 plainSides += contribution.value.sides
+                joinsAtParts = joinsAtParts || contribution.value.joinsAtParts
+                showsAtRest = showsAtRest ?? contribution.value.showsAtRest
             } else if let channel = contribution.value.channel {
                 add(channel, contribution.value)
             } else {
@@ -180,6 +186,9 @@ struct KindPorts {
         if entry.onParts { partDots.append(entry.channel) }
         for side in entry.sides where dots[side]?.contains(entry.channel) != true { dots[side, default: []].append(entry.channel) }
     }
+
+    /// Whether one of its rows shows dots of its own.
+    var hasPartDots: Bool { joinsAtParts || !partDots.isEmpty }
 
     /// Whether it has any dot: on a side, or on its rows.
     var hasDots: Bool { !dots.isEmpty || !partDots.isEmpty }

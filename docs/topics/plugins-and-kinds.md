@@ -74,6 +74,9 @@ In the guide, `docs/plugin-system.md`: [Four nouns](../plugin-system.md#four-nou
   What a person puts down may be another size than what a program makes (a note's square): the tool says both, `tool(…, placing:, making:)`.
   `registry.placement(for:)` is then the program's (`canvas draw`, a new type), and `registry.placementByHand(for:)` the person's,
   for a plugin that puts one down for a person with no tool (a mention's New note, `/bulk-create`); the same one where the tool gives no `making`.
+  A kind with no tool at all may still give a placement, `x.placedWithoutTool(placement)` (`CorePoints.Placements`, one a kind,
+  refused for a kind a tool places, switched by a kit as a tool is): no toolbar button and no Insert item, but both lookups answer it,
+  so `canvas draw` draws one, a mention can make one, and ⇧↩ beside one of the kind puts one down (`editor.insertBeside`).
   A plugin that puts down a record it built makes its placement from the kind's: `placement.mapping { record in … }` (the record each shape is made as,
   the kind staying) and `placement.sized(_:)`, beside `setting(_:to:)`, since `Placement.init` is the core's;
   and reads one added value by its key as JSON with `record.addedJSON(for:)` (PlacementHelperTests).
@@ -89,6 +92,7 @@ In the guide, `docs/plugin-system.md`: [Four nouns](../plugin-system.md#four-nou
   It keeps a table for each key type and value type, found by the table's own type, so an ask hashes its key as it is;
   one dictionary of every key boxed as `AnyHashable`, each value cast out of `Any`, cost 0.5 to 1.6 µs an ask,
   more than most of the values took to make (`kindTint(of:)` and Colors' `isColorable` were three quarters of what a board's preview paid a shape for its tint).
+  A plugin gives one for a kind another registers as `registrar.placedWithoutTool(Kind.self, size:) { Kind() }` (a skill's files).
 - `registrar.insertsBesideByDefault(tool)` (the core's `CorePoints.InsertBesideByDefault`, one claim,
   the tool must place a shape) is the tool ⇧↩ puts a shape down with when the selection is no one kind a tool places (StickyNotes claims its Note tool:
   [editor](editor.md), Insert beside).

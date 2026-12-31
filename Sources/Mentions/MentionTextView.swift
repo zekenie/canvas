@@ -245,7 +245,7 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
     /// is one to all of it, made here in its place. ⌃T beside one would swap a letter with its nearest piece: nothing changes.
     public override func shouldChangeText(inRanges affectedRanges: [NSValue], replacementStrings: [String]?) -> Bool {
         if affectedRanges.count == 1, let text = replacementStrings?.first {
-            let range = affectedRanges[0].rangeValue, whole = keepingPillsWhole(range)
+            let range = affectedRanges[0].rangeValue, whole = textStorage?.keepingPillsWhole(range) ?? range
             if whole != range {
                 guard !text.contains("\u{FFFC}") else { return false }
                 replace(whole, with: NSAttributedString(string: text, attributes: typingAttributes))
@@ -369,6 +369,8 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
         let width = pillWidth
         storage.beginEditing()
         storage.addAttributes(style.attributes, range: all)
+        MentionTextStyle.clearOpening(of: storage)
+        style.setOpening(of: storage)
         for (location, old) in pills() { remake(old, at: location, style: style, width: width, in: storage) }
         storage.endEditing()
         typingAttributes = style.attributes
@@ -437,49 +439,13 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
 
     /// Never with an end inside a pill: the caret steps over it, and a selection takes it whole or leaves it.
     public override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
-        let ranges = ranges.map { NSValue(range: steppingOverPills($0.rangeValue)) }
+        let ranges = ranges.map { NSValue(range: textStorage?.steppingOverPills($0.rangeValue, from: selectedRange(), isPointing: isPointing) ?? $0.rangeValue) }
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         showSelectedPills()
         if !isChangingText {
             readPicker(isEdit: false)
             slashCommands?.didChange(isEdit: false)
         }
-    }
-
-    /// A range with any pill it has part of whole in it.
-    private func keepingPillsWhole(_ range: NSRange) -> NSRange {
-        guard let storage = textStorage, range.location != NSNotFound, range.length > 0 else { return range }
-        var whole = range
-        if let pill = storage.mention(at: range.location) { whole = NSUnionRange(whole, pill.range) }
-        if let pill = storage.mention(at: NSMaxRange(range) - 1) { whole = NSUnionRange(whole, pill.range) }
-        return whole
-    }
-
-    /// A selection asked for, with neither end inside a pill. By the keys, an end goes on the way it was going, to the
-    /// pill's far side, so a step over a pill is one press and a selection drawn back from one leaves it; by the pointer, a
-    /// selection that reaches into a pill has it.
-    private func steppingOverPills(_ range: NSRange) -> NSRange {
-        guard let storage = textStorage, range.location != NSNotFound else { return range }
-        /// The pill a place between two characters is inside of.
-        func pill(around place: Int) -> NSRange? {
-            guard let found = storage.mention(at: place)?.range, found.location < place else { return nil }
-            return found
-        }
-        let old = selectedRange(), end = NSMaxRange(range), oldEnd = NSMaxRange(old)
-        guard range.length > 0 else {
-            guard let inside = pill(around: end) else { return range }
-            return NSRange(location: end > old.location ? NSMaxRange(inside) : inside.location, length: 0)
-        }
-        var from = range.location, to = end
-        if let inside = pill(around: from) {
-            let leaves = !isPointing && end == oldEnd && from > old.location
-            from = leaves ? NSMaxRange(inside) : inside.location
-        }
-        if let inside = pill(around: to) {
-            let leaves = !isPointing && range.location == old.location && to < oldEnd
-            to = leaves ? inside.location : NSMaxRange(inside)
-        }
-        return NSRange(location: min(from, to), length: max(0, to - from))
     }
 
     /// Draws each pill in the selection in the selection's colors: the system's highlight is
@@ -683,6 +649,9 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
               slashCommands?.listsChoices(at: at) != true else { return }
         openPicker(at: at)
     }
+
+    /// Closes the slash commands' list, for a host whose own list takes the line that's typed (a prompt's, at a skill's name).
+    public func closeSlashCommands() { slashCommands?.close() }
 
     /// Hosts slash commands typed for `target`, in place of those it hosts for its owner, if any: the
     /// command bar's field, typing for the shapes selected (`MentionSlashBarPlugin`). A pill is a shape

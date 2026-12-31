@@ -172,7 +172,11 @@ extension CanvasEditor {
         func drawAllOutlines(of pass: FramePass?) {
             drawOutlines(outlines, hint: hint, tinted: tinted, in: context, shapes: shapes, around: drawn, skeletonPixel: skeletons ? ink.pixel : nil, of: pass)
         }
+        // The shape typed in isn't raised, so what it asks is kept clear here.
+        context.saveGState()
+        if let typed = editingShapeID, let front = frontOfSelection(of: typed) { context.clip(outside: front) }
         drawAllOutlines(of: onBoard)
+        context.restoreGState()
         // The hinted shape's lit part (`hintedPart`: the row a connection would end on).
         if let hint, let part = hintedPart {
             drawPart(part, of: hint, in: Style.accent, width: Style.hintedPartWidth, fill: Style.hintedPartFillOpacity, context: context, shapes: shapes)
@@ -225,6 +229,7 @@ extension CanvasEditor {
             drawIsolated(context) { overlay.draw(in: overlayContext) }
             if !raised.isEmpty { raised.draw(overlay, with: overlayContext) }
         }
+        if let hoveringFiles { drawCaption(of: hoveringFiles, in: context, bounds: bounds) }
     }
 
     /// What a pass into `context`, whose units are the world's, draws every shape with: made once for it.
@@ -297,9 +302,9 @@ extension CanvasEditor {
 
     /// Draws a shape `offset` view points away from where it is, until it's set back to zero: for
     /// an animation that moves how a shape looks without changing it (Selection's refusal shake). Its outline
-    /// goes with it, and so do the overlays that decorate it (a title's pill, a lock),
+    /// goes with it, and so do the overlays that decorate it (a title's pill, a lock, its handles),
     /// through `OverlayContext.worldDrawingOffset(of:)`. Everything else goes by where it is: hit
-    /// testing, handles, arrows bound to it, pictures of the board. A shape that's deleted loses its
+    /// testing, arrows bound to it, pictures of the board. A shape that's deleted loses its
     /// offset.
     public func setDrawingOffset(_ offset: CGPoint, for id: ShapeID) {
         let kept: CGPoint? = offset == .zero || document[id] == nil ? nil : offset
@@ -380,7 +385,9 @@ extension CanvasEditor {
             if more.outlinesSubject { outlines.outlinesSubject = true }
             // The first plugin's dim is taken as it is (a long one isn't copied); another's is joined to it.
             if let dim = more.dim { outlines.dim = outlines.dim.map { $0.joined(with: dim) } ?? dim }
+            if !more.undimmed.isEmpty { outlines.undimmed += more.undimmed }
         }
+        for id in outlines.undimmed { outlines.dim?.focus[id] = 1 }
         outlines.color = named ?? nil
         return outlines
     }
@@ -550,6 +557,24 @@ extension CanvasEditor {
             layer(floor + (1 - floor) * (CGFloat(band) + 0.5) / CGFloat(steps), bands[band][...])
         }
         for entry in full { draw(entry.record) }
+    }
+
+    /// What dropping the files hovering would do, by the pointer: below and past it, kept inside `bounds`.
+    private func drawCaption(of hovering: HoveringFiles, in context: CGContext, bounds: CGRect) {
+        let text = NSAttributedString(string: hovering.drop.caption,
+                                      attributes: [.font: Style.captionFont, .foregroundColor: NSColor.labelColor])
+        let words = text.size(), pad = Style.captionPadding
+        let size = CGSize(width: ceil(words.width) + pad.width * 2, height: ceil(words.height) + pad.height * 2)
+        let origin = CGPoint(x: max(bounds.minX, min(hovering.location.x + Style.captionOffset.x, bounds.maxX - size.width)),
+                             y: max(bounds.minY, min(hovering.location.y + Style.captionOffset.y, bounds.maxY - size.height)))
+        drawIsolated(context) {
+            let plate = NSBezierPath(roundedRect: CGRect(origin: origin, size: size), xRadius: Style.captionRadius, yRadius: Style.captionRadius)
+            NSColor.windowBackgroundColor.setFill()
+            plate.fill()
+            NSColor.separatorColor.setStroke()
+            plate.stroke()
+            text.draw(at: CGPoint(x: origin.x + pad.width, y: origin.y + pad.height))
+        }
     }
 
     /// A fresh graphics state and an empty path (the current path isn't part of the graphics

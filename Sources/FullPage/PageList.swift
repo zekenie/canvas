@@ -193,8 +193,14 @@ extension PageList: NSTableViewDataSource, NSTableViewDelegate {
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         switch rows[row] {
         case .group: PageStyle.groupHeight
-        case .part(_, let match): PageStyle.partHeight + (match == nil ? 0 : PageStyle.matchHeight)
+        case .part(_, let match): PageStyle.partHeight + (match == nil ? 0 : PageStyle.matchHeight) + gap(over: row)
         }
+    }
+
+    /// Room over a part of no group that comes after a group's, which it would else read as one of.
+    private func gap(over row: Int) -> CGFloat {
+        guard row > 0, rows[row].part.map({ $0.group == nil }) == true, rows[row - 1].part?.group != nil else { return 0 }
+        return PageStyle.apartGap
     }
 
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { rows[row].part != nil }
@@ -206,7 +212,7 @@ extension PageList: NSTableViewDataSource, NSTableViewDelegate {
 
     func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
         let cell = tableView.makeView(withIdentifier: PageListCell.identifier, owner: nil) as? PageListCell ?? PageListCell()
-        cell.show(rows[row], query: query)
+        cell.show(rows[row], query: query, gap: gap(over: row))
         return cell
     }
 
@@ -257,6 +263,7 @@ final class PageListCell: NSView {
     static let identifier = NSUserInterfaceItemIdentifier("PageListCell")
     private var row: PageList.Row?
     private var query = ""
+    private var gap: CGFloat = 0
     /// On the accent: everything in white.
     var isLit = false { didSet { if isLit != oldValue { needsDisplay = true } } }
 
@@ -270,9 +277,10 @@ final class PageListCell: NSView {
 
     override var isFlipped: Bool { true }
 
-    func show(_ row: PageList.Row, query: String) {
+    func show(_ row: PageList.Row, query: String, gap: CGFloat) {
         self.row = row
         self.query = query
+        self.gap = gap
         needsDisplay = true
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
@@ -300,12 +308,19 @@ final class PageListCell: NSView {
                  to: right - width - PageStyle.methodGap)
         case .part(let part, let match):
             var x = PageStyle.rowInset + CGFloat(part.depth) * PageStyle.indent
-            let middle = PageStyle.partHeight / 2
+            let middle = gap + PageStyle.partHeight / 2
+            var right = right
+            if let trailing = part.label.trailing {
+                let count = NSAttributedString(string: trailing, attributes: [.font: PageStyle.countFont, .foregroundColor: isLit ? PageStyle.selectedInk : NSColor.secondaryLabelColor])
+                let width = count.size().width
+                draw(count, x: right - width, middle: middle, to: right)
+                right -= width + PageStyle.methodGap
+            }
             if let chip = part.label.chip { x = draw(chip, x: x, middle: middle) + PageStyle.methodGap }
             draw(marked(part.label.words), x: x, middle: middle, to: right)
             if let match {
                 let text = NSAttributedString(string: shortened(match), attributes: [.font: PageStyle.matchFont, .foregroundColor: NSColor.secondaryLabelColor])
-                draw(marked(text), x: PageStyle.rowInset + PageStyle.methodLeast + PageStyle.methodGap, middle: PageStyle.partHeight + PageStyle.matchHeight / 2 - 3, to: right)
+                draw(marked(text), x: PageStyle.rowInset + PageStyle.methodLeast + PageStyle.methodGap, middle: gap + PageStyle.partHeight + PageStyle.matchHeight / 2 - 3, to: right)
             }
         }
     }

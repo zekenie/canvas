@@ -131,10 +131,10 @@ extension InPlaceWriting {
         if let pointed = session.pointed, pointed.cell == cell, pointed.hole == hole { return }
         session.aiming?.cancel()
         session.aimingCell = cell
-        let target = target(cell), index = index
+        let target = target(cell), index = index, takesSeveral = takesSeveral(session)
         session.aiming = waiting(for: session) { [weak session, weak editor] () -> (name: String, cells: [FormulaCell])? in
             guard let session, let index else { return nil }
-            return await Self.wouldSay(target, at: hole.lowerBound, in: session, index: index) {
+            return await Self.wouldSay(target, at: hole.lowerBound, in: session, takesSeveral: takesSeveral, index: index) {
                 guard let editor, let literal = editor.topology?.snapshot(.literal), let resolved = editor.topology?.snapshot() else { return nil }
                 return (editor.types?.types ?? [], literal, resolved)
             }
@@ -215,7 +215,7 @@ extension InPlaceWriting {
     /// its shapes says it. Where one value goes and the name reads several, and where the formula says the name already, the one shape's by
     /// its title. Nil where nothing reads it: a field of a type no relationship leads to, a shape whose title is another's too.
     /// `place` is where in the text the name would go.
-    private static func wouldSay(_ value: PointTarget, at place: Int, in session: WritingSession, index: FormulaIndex,
+    private static func wouldSay(_ value: PointTarget, at place: Int, in session: WritingSession, takesSeveral: Bool, index: FormulaIndex,
                                  kin: @MainActor () -> PointKin?) async -> (name: String, cells: [FormulaCell])? {
         // Each reading is waited for once: one that ended without landing (the field closed) is no reason to look again, which a task already
         // done answers at once, never giving the main actor up.
@@ -259,13 +259,15 @@ extension InPlaceWriting {
         guard let found else { return await alone() }
         let name = found.path + (end.isEmpty ? "" : "." + end)
         // Where a value goes and not a list, a name that reads several is none of it; and one the formula says already is the one shape's.
-        let call = SuggestionReading.call(in: session.text, around: session.view.entry.caret), isList = call.map(listFunctions.contains) ?? false
+        // The whole of a formula may be a list where what it fills holds several.
+        let call = SuggestionReading.call(in: session.text, around: session.view.entry.caret)
+        let isList = call.map(listFunctions.contains) ?? (takesSeveral && String(session.text.prefix(place)).trimmed.isEmpty)
         if found.shapes.count > 1, (session.giver == nil && !isList) || says(name, in: session.text.prefix(place)) { return await alone() }
         return (name, found.shapes.map { FormulaCell($0, target.slot) })
     }
 
     /// The functions that take a list, where a name that reads several is one thing.
-    private static let listFunctions: Set<String> = ["sum", "avg", "min", "max", "count", "any", "all", "first", "last", "unique", "join", "sort"]
+    private static let listFunctions: Set<String> = ["sum", "avg", "min", "max", "count", "any", "all", "first", "last", "unique", "join", "sort", "take"]
 
     /// What the end of a name is for a value: `color`, `title`, or its row's words.
     private func endWord(of cell: FormulaCell) -> String {

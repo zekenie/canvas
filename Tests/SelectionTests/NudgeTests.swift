@@ -165,6 +165,27 @@ private let left = "\u{F702}", right = "\u{F703}", up = "\u{F700}", down = "\u{F
         expectEqual(h.editor.document[box]?.box?.origin, CGPoint(x: 100, y: 150), "the press that crossed, and its settling, one step")
         expectEqual(h.editor.holder(of: box), corral)
     },
+    test("a shape nudged over the strip a container keeps clear goes the rest of the way out, as over its edge; nudged in past it, it stops clear of it") {
+        let h = try EditorHarness(plugins: [KeyboardPlugin(), SelectionPlugin(), FixturesPlugin(), TraysPlugin()])
+        let tray = h.add(Tray(CGRect(x: 100, y: 100, width: 400, height: 300)))          // its strip from 360 to 400
+        let box = h.add(Box(CGRect(x: 200, y: 310, width: 50, height: 40)))
+        h.editor.put([box], in: tray)
+        h.editor.selection = box
+        h.hold(.shift)
+        expect(h.key(down))
+        h.editor.keyUp(KeyStroke(down, modifiers: .shift))
+        expectEqual(h.editor.document[box]?.box?.origin, CGPoint(x: 200, y: 320), "against the strip")
+        expect(h.key(down))
+        h.editor.keyUp(KeyStroke(down, modifiers: .shift))
+        expectEqual(h.editor.holder(of: box), nil)
+        expectEqual(h.editor.document[box]?.box?.origin, CGPoint(x: 200, y: 416), "past the tray, the gap outside its edge")
+        expect(h.key(up))
+        expect(h.key(up, isRepeat: true))
+        h.editor.keyUp(KeyStroke(up, modifiers: .shift))
+        h.hold([])
+        expectEqual(h.editor.holder(of: box), tray)
+        expectEqual(h.editor.document[box]?.box?.origin, CGPoint(x: 200, y: 304), "the gap above the strip")
+    },
     test("a commit from elsewhere while the key is held settles the nudges first, in their step, and its own change is a step after") {
         let h = try EditorHarness(plugins: [KeyboardPlugin(), SelectionPlugin(), FixturesPlugin(), CorralsPlugin()])
         let corral = h.add(Corral(CGRect(x: 100, y: 100, width: 300, height: 200)))

@@ -146,4 +146,5 @@ Each topic file starts with what it covers, the topics it touches, and its secti
 - [engineering](.claude/rules/engineering.md): the engineering kit
 - [GitHub](.claude/rules/github.md): the GitHub kit, pull requests, stacks, repositories and searches as cards
 - [calendars](.claude/rules/calendars.md): the Calendar kit, a file for a day, a week or a sprint with its meetings on it
+- [prompts](.claude/rules/prompts.md): the Prompt kit, a skill, its files and the prompts that try it
 - Sticky notes have no file of their own: [editing](.claude/rules/editing.md) holds a note's editor against its render, and the files of what notes opt into hold the rest.

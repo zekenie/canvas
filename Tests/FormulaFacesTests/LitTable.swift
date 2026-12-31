@@ -38,6 +38,8 @@ let litTable: [Lit] = [
     Lit("orders", 12, "x", "min(orders.total, 65)", lights: ["12 1", "12.x answer 1", "23 0.3", "23.total read 0.3", "24 0.3", "24.total read 0.3", "25 1", "25.total read 1", "→32 0.3", "→33 0.3", "→34 1"]),
     Lit("orders", 12, "x", "first(orders.total)", lights: ["12 1", "12.x answer 1", "23 1", "23.total read 1", "24 0.3", "24.total read 0.3", "25 0.3", "25.total read 0.3", "→32 1", "→33 0.3", "→34 0.3"]),
     Lit("orders", 12, "x", "last(orders.total)", lights: ["12 1", "12.x answer 1", "23 0.3", "23.total read 0.3", "24 0.3", "24.total read 0.3", "25 1", "25.total read 1", "→32 0.3", "→33 0.3", "→34 1"]),
+    Lit("orders", 12, "x", "sum(take(orders.total, 2))", lights: ["12 1", "12.x answer 1", "23 1", "23.total read 1", "24 1", "24.total read 1", "25 0.3", "25.total read 0.3", "→32 1", "→33 1", "→34 0.3"]),
+    Lit("orders", 12, "x", "sum(take(orders.total, 9))", lights: ["12 1", "12.x answer 1", "23 1", "23.total read 1", "24 1", "24.total read 1", "25 1", "25.total read 1", "→32 1", "→33 1", "→34 1"]),
     Lit("orders", 12, "x", "join(sort(orders, total).title)", lights: ["12 1", "12.x answer 1", "23 1", "23.$title read 1", "24 1", "24.$title read 1", "25 1", "25.$title read 1", "→32 1", "→33 1", "→34 1"]),
     Lit("orders", 12, "x", "any(orders.paid)", lights: ["12 1", "12.x answer 1", "23 1", "23.paid read 1", "24 1", "24.paid read 1", "25 1", "25.paid read 1", "→32 1", "→33 1", "→34 1"]),
     Lit("orders", 12, "x", "all(orders.paid)", lights: ["12 1", "12.x answer 1", "23 1", "23.paid read 1", "24 1", "24.paid read 1", "25 1", "25.paid read 1", "→32 1", "→33 1", "→34 1"]),

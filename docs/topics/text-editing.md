@@ -78,17 +78,23 @@ In the guide, `docs/plugin-system.md`: [TextEditing](../plugin-system.md#textedi
   drawn under the highlight: what sets a last row of another kind, the words a reference's list ends with, off from the rest), and what VoiceOver says,
   `spoken`, the title and detail by default; the first item highlighted, ↑ ↓ wrapping and a page, `rowsShown`, stopping at the ends;
   `perform(_:)` takes the text view's commands: ↑ ↓ ⌃P ⌃N, Page Up and Down, Return and Tab pick, but not with nothing highlighted, Escape, ⌥⎋ and F5 close),
-  sized by its owner's `CaretListMetrics` (width, row height, rows shown, offset below the anchor; its look is `TextEditingStyle`'s),
+  sized by its owner's `CaretListMetrics` (width, row height, rows shown, offset below the anchor; its look is `TextEditingStyle`'s;
+  with a `widest` it grows from its width to its longest row, up to that, and never narrows while it's open),
   and shown in a `CaretListWindow(list, accessibilityLabel:over:anchor:pick:close:post:)`,
   a borderless child window that never takes the keyboard (not deferred: a click's events name it, shown or not,
   and a board's window leaves clicks in its children alone, so a pick with the mouse is part of the typing),
   placed under the anchor range's `firstRect` (its rows' text under the anchor's start, above the line where there's no room below, on screen), or,
-  made with `anchorRect:` (a closure giving a rect in screen coordinates, nil to stay put), centered under that rect at its metrics' width (Jump To's palette,
+  made with `anchorRect:` (a closure giving a rect in screen coordinates, nil to stay put), centered under that rect at its metrics' width,
+  or with `centered: false` level with its left edge (the names over a page's words) (centered is Jump To's palette's,
   whose field is the text view: it follows the view's ancestors and closes when the window resigns key, but never for the anchor leaving the text),
   following every ancestor's frame and bounds, asking its owner to `close` once the anchor leaves the text's visible rect (a range anchor only) or the window
   resigns key, and telling VoiceOver through `post` (Mentions routes it through `MentionAccessibility`);
   its owner calls `listDidChange()` after each change and `dismiss()` as it closes, and decides when it opens and closes,
   what the query is and what a pick inserts.
+  Where the list is narrowed in a field of its own, the two can be one panel: a `CaretListPane` is the rows alone, a view the owner puts under its field
+  and frames (`wantedHeight`), and the field says it's the list its keys act on (`EditingTextView.openCaretList`, which is `caretListWindow` by default).
+  Its keys, picks and what VoiceOver hears are the window's: both are `CaretListShowing`. A prompt's rows open one ([prompts](prompts.md)).
+  A detail keeps its share of a row too long for both; with `detailKeeps` only that many of its first characters do, and the title has the rest.
   A list over text that its own substitutions would rewrite (an `@query`, a `/name`) takes them as it opens,
   turns them off while it's open and puts them back as they were once it closes: `CaretListSubstitutions` (spelling correction, text replacement,
   smart quotes and smart dashes: `init(of: view)` takes the view's, `off` is all four off, `apply(to:)` sets a view's).
@@ -125,6 +131,11 @@ In the guide, `docs/plugin-system.md`: [TextEditing](../plugin-system.md#textedi
   Pure: no view knowledge and no behaviour; a view decides what a meaning does.
   The canonical table of what each key means in each place is test data in CanvasTesting ([keyboard navigation](keyboard-navigation.md), P6), not here.
   Handlers move onto it a slice at a time; none has yet.
+- **A switch row** (`CaretListItem.isSwitchOn`) draws a switch where its detail would be; picking it is its host's to flip, and its `spoken` says on
+  or off.
+- **A row that's one of several to choose** (`CaretListItem.isTicked`) has a tick where a symbol would be, in the title's color.
+  Off, nothing is drawn there, highlighted or not, and its room is kept, so the titles line up; its `spoken` says which is chosen.
+  Never hide a mark by its color: a highlighted row's marks are drawn in the highlight's.
 - **What can be typed at a caret** (`CaretCompletions.swift`): `CaretCompletions` (the range a pick replaces, holding the caret; what's typed;
   the candidates as offered, unfiltered) of `CaretCompletion`s (label, detail, the `insert` a pick puts in, the `selection` it leaves, `reopens`, `isRelevant`,
   `isAction`, and a `chip` color for its row), lifted from DetailPanel, whose `DetailCodeCompletions` and `DetailCodeCompletion` are names for them now (its
@@ -135,14 +146,20 @@ In the guide, `docs/plugin-system.md`: [TextEditing](../plugin-system.md#textedi
   (`CaretList.setRows(_:highlighting:)`, the owner passing its index: an action nothing else listed is called so, which Return then does),
   else the first item is, but that where Return does only actions an action nobody said is the default is never lit by itself:
   a list of nothing else opens with none lit, Return stays the text's, and ↓ (the last, ↑) or the pointer goes to it.
+  A switch (`isSwitchOn`) is never lit by itself in any list: it's set beside what's listed and matches nothing typed,
+  so Return on a name that isn't there turns nothing over.
   A `CaretListItem` says `isAction` too, and a list says what Return does (`CaretList.returnPicks`): `.always`, every list's, or `.actionsOnly`, a line's list,
   where Return on a word isn't taken (it goes on to the text, which commits the line) and on an action row picks it;
   Tab picks either way (the named exception `line-list-return`, [keyboard navigation](keyboard-navigation.md)).
 - **A highlight's line** (`TextHighlight.stroke`, `isDashed`): a line round the fill, inside its edge, one point wide (`TextEditingStyle.highlightStrokeWidth`),
   dashed 3 on 2 where it's dashed (`highlightDash`): a pill named but standing for nothing yet.
   `TextHighlight.height` and `cornerRadius` (nil: a pill's, from the font) draw the mark as a shape of the owner's own draws it at rest (an endpoint's method
-  chip, 18 tall with corners of 3), so nothing moves as editing starts.
+  chip, 18 tall with corners of 3), so nothing moves as editing starts; `drop` is how far under the line's middle that is (a tint round a
+  prompt's `{{name}}`, whose braces hang low).
   A highlight with none of these is drawn as it was.
+  Room an owner keeps after a name's last letter, by a kern, is outside its mark; any other mark takes the half TextKit gives that letter.
+- **A name among the words** (`TextHighlight.isName`: a prompt's `{{name}}`, a skill's `/name`) isn't prose:
+  what the spelling checker finds of it is dropped (`handleTextCheckingResults`), and what was marked while it was being typed is taken off as it's one.
 - Types' `RowField` is a one-line `EditingTextView` (TextKit 2, so `placeSelection` and `caretFrame` work) for the value of a row:
   a container that never wraps (a clip view slides it), the substitutions off (`CaretListSubstitutions.off`), `commitsOnLeaving` off,
   and its keys (`insertTab:`, `insertBacktab:`, `moveUp:`, `moveDown:`, `insertNewline:`, `cancelOperation:`) handed to the rows editor.

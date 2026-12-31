@@ -520,4 +520,57 @@ public protocol BoardOwning: ShapeDefinition {}
 /// above it, holds it read-only while the container is, lets go of it into the container's own
 /// container when the container is deleted, and keeps what's put down from sitting across a
 /// container's edge (`Transaction.settle`). Only box kinds hold, and are held.
-public protocol ShapeContaining: ShapeDefinition where Props: BoxShapeProps {}
+public protocol ShapeContaining: ShapeDefinition where Props: BoxShapeProps {
+    /// Whether one put down or resized takes in what it lands on (`Transaction.settle(container:)`). One that doesn't
+    /// keeps what's already in it in or out as that does, and leaves every other shape where it is. True by default.
+    var takesInWhatItLandsOn: Bool { get }
+    /// What of its box its contents are kept out of (a line of buttons along its foot): what's put down in it comes to
+    /// rest clear of these as it does of its edge, and it grows to keep them clear. None by default.
+    var contentInsets: ContentInsets { get }
+    /// The room kept round what's put down in it, for a kind in which nothing put down lies on what's there already: one that would
+    /// goes to the nearest place that's clear, and the container grows to hold it where that's past it. Such a container takes what's let go
+    /// on it whatever its size, and grows to it. Nil by default: they may overlap.
+    var contentSpacing: ContentSpacing? { get }
+}
+
+extension ShapeContaining {
+    public var takesInWhatItLandsOn: Bool { true }
+    public var contentInsets: ContentInsets { .none }
+    public var contentSpacing: ContentSpacing? { nil }
+}
+
+/// The room round a shape that's moved clear of the others in its container (`ShapeContaining.contentSpacing`), in world units.
+public struct ContentSpacing: Hashable, Sendable {
+    /// Between two side by side, and between one and another over it.
+    public var beside: CGFloat
+    public var below: CGFloat
+    /// Over each, where its name stands: on another, that covers it too.
+    public var over: CGFloat
+    /// Between it and the container's sides, past what the container keeps its contents out of (`ShapeContaining.contentInsets`).
+    public var edges: ContentInsets
+
+    public init(beside: CGFloat, below: CGFloat, over: CGFloat = 0, edges: ContentInsets = .none) {
+        self.beside = beside
+        self.below = below
+        self.over = over
+        self.edges = edges
+    }
+}
+
+/// Strips along the sides of a container's box that its contents are kept out of, in world units
+/// (`ShapeContaining.contentInsets`).
+public struct ContentInsets: Hashable, Sendable {
+    public var top: CGFloat
+    public var left: CGFloat
+    public var bottom: CGFloat
+    public var right: CGFloat
+
+    public init(top: CGFloat = 0, left: CGFloat = 0, bottom: CGFloat = 0, right: CGFloat = 0) {
+        self.top = top
+        self.left = left
+        self.bottom = bottom
+        self.right = right
+    }
+
+    public static let none = ContentInsets()
+}

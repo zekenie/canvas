@@ -161,7 +161,7 @@ final class FormulaTyper {
             case "any", "all", "contains": return .value(.yesNo, label: nil)
             case "join": return .value(.text, label: nil)
             case "date": return .value(.day, label: nil)
-            case "sort":
+            case "sort", "take":
                 guard let list = call.arguments.first else { return .unknown }
                 return try type(list, item: item, shape: shape)
             case "first", "last", "unique":

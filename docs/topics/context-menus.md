@@ -19,6 +19,10 @@ In the guide, `docs/plugin-system.md`: [Context menus](../plugin-system.md#conte
   a kind's own item takes the place of a scope's with its group and id, and two scopes that reach one kind can't both claim one (Reordering's Arrange submenu is
   on the kinds painted in document order, its capability `.restackable`, which leaves out `PaintOrderAnchored` kinds:
   `ShapeContextMenus → every shape painted in document order`).
+  A menu over a part of a shape lists what that part can do (`registrar.contextMenu(P.self, overPart: { id, point, editor in … }) { … }`):
+  opened where that says
+  so, on one shape, it's those items alone, several plugins' together, with none of the shape's, a scope's or the canvas's; where none of them applies,
+  or off the part, it's the shape's, whose they are too (so an item of a part runs a command whose rule knows the part). A prompt's turns have one.
   A group is a type (`MenuGroup`) whose `order` says where it goes among a menu's groups, as a tab's does (an `Order`,
   [plugins and kinds](plugins-and-kinds.md): by default where it first appears; `ShapeMenuGroup`, a kind's own items and an item's group when it names none,
   `.first`; a feature's `.after(ShapeMenuGroup.self)`; a submenu's groups in the order it lists them;
@@ -30,6 +34,8 @@ In the guide, `docs/plugin-system.md`: [Context menus](../plugin-system.md#conte
   An `edit` item's `shownIn: { id, editor in … }` asks the editor besides, for each shape by id,
   what its value alone can't say (Arrows' Toggle Start and End Arrowhead, left out for an end its connection marks, which its kept geometry knows:
   [arrows](arrows.md)); `ContextMenuItems.shown` asks it with `when`.
+  A `perform` item's `titledFor: { id, editor in … }` says what it's called over one shape that has more to say (a skill's "Delete Skill and 2 Files");
+  over several, and where it's nil, its title, which stays its id.
   Items that aren't one shape's (Cut, Copy, Paste; Show What Mentions, since whether a shape is mentioned is what Mentions' state knows, not the shape;
   Turn into …, which a transform's target brings, since what a shape can turn into is what the registry knows: Transform's `TransformMenuGroup`,
   `.after(ActionsMenuGroup.self)`, after Mentions' and before the clipboard's, [transform](transform.md); Create Frame,

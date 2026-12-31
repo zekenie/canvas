@@ -26,7 +26,8 @@ import Observation
 /// `revision(of:)` changes for its shape. A failure keeps nothing, and its pair isn't asked about
 /// again this session, but after a key is saved in Settings; one that may well work later (too many
 /// requests, overloaded, the network, a timeout: `LanguageModelError.isTransient`) is asked again once
-/// `retryDelay` has passed and the shape is next drawn. Nothing is written to the document.
+/// `retryDelay` has passed and the shape is next drawn, and one that met a limit of the plan's or on
+/// spending, which lifts in hours, once `limitDelay` has. Nothing is written to the document.
 @MainActor
 @Observable
 public final class ProseMapService {
@@ -34,6 +35,8 @@ public final class ProseMapService {
     public static let concurrentCalls = 4
     /// How long a pair whose call failed for a reason that may pass waits before it is asked about again.
     public static let retryDelay: Duration = .seconds(30)
+    /// How long one that met a usage limit waits.
+    public static let limitDelay: Duration = .seconds(900)
 
     @ObservationIgnored private weak var editor: CanvasEditor?
     /// What each shape shows of each target it's read with, by the target's type.
@@ -48,7 +51,7 @@ public final class ProseMapService {
     @ObservationIgnored private var calls: [Int: Task<Void, Never>] = [:]
     @ObservationIgnored private var waiting: [Want] = []
     @ObservationIgnored private var failed: Set<ProseMapAnswers.Key> = []
-    /// Pairs whose call failed in a way that may pass (`isTransient`): not asked about until `retryDelay` has gone.
+    /// Pairs whose call failed in a way that may pass (`delay(after:)`): not asked about until that long has gone.
     @ObservationIgnored private var cooling: Set<ProseMapAnswers.Key> = []
     @ObservationIgnored private var revisions: [ShapeID: Int] = [:]
     /// Counts the asks and the answers shapes read, in order: what a shape was said last is its last.
@@ -266,11 +269,11 @@ public final class ProseMapService {
             editor?.setNeedsDisplay()
         } else if case .failure(.cancelled) = result {
             // Nothing said: asked again when it's next read.
-        } else if case .failure(let error) = result, error.isTransient {
+        } else if case .failure(let error) = result, let delay = Self.delay(after: error) {
             // A burst of calls meets a rate limit, a network drops: not for the whole session, but not at once.
             cooling.insert(want.key)
             let key = want.key
-            _ = editor?.scheduler.schedule(after: Self.retryDelay) { [weak self] in
+            _ = editor?.scheduler.schedule(after: delay) { [weak self] in
                 guard let self, cooling.remove(key) != nil else { return }
                 editor?.setNeedsDisplay()
             }
@@ -278,6 +281,12 @@ public final class ProseMapService {
             failed.insert(want.key)
         }
         askNext()
+    }
+
+    /// How long after `error` its pair may be asked about again; nil for never, until a sign-in changes.
+    private static func delay(after error: LanguageModelError) -> Duration? {
+        if case .usageLimit = error { return limitDelay }
+        return error.isTransient ? retryDelay : nil
     }
 
     /// A key was saved or removed in Settings: what failed may not now, so the canvas draws again

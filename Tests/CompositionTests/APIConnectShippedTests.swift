@@ -103,7 +103,12 @@ private let stripeAPI = #"""
     // Before a head's gap is trimmed off: a marked end's stub runs to it, else the curve's own end.
     let pieces = body.pieces
     let start = pieces.count > 1 && pieces[0].isStraight ? body.start : cubic.start
-    let end = pieces.count > 1 && pieces[pieces.count - 1].isStraight ? body.end : cubic.end
+    var end = pieces.count > 1 && pieces[pieces.count - 1].isStraight ? body.end : cubic.end
+    // A head at a pill runs straight in (`isMetLevel`), its gap trimmed off that run: on along it to where it meets.
+    if geometry.arrowheads(strokeWidth: 3.5).contains(where: { $0.tip == geometry.end }), end == body.end, pieces.count > 1 {
+        let way = (body.end - cubic.end).normalized
+        end = body.end + way * (ArrowGeometry.boundGap + 1.75)
+    }
     if pill.minY >= shape.maxY {
         expect(abs(end.y - pill.minY) < 1.5, "\(what): below the shape, the line meets the pill's top: \(end) \(pill)")
     } else {

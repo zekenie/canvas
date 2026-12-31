@@ -36,10 +36,10 @@ public struct TypeFormulasPlugin: ListedPlugin {
                                typed: { record, key in record[FieldValuesProperty.self]?[key] },
                                typedKeys: { OwnValues.typedKeys(of: $0) })
         // A formula fills a value on one shape wherever a value can be typed.
-        registrar.forShapes(holding: FieldValuesProperty.self) { valued in
-            valued.optIn(to: FormulasProperty.self)
-            // The pill that says the formula of the answer the keys are on stands right after it.
-            valued.shapeParts(named: "FormulaPill") { editor, record in
+        registrar.forShapes(holding: FieldValuesProperty.self) { $0.optIn(to: FormulasProperty.self) }
+        // The pill that says the formula of the answer the keys are on stands right after it, on whatever keeps formulas.
+        registrar.forShapes(holding: FormulasProperty.self) { kept in
+            kept.shapeParts(named: "FormulaPill") { editor, record in
                 guard let place = editor.formulaLight?.pillPlace?(record.id) else { return [] }
                 return [ShapePart(id: FormulaPillStop(place.answer), title: place.title, role: .button, rect: place.rect, follows: AnyHashable(place.answer)) { editor in
                     _ = editor.formulaLight?.openPill(of: place.answer) { close in
@@ -149,19 +149,29 @@ final class TypeFormulaNames {
 extension TypeFormulaNames: EditorService {}
 
 extension Registry {
-    /// The properties that take a formula, by the slot their formulas fill (`$color`): the directives of a type's schema that may say one.
-    @MainActor var formulaTargetSlots: Set<String> { Set(contributions(to: FormulaTargets.self).map { type(of: $0.value).slot }) }
+    /// The properties that take a formula under one name, by the slot their formulas fill (`$color`): the directives of a type's
+    /// schema that may say one. A property with many slots has none of its own name.
+    @MainActor var formulaTargetSlots: Set<String> { Set(namedFormulaTargets.map { type(of: $0).slot }) }
+
+    @MainActor var namedFormulaTargets: [any FormulaTarget] {
+        contributions(to: FormulaTargets.self).map(\.value).filter { !type(of: $0).hasManySlots }
+    }
 }
 
 extension CanvasEditor {
     var formulaTargetSlots: Set<String> { registry.formulaTargetSlots }
 
+    /// Whether shapes of a kind may have a formula of their own in a property's slot: the kind takes one there, and keeps formulas.
+    public func keepsFormula(in slot: String, of kind: ShapeKind) -> Bool {
+        registry.properties(for: kind).contains(FormulasProperty.key) && formulas?.target(slot, of: kind) != nil
+    }
+
     /// The property a formula given under a name fills, by its slot (`color` is `$color`): one this shape takes a formula for, or, of a type,
     /// one its shapes may, what titles them (`title`) too. Nil for any other name, and where the shape has a value, or the type a field, called so.
     public func formulaProperty(named name: String, on record: AnyShapeRecord) -> String? {
         let plain = OwnValues.plain(name), isType = record[TypeSchemaProperty.self] != nil
-        let targets = isType ? registry.contributions(to: FormulaTargets.self).map(\.value) : registry.contributions(to: FormulaTargets.self, for: record.kind)
-        let target = targets.first { OwnValues.plain(type(of: $0).name) == plain }.map { type(of: $0).slot }
+        let targets = isType ? registry.namedFormulaTargets : registry.contributions(to: FormulaTargets.self, for: record.kind)
+        let target = targets.first { !type(of: $0).hasManySlots && OwnValues.plain(type(of: $0).name) == plain }.map { type(of: $0).slot }
         guard let slot = target ?? (isType && plain == TitleSource.directive ? TitleSource.slot : nil), fieldBook?.hasValue(called: name, on: record) != true else { return nil }
         return slot
     }

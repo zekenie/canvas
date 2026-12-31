@@ -97,6 +97,12 @@ public protocol EditorService: AnyObject {
     /// `shapesDidChangeLayout` of its own. Heard by every service, in order, outside any delivery's bookkeeping, so read
     /// nothing of another service here.
     func shapesDidChangeLayout(_ ids: Set<ShapeID>, in editor: CanvasEditor)
+    /// Where the editor's file is (`editor.fileURL`) changed: it was opened, saved for the first time or as another file, or
+    /// moved or renamed, or it isn't anywhere now (an earlier version of it is being browsed). No commit says so, and a file may
+    /// be put in place (`replaceFile`) before the editor knows where it came from, so a service that keeps something beside
+    /// the file reads `editor.fileURL` as it is made and again here. It may come in the middle of an open or a save: a write
+    /// in answer waits a turn (`editor.scheduler`). By default nothing.
+    func fileLocationDidChange(in editor: CanvasEditor)
     /// This editor is a rehearsal (`rehearsal()`) of `source`, just made: its file is the source's as it is now, and no
     /// service of it has answered anything yet. A service that keeps answers (a standing query's) reads the source's, so
     /// what the rehearsal decides of the shapes it doesn't write is what the source would. Read the source, never keep
@@ -132,6 +138,7 @@ extension EditorService {
     public func viewWasKept(from old: Camera, to new: Camera, in editor: CanvasEditor) {}
     public func viewValuesDidChange(in editor: CanvasEditor) {}
     public func shapesDidChangeLayout(_ ids: Set<ShapeID>, in editor: CanvasEditor) {}
+    public func fileLocationDidChange(in editor: CanvasEditor) {}
     public func rehearsalDidBegin(from source: CanvasEditor, in editor: CanvasEditor) {}
     public func cancelWasPressed(in editor: CanvasEditor) -> Bool { false }
     public func boardWasPressed(in editor: CanvasEditor) {}

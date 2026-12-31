@@ -304,10 +304,15 @@ In the guide, `docs/plugin-system.md`: [Skeletons](../plugin-system.md#skeletons
   One that holds shapes comes up as the paper under them: what lies on it, and every line over its edge, is drawn over it again where it lies.
   A part of a shape may be up alone (`RaisedShape.part`: an arrow's words), its plugin drawing the rest (`drawUnder(_:in:)`); its outline stays on the board.
   One that shows in part (`opacity`) is drawn where it lies too, as it fades in up there with less motion asked for.
+  What of a raised shape is in front of its own selection, it says too (`RaisedShape.front`: a question hung off a card): its outlines are drawn
+  round that (`CGContext.clip(outside:)`), and Selection shows no handle there and presses none (`editor.frontOfSelection(of:)`).
   The shape being edited isn't raised, as its editing view lies on the board, and one two plugins raise is drawn for the first.
+  Its `front` still counts: the board's outlines are drawn round that too.
   Hits, what is bound to it and pictures of the board go by where it lies.
   A render that draws up to a shape's edge asks how far up that one is (`RenderContext.raised(_:)`: an arrow's head, [arrows](arrows.md)),
   and a paint is told by `isForBoard` whether it paints on the shape where it lies or up there.
+  The core raises one kind itself (`CarriedOverHint`): what a drag would put in a shape painted over it, which would hide it.
+  It is whole over a container and half there over any other shape, so the row it would go in shows through.
   A frame with nothing raised costs one question a plugin.
   CanvasTests' `raisedShapeTests` hold it.
 - **What is painted can be read back** (`Rendering/ViewPicture.swift`), once, as something begins, never each frame.
@@ -497,6 +502,8 @@ In the guide, `docs/plugin-system.md`: [Skeletons](../plugin-system.md#skeletons
   0.995 and over is full).
   `outlinesAndHint` joins plugins' dims (`Dimming.joined`: the union, each shape at its strongest, `rest` at its least;
   the first plugin's is taken as it is) and a session that hides outlines has none.
+  `Outlines.undimmed` names shapes drawn as they are under whatever dim there is, and asks for none itself: what a plugin that lights part of a shape by its
+  own drawing hands over (a page whose words are the hovered note's), so another plugin's dim doesn't fade what it lit.
   `draw(in:)` with a dim goes through `drawDimmed`, over the shapes in view with their kept extents (`forEachShape(in:)`, the rule `paintOrder(in:)` is),
   in paint order: first every container (`registry.isContainer`: a kind that holds shapes on a board, kept or not) in one pass,
   each at its own opacity (a kept one at its band's alpha, or as it is at full; one that isn't kept at the dimmed opacity),

@@ -106,6 +106,12 @@ extension ReachState {
     /// or a row of one (from which the first step is the one a hover of the row takes), on any board of the file; a way with
     /// nil, or no steps, or no light, finds nothing. Throws where the engine refuses (a subject that is gone) or there is none.
     public func reach(of subjects: [PartAddress], downstream: Int?, upstream: Int?) async throws -> ToldReach {
+        try await asking(of: subjects, downstream: downstream, upstream: upstream)()
+    }
+
+    /// The same, for whoever doesn't hold the editor as it waits, as the told light: a call that waits holds its service, whose own timers would
+    /// then find it past its editor, the file closed meanwhile. What this gives back holds neither.
+    func asking(of subjects: [PartAddress], downstream: Int?, upstream: Int?) throws -> @MainActor () async throws -> ToldReach {
         var seen: Set<PartAddress> = []
         let places = subjects.filter { seen.insert($0).inserted }
         var asked: [(light: Int, direction: NeighborDirection, steps: Int)] = []
@@ -114,22 +120,26 @@ extension ReachState {
             else { continue }
             asked.append((index, direction, steps))
         }
-        var answers: [(light: Int, direction: NeighborDirection, reach: QueryReach)] = []
-        var revision = editor.revision
-        if !asked.isEmpty {
-            guard let queries = editor.queries, editor.topology != nil else { throw ToldReachUnavailable() }
-            let requests = asked.map { asked in
-                let light = lights[asked.light], first = places[0]
-                return QueryReachRequest(step: light.query(":scope"), between: light.between?(":scope"), starts: places,
-                                         strength: { hop, share in ReachStyle.strength(hop: hop, share: ReachStyle.counted(share, from: first)) })
-            }
-            for (asked, answer) in zip(asked, await queries.reaches(requests)) {
-                let reach = try answer.get()
-                revision = min(revision, reach.revision)
-                answers.append((asked.light, asked.direction, reach.within(asked.steps, of: places)))
-            }
+        let requests = asked.map { asked in
+            let light = lights[asked.light], first = places[0]
+            return QueryReachRequest(step: light.query(":scope"), between: light.between?(":scope"), starts: places,
+                                     strength: { hop, share in ReachStyle.strength(hop: hop, share: ReachStyle.counted(share, from: first)) })
         }
-        return await .made(of: places, downstream: downstream, upstream: upstream, answers: answers, revision: revision, editor.topology?.snapshot())
+        let queries = editor.queries, now = editor.revision
+        if !asked.isEmpty, queries == nil || editor.topology == nil { throw ToldReachUnavailable() }
+        return { [weak editor] in
+            var answers: [(light: Int, direction: NeighborDirection, reach: QueryReach)] = []
+            var revision = now
+            if let queries, !asked.isEmpty {
+                for (asked, answer) in zip(asked, await queries.reaches(requests)) {
+                    let reach = try answer.get()
+                    revision = min(revision, reach.revision)
+                    answers.append((asked.light, asked.direction, reach.within(asked.steps, of: places)))
+                }
+            }
+            guard editor != nil else { throw ToldReachUnavailable() }
+            return await .made(of: places, downstream: downstream, upstream: upstream, answers: answers, revision: revision, editor?.topology?.snapshot())
+        }
     }
 
     // MARK: The told light

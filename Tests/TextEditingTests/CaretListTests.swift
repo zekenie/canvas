@@ -17,6 +17,13 @@ private let fruitMetrics = CaretListMetrics(width: 240, rowHeight: 20, rowsShown
     return (0..<count).map { .item(CaretListItem(names[$0 % names.count], detail: "fruit")) }
 }
 
+/// A field in one panel with its list.
+@MainActor
+private final class PanelField: EditingTextView {
+    var pane: CaretListPane?
+    override var openCaretList: (any CaretListShowing)? { pane }
+}
+
 /// A text view in an unshown window with a caret list of its own, as an owner has one: open at a
 /// range of its text, closed by the window's asking (`closes` counts) or by the test.
 @MainActor
@@ -63,10 +70,10 @@ private final class ListedText {
 
     /// Opens a list of `rows` under a rect of its own (screen coordinates; `rect` is read as the window
     /// is placed), as a field that isn't the text's caret has one.
-    func open(_ rows: [CaretListRow], under rect: @escaping @MainActor () -> CGRect?) {
-        let list = CaretList(metrics: fruitMetrics)
+    func open(_ rows: [CaretListRow], under rect: @escaping @MainActor () -> CGRect?, centered: Bool = true, metrics: CaretListMetrics = fruitMetrics) {
+        let list = CaretList(metrics: metrics)
         self.list = list
-        listWindow = CaretListWindow(list, accessibilityLabel: "Fruit", over: textView, anchorRect: rect,
+        listWindow = CaretListWindow(list, accessibilityLabel: "Fruit", over: textView, anchorRect: rect, centered: centered,
                                      pick: { [weak self] row in self?.picks.append(row) },
                                      close: { [weak self] in self?.close() })
         list.onChange = { [weak self] in self?.listWindow?.listDidChange() }
@@ -205,6 +212,20 @@ private final class ListingTextView: EditingTextView {
     },
     // MARK: The model
 
+    test("a switch is never highlighted by itself, in any list: only by a key or the pointer, or where the owner says; with nothing else to pick Return is the text's") {
+        let toggle = CaretListRow.item(CaretListItem("Ripe only", isSwitchOn: true)), list = CaretList(metrics: fruitMetrics, rows: [.empty("No fruit"), toggle])
+        expectEqual(list.highlighted, nil)
+        list.setRows([.empty("No fruit"), toggle])
+        expectEqual(list.highlighted, nil)
+        expect(list.perform(#selector(NSResponder.insertNewline(_:))) == (false, nil), "Return turns nothing over")
+        list.moveHighlight(by: 1)
+        expectEqual(list.highlightedItem?.title, "Ripe only", "gone to, it's lit")
+        expect(list.perform(#selector(NSResponder.insertNewline(_:))) == (true, .pick))
+        list.setRows([.empty("No fruit"), toggle], highlighting: 1)
+        expectEqual(list.highlighted, 1, "turned over, it stays lit")
+        list.setRows([toggle] + fruitRows(1))
+        expectEqual(list.highlightedItem?.title, "apple")
+    },
     test("rows: the first item is highlighted; headers and empty states never are; each change is heard") {
         let list = CaretList(metrics: fruitMetrics)
         var changes = 0
@@ -308,6 +329,24 @@ private final class ListingTextView: EditingTextView {
         text.holder.frame.origin = CGPoint(x: 2000, y: 100)
         expectEqual(text.closes, 0)
         expect(text.listWindow != nil)
+        text.close()
+    },
+
+    test("under a rect that it isn't centered on, their left edges are together; let grow, it's as wide as its longest row asks, up to its widest, and no narrower while it's open") {
+        let text = ListedText(), rect = CGRect(x: text.window.frame.minX + 100, y: text.window.frame.minY + 300, width: 60, height: 36)
+        func rows(_ detail: String) -> [CaretListRow] { [.item(CaretListItem("fig", symbol: "leaf", detail: detail)), .item(CaretListItem("kiwi"))] }
+        text.open(rows("fruit"), under: { rect }, centered: false, metrics: CaretListMetrics(width: 120, widest: 300, rowHeight: 20, rowsShown: 5, offset: 3))
+        let window = try require(text.listWindow)
+        expectEqual(window.frame.minX, rect.minX)
+        expectEqual(window.frame.width, 120)
+        text.list?.setRows(rows("grows on trees in warm places"))
+        let grown = window.frame.width
+        expect(grown > 200 && grown < 300, "\(grown)")
+        expectEqual(window.frame.minX, rect.minX)
+        text.list?.setRows(rows("fruit"))
+        expectEqual(window.frame.width, grown, "steady under what's typed")
+        text.list?.setRows(rows(String(repeating: "grows on trees in warm places ", count: 4)))
+        expectEqual(window.frame.width, 300)
         text.close()
     },
 
@@ -445,6 +484,24 @@ private final class ListingTextView: EditingTextView {
         expect(ink(row: 2, from: 140, to: 220), "a long title: cut short, so the detail keeps its share")
     },
 
+    test("a detail that keeps only its first characters beside a long title leaves the title the rest of the row") {
+        let text = ListedText()
+        let long = "Grows on trees in warm places, dried or fresh", title = "elderberry elderberry elderberry elderberry"
+        text.open([.item(CaretListItem("kiwi")), .item(CaretListItem(title, detail: long, detailKeeps: 5)), .item(CaretListItem(title, detail: long, detailKeeps: 0)),
+                   .item(CaretListItem("fig", detail: long, detailKeeps: 0))])
+        let rows = try require(text.rowsView)
+        let alpha = try alphas(of: rows)
+        // Where a row's title and detail are clear of each other: the last gap of 5 points in it.
+        func gap(row: Int) -> Int? {
+            let ink = (12..<228).filter { x in (row * 20 + 4..<row * 20 + 16).contains { alpha(x, $0) > 0.3 } }
+            return zip(ink, ink.dropFirst()).reversed().first { $1 - $0 > 5 }?.0
+        }
+        func isInked(row: Int, from: Int, to: Int) -> Bool { (from..<to).contains { x in (row * 20 + 6..<row * 20 + 14).contains { alpha(x, $0) > 0.3 } } }
+        let kept = try require(gap(row: 1))
+        expect(kept > 160 && kept < 200, "the title to \(kept), then “Grows…”")
+        expect(gap(row: 2) == nil, "the title's alone")
+        expect(isInked(row: 3, from: 40, to: 125), "beside a short title it has what's left")
+    },
     test("a detail's matched characters are set in semibold, and the row is said as before") {
         let text = ListedText()
         let detail = "Mmmmmmmm › Mmmmmmmm"
@@ -616,6 +673,41 @@ private final class ListingTextView: EditingTextView {
         text.close()
     },
 
+    test("a list in one panel with its field has the window's keys, picks and words: ↓ moves, Return and a click pick, Escape closes it once; it's as tall as its rows, scrolled past as many as show") {
+        let window = NSWindow(contentRect: CGRect(x: 200, y: 200, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let field = PanelField(frame: CGRect(x: 0, y: 270, width: 200, height: 20)), list = CaretList(metrics: fruitMetrics)
+        var picks: [Int] = [], closes = 0, said: [String] = []
+        let pane = CaretListPane(list, accessibilityLabel: "Fruit", for: field, pick: { picks.append($0) }, close: { closes += 1 }, post: { _, _, info in
+            if let words = info?[.announcement] as? String { said.append(words) }
+        })
+        list.onChange = { [weak pane] in pane?.listDidChange() }
+        window.contentView?.addSubview(field)
+        window.contentView?.addSubview(pane)
+        // Once it's in its window: put in one, a view lets go of the list it had in another.
+        field.pane = pane
+        list.setRows(fruitRows(3))
+        expectEqual(pane.wantedHeight, 60)
+        list.setRows(fruitRows(12))
+        expectEqual(pane.wantedHeight, 100, "five show at once")
+        pane.frame = CGRect(x: 0, y: 100, width: 240, height: pane.wantedHeight)
+        pane.layoutSubtreeIfNeeded()
+        window.makeFirstResponder(field)
+        window.press("\u{F701}", code: 125, modifiers: [.numericPad, .function])
+        expectEqual(said.last, "apricot, fruit")
+        window.pressReturn()
+        expectEqual(picks, [1])
+        list.moveHighlight(by: 7)
+        let scroll = try require(pane.subviews.first as? NSScrollView), rows = try require(scroll.documentView)
+        expect(scroll.documentVisibleRect.contains(CGRect(x: 0, y: CGFloat(try require(list.highlighted)) * 20, width: 200, height: 20)), "the highlight is scrolled to")
+        expectEqual(rows.accessibilityLabel(), "Fruit")
+        window.pressEscape()
+        pane.closeList()
+        expectEqual(closes, 1)
+        window.pressReturn()
+        expectEqual(picks, [1], "closed, it picks nothing")
+        window.close()
+    },
     test("onKeyDown has a key before the text and keeps it by answering true; while a list holds the keys it isn't asked") {
         let (window, view) = ListingTextView.inWindow()
         var asked: [UInt16] = []
@@ -692,7 +784,41 @@ private final class ListingTextView: EditingTextView {
         expect(ink(row: 1) > 0)
         expect(ink(row: 2) > ink(row: 1) * 1.1, "semibold: \(ink(row: 2)) against \(ink(row: 1))")
     },
+
+    test("a tick is on or off: off, nothing is drawn where it would be, highlighted or not, and its room is kept, so the titles line up") {
+        let text = ListedText()
+        text.open([.item(CaretListItem("Mango", isTicked: true)), .item(CaretListItem("Mango", isTicked: false)), .item(CaretListItem("Mango"))])
+        let rows = try require(text.rowsView)
+        for dark in [false, true] {
+            for highlighted in 0..<3 {
+                text.list?.highlight(row: highlighted)
+                let color = try colors(of: rows, dark: dark)
+                /// How many of the spots before a row's title aren't the row's own fill, which its far end is.
+                @MainActor func marks(row: Int) -> Int {
+                    let y = row * 20, fill = color(200, y + 10)
+                    return (12..<30).reduce(0) { total, x in total + (3..<17).filter { !isSame(color(x, y + $0), fill) }.count }
+                }
+                expect(marks(row: 0) > 5, "ticked, row \(highlighted) highlighted, dark \(dark): \(marks(row: 0))")
+                expectEqual(marks(row: 1), 0, "not ticked, row \(highlighted) highlighted, dark \(dark)")
+                /// Where a row's title starts.
+                @MainActor func start(row: Int, from x: Int) -> Int? {
+                    let y = row * 20, fill = color(200, y + 10)
+                    return (x..<100).first { x in (3..<17).contains { !isSame(color(x, y + $0), fill) } }
+                }
+                expectEqual(start(row: 0, from: 31), start(row: 1, from: 12))
+                expect(try require(start(row: 2, from: 12)) < 20, "a row that is none keeps no room for one")
+            }
+        }
+    },
 ])
+
+/// Whether two colors are the same to a few levels, none drawn among them.
+private func isSame(_ a: NSColor?, _ b: NSColor?) -> Bool {
+    guard let a, let b else { return (a?.alphaComponent ?? 0) == (b?.alphaComponent ?? 0) }
+    if a.alphaComponent < 0.02, b.alphaComponent < 0.02 { return true }
+    return abs(a.redComponent - b.redComponent) < 0.02 && abs(a.greenComponent - b.greenComponent) < 0.02 && abs(a.blueComponent - b.blueComponent) < 0.02
+        && abs(a.alphaComponent - b.alphaComponent) < 0.02
+}
 
 // MARK: Chip rows
 

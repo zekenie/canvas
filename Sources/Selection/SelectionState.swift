@@ -142,10 +142,20 @@ final class SelectionState {
     /// goes back while the camera is still there.
     @ObservationIgnored var smartZoom: (before: Camera, shown: Camera)?
     /// Where the pointer was last seen over the canvas in the select tool, in view points: where to
-    /// look for a button again when buttons change under a pointer that's still.
-    @ObservationIgnored var lastPointer: CGPoint? {
-        // What's drawn only while the pointer's over the canvas (a port's dots) comes and goes with it.
-        didSet { if (lastPointer == nil) != (oldValue == nil) { editor.setNeedsDisplay() } }
+    /// look for a button again when buttons change under a pointer that's still. Reading it observes nothing (`observedPointer` does).
+    var lastPointer: CGPoint? {
+        get { storedPointer }
+        set {
+            guard newValue != storedPointer else { return }
+            // What's drawn only while the pointer's over the canvas (a port's dots) comes and goes with it.
+            if (newValue == nil) != (storedPointer == nil) { editor.setNeedsDisplay() }
+            withMutation(keyPath: \.observedPointer) { storedPointer = newValue }
+        }
+    }
+    @ObservationIgnored private var storedPointer: CGPoint?
+    var observedPointer: CGPoint? {
+        access(keyPath: \.observedPointer)
+        return storedPointer
     }
     /// The part of the only selected shape that has the keyboard (⌥Tab, `ShapeParts`): let go with any
     /// other change of the selection, a commit that takes the part away, another tool or board, and editing. Observed.
@@ -153,7 +163,7 @@ final class SelectionState {
     var partFocus: PartFocus? {
         didSet { if partFocus != oldValue { editor.accessibilityFocusDidChange() } }
     }
-    /// Where its ring was last drawn (`focusedPartRect`).
+    /// Where its ring was last drawn (`focusedPartOutline`).
     @ObservationIgnored var focusedPartRing: PartRing?
     /// Bumped as `items` changes, and observed: what a view that reads `selectedItems` redraws for (a panel whose subject is a row).
     private(set) var itemsVersion = 0
@@ -479,10 +489,10 @@ final class SelectionState {
     /// Runs `body` as one step back, to the board and selection before it, with the camera as it
     /// was (or where it was headed), however many selections and boards it goes through, near or far
     /// (going to shapes, VS Code's jump: always a place of its own); none if it leaves the board and the
-    /// selection as they were. The person is where it leaves them.
-    func asOneStep(_ body: () -> Void) {
+    /// selection as they were. The person is where it leaves them. `returning` is done when Back is there again.
+    func asOneStep(returning: (@MainActor (CanvasEditor) -> Void)? = nil, _ body: () -> Void) {
         guard !isOneStep else { return body() }
-        let entry = SelectionHistory.Entry(board: editor.board, selection: selectedIDs, camera: editor.cameraTarget, within: within)
+        let entry = SelectionHistory.Entry(board: editor.board, selection: selectedIDs, camera: editor.cameraTarget, within: within, returning: returning)
         isOneStep = true
         body()
         isOneStep = false
@@ -562,6 +572,7 @@ final class SelectionState {
                 editor.camera = entry.camera
             }
             entry.within?.go(editor)
+            entry.returning?(editor)
             return
         }
     }
@@ -1172,22 +1183,22 @@ extension SelectionState {
         func span(_ rect: CGRect) -> (low: CGFloat, high: CGFloat) { across ? (rect.minX, rect.maxX) : (rect.minY, rect.maxY) }
         func offset(_ distance: CGFloat) -> CGPoint { across ? CGPoint(x: distance, y: 0) : CGPoint(x: 0, y: distance) }
         let moving = span(box)
-        // Leaving the one it was in, past the edge ahead.
-        if let held = from, let edge = document[held]?.box, !edge.contains(box) {
-            let side = span(edge)
-            let hangs = forward > 0 ? moving.high > side.high && moving.low < side.high : moving.low < side.low && moving.high > side.low
-            return hangs ? offset(forward > 0 ? side.high + gap - moving.low : side.low - gap - moving.high) : .zero
+        // Leaving the one it was in, past the edge ahead, once it's over it or what it keeps clear there.
+        if let held = from.flatMap({ document[$0] }), let edge = held.box, let room = editor.registry.contentRoom(of: held), !room.contains(box) {
+            let side = span(room), end = span(edge)
+            let hangs = forward > 0 ? moving.high > side.high && moving.low < end.high : moving.low < side.low && moving.high > end.low
+            return hangs ? offset(forward > 0 ? end.high + gap - moving.low : end.low - gap - moving.high) : .zero
         }
         // Coming into another, across its near edge, the innermost first.
         var moved = Set(roots)
         for root in roots { moved.formUnion(document.descendants(of: root, containingKinds: kinds)) }
         let entered = document.shapes.filter { record in
-            guard kinds.contains(record.kind), !moved.contains(record.id), record.id != from, let edge = record.box,
-                  edge.intersects(box), !edge.contains(box), edge.width >= box.width + 2 * gap, edge.height >= box.height + 2 * gap else { return false }
+            guard kinds.contains(record.kind), !moved.contains(record.id), record.id != from, let edge = record.box, let room = editor.registry.contentRoom(of: record),
+                  edge.intersects(box), !edge.contains(box), room.width >= box.width + 2 * gap, room.height >= box.height + 2 * gap else { return false }
             let side = span(edge)
             return forward > 0 ? moving.low < side.low && moving.high > side.low : moving.high > side.high && moving.low < side.high
         }.min { ($0.box?.width ?? 0) * ($0.box?.height ?? 0) < ($1.box?.width ?? 0) * ($1.box?.height ?? 0) }
-        guard let edge = entered?.box else { return .zero }
+        guard let edge = entered.flatMap(editor.registry.contentRoom) else { return .zero }
         let side = span(edge)
         return offset(forward > 0 ? side.low + gap - moving.low : side.high - gap - moving.high)
     }

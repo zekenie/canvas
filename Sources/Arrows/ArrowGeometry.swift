@@ -111,6 +111,15 @@ public struct ArrowGeometry: Sendable {
                 spread.endFan = nil
             }
         }
+        // A shape that has a place of its own for a line from the one at the other end takes it there, whatever the spread has.
+        if let entries = startShape.flatMap({ endShape?.entriesFrom?[$0.id] }) {
+            endShape?.entries = entries
+            spread.endFan = nil
+        }
+        if let entries = endShape.flatMap({ startShape?.entriesFrom?[$0.id] }) {
+            startShape?.entries = entries
+            spread.startFan = nil
+        }
         let bend = arrow.bend + spread.bend
 
         startHandle = Self.handle(
@@ -216,6 +225,22 @@ public struct ArrowGeometry: Sendable {
             if spread.endShift != 0 { e = Self.moved(e, by: spread.endShift, steps: spread.endSteps, keeping: spread.endKeep, part: endPart) }
             if s.normal != nil { stubs.start = max(stubs.start, spread.startStub) }
             if e.normal != nil { stubs.end = max(stubs.end, spread.endStub) }
+            // Only an end bound to a shape as a whole, short of an exact binding, stands a head's gap off it: along its stub, and what
+            // that doesn't hold along the curve.
+            func gap(_ end: ArrowEnd, _ shape: BoundShape?) -> CGFloat {
+                guard let shape, !shape.isExact, end == .start ? arrow.startArrowhead : arrow.endArrowhead else { return 0 }
+                return ArrowGeometry.boundGap + strokeWidth / 2
+            }
+            // An end with a head at a shape that asks to be met level (`isMetLevel`: a prompt's card, a reference's pill) leaves straight
+            // for the head and its gap, so the head lies level however soon the curve turns: its base, a head's length back along the line,
+            // would else be on the turn, and the head tilted. One fanned comes in at its own angle; a row's head is on the curve.
+            let head = strokeWidth * ArrowStyle.headStrokes
+            if arrow.startArrowhead, startShape?.isMetLevel == true, let out = s.normal, turns.start == out {
+                stubs.start = max(stubs.start, gap(.start, startShape) + head)
+            }
+            if arrow.endArrowhead, endShape?.isMetLevel == true, let out = e.normal, turns.end == out {
+                stubs.end = max(stubs.end, gap(.end, endShape) + head)
+            }
             // One that comes back to a landing on the side it leaves by turns out past that side, and so runs down no other's head, and
             // comes in level from where it turned: leaning in from there, one whose row is far from the next's cut across the lines it
             // goes round.
@@ -347,12 +372,6 @@ public struct ArrowGeometry: Sendable {
             // tldraw's bend: both controls move by 4/3 of it across the chord, so the middle moves exactly by it.
             let shift = bendAxis * ((arrow.bend + bow) * 4 / 3)
             let cubic = Cubic(plain.start, plain.control1 + shift, plain.control2 + shift, plain.end)
-            // Only an end bound to a shape as a whole, short of an exact binding, stands a head's gap off it: along its stub, and what
-            // that doesn't hold along the curve.
-            func gap(_ end: ArrowEnd, _ shape: BoundShape?) -> CGFloat {
-                guard let shape, !shape.isExact, end == .start ? arrow.startArrowhead : arrow.endArrowhead else { return 0 }
-                return ArrowGeometry.boundGap + strokeWidth / 2
-            }
             let measure = cubic.measured()
             var gaps = (gap(.start, startShape), gap(.end, endShape))
             let onStubs = (min(gaps.0, stubs.start), min(gaps.1, stubs.end))
@@ -788,7 +807,7 @@ public struct ArrowGeometry: Sendable {
     /// The point the arrowhead's wings are swung from: back along the body from the tip by the
     /// head's length. On a curve it's measured as a chord, so the head follows the curve in.
     private func arrowheadBase(at end: ArrowEnd, strokeWidth: CGFloat) -> CGPoint {
-        let length = min(max(bodyLength / 5, strokeWidth), strokeWidth * 3)
+        let length = min(max(bodyLength / 5, strokeWidth), strokeWidth * ArrowStyle.headStrokes)
         let tip = visiblePoint(at: end)
         switch path {
         case .straight:
@@ -858,6 +877,7 @@ private struct BoundShape {
     var container: CGRect?
     var isExact: Bool
     var didIntersect = false
+    var entriesFrom: [ShapeID: [ShapeEntry]]?
 
     init(_ shape: ConnectableShape, isExact: Bool) {
         id = shape.id
@@ -869,6 +889,7 @@ private struct BoundShape {
         line = shape.line
         isMetLevel = shape.isMetLevel
         container = shape.container
+        entriesFrom = shape.entriesFrom
         self.isExact = isExact
     }
 }

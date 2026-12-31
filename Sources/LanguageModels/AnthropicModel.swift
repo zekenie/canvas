@@ -1,13 +1,17 @@
 import Foundation
 
 /// Claude, over Anthropic's Messages API (`POST https://api.anthropic.com/v1/messages`), straight
-/// from the app: no SDK, one request per call, no streaming, no retries (a caller that wants one
-/// offers it: `LanguageModelError.isTransient`). The key is read from `keys` at every call, so a
+/// from the app: no SDK. `respond` is one request, no streaming, no retries (a caller that wants one
+/// offers it: `LanguageModelError.isTransient`); `stream` reads the answer as it is written, serves
+/// the reads of the request's files, a request each time the model has read, and asks again by itself
+/// while the service is busy (AnthropicStream). The key is read from `keys` at every call, so a
 /// key saved in Settings works at once, and one removed stops working at once.
 public struct AnthropicModel: LanguageModel {
     /// Claude Haiku 4.5: fast and cheap, the app's model.
     public static let haiku = "claude-haiku-4-5"
     public static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
+    /// Where the models the key can use are listed (`catalog()`).
+    public static let modelsEndpoint = URL(string: "https://api.anthropic.com/v1/models?limit=1000")!
     /// The `anthropic-version` header.
     public static let apiVersion = "2023-06-01"
     /// The `anthropic-beta` header a request that asks for the service's fallback sends
@@ -24,17 +28,27 @@ public struct AnthropicModel: LanguageModel {
     /// Nil for `URLSession.shared`, taken at the first call: the app makes its model as it starts,
     /// and the launch needn't make a session nothing uses until a type asks Claude something.
     let session: URLSession?
+    /// Seconds a streamed answer may go without a byte: the service sends one every few seconds
+    /// while the model thinks.
+    let idleTimeout: TimeInterval
+    /// Waits before a busy service is asked again.
+    let pause: @Sendable (Duration) async throws -> Void
 
-    /// `session` is for tests, which stub the network with a `URLProtocol`.
+    /// `session` and `sleep` are for tests, which stub the network with a `URLProtocol`.
     public init(model: String = AnthropicModel.haiku, keys: AnthropicKeyStore = .standard, timeout: TimeInterval = 60,
-                session: URLSession? = nil) {
+                session: URLSession? = nil, idleTimeout: TimeInterval = 120,
+                sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.model = model
         self.keys = keys
         self.timeout = timeout
         self.session = session
+        self.idleTimeout = idleTimeout
+        self.pause = sleep
     }
 
     public func respond(to request: ModelRequest) async throws(LanguageModelError) -> ModelResponse {
+        // A file is read over several requests, which `stream` makes.
+        if request.files != nil { return try await stream(request) { _ in } }
         if Task.isCancelled { throw .cancelled }
         guard let key = keys.read() else { throw .notSignedIn }
         let urlRequest = self.urlRequest(for: request, key: key)
@@ -86,13 +100,19 @@ public struct AnthropicModel: LanguageModel {
         let fallbacks: String?
     }
 
-    func urlRequest(for request: ModelRequest, key: String) -> URLRequest {
-        var urlRequest = URLRequest(url: Self.endpoint, timeoutInterval: timeout(for: request))
-        urlRequest.httpMethod = "POST"
-        urlRequest.setValue("application/json", forHTTPHeaderField: "content-type")
+    /// A request to the service with `key`, and no body yet.
+    func urlRequest(to url: URL, key: String, timeout: TimeInterval, fallbacks: ModelFallbacks? = nil) -> URLRequest {
+        var urlRequest = URLRequest(url: url, timeoutInterval: timeout)
         urlRequest.setValue(key, forHTTPHeaderField: "x-api-key")
         urlRequest.setValue(Self.apiVersion, forHTTPHeaderField: "anthropic-version")
-        if request.fallbacks != nil { urlRequest.setValue(Self.fallbackBeta, forHTTPHeaderField: "anthropic-beta") }
+        if fallbacks != nil { urlRequest.setValue(Self.fallbackBeta, forHTTPHeaderField: "anthropic-beta") }
+        return urlRequest
+    }
+
+    func urlRequest(for request: ModelRequest, key: String) -> URLRequest {
+        var urlRequest = urlRequest(to: Self.endpoint, key: key, timeout: timeout(for: request), fallbacks: request.fallbacks)
+        urlRequest.httpMethod = "POST"
+        urlRequest.setValue("application/json", forHTTPHeaderField: "content-type")
         let body = Body(model: request.model ?? model, maxTokens: request.maxTokens,
                         system: request.system.flatMap { $0.isEmpty ? nil : $0 },
                         messages: request.messages.map { Body.Message(role: $0.role.rawValue, content: $0.text) },
@@ -127,8 +147,13 @@ public struct AnthropicModel: LanguageModel {
 
     private struct ErrorReply: Decodable {
         struct Detail: Decodable {
+            struct Details: Decodable {
+                let errorCode: String?
+            }
+
             let type: String?
             let message: String?
+            let details: Details?
         }
 
         let error: Detail?
@@ -153,11 +178,19 @@ public struct AnthropicModel: LanguageModel {
     static func error(status: Int, body: Data, key: String) -> LanguageModelError {
         let detail = (try? decoder.decode(ErrorReply.self, from: body))?.error
         if detail?.type == "overloaded_error" { return .overloaded }
+        let message = scrubbed(detail?.message ?? "", key: key)
+        // Credit and limits have statuses of other things (400, 429): their words and codes tell.
+        if status == 402 || detail?.type == "billing_error" || message.contains("credit balance is too low") { return .outOfCredit }
+        if detail?.details?.errorCode == "enforced_spend_limit_reached" || message.contains("specified API usage limits") {
+            return .usageLimit(message: message, resets: LanguageModelError.resets(in: message))
+        }
         switch status {
         case 401: return .unauthorized
+        case 404 where detail?.type == "not_found_error" && message.contains("model"): return .modelUnavailable(message)
+        case 400 where message.contains("prompt is too long"), 413: return .tooLong
         case 429: return .rateLimited
         case 529: return .overloaded
-        default: return .server(status: status, message: scrubbed(detail?.message ?? "", key: key))
+        default: return .server(status: status, message: message)
         }
     }
 

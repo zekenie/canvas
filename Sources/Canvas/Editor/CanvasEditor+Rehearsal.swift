@@ -41,17 +41,25 @@ extension CanvasEditor {
         guard let from = rehearsal.rehearsed, from.of == ObjectIdentifier(self), canTransact else { return false }
         // A step that finishes with something (a held key's nudges) closes, and commits it, first.
         undoHistory.willTransact(coalescing: nil, origin: .ordinary)
-        guard canTransact, storedFile == from.file else { return false }
-        let delta = DocumentDelta(from: storedFile, to: rehearsal.storedFile, on: board)
+        // A value Undo leaves alone, written here meanwhile, is no change to what the rehearsal was made from: it stays,
+        // unless the rehearsal wrote it too.
+        guard canTransact, storedFile == keepingValuesOutsideUndo(of: from.file) else { return false }
+        var target = rehearsal.storedFile
+        for key in registry.fileValuesOutsideUndo where FileValues.same(target.fileValues[key], from.file.fileValues[key]) {
+            target.fileValues[key] = storedFile.fileValues[key]
+        }
+        let delta = DocumentDelta(from: storedFile, to: target, on: board)
         guard !delta.isEmpty else { return true }
         var document = storedDocument
         document.apply(delta)
         var changes = ChangeSet(delta)
         changes.byAgent = byAgent
         changes.priors = ChangeSet.Priors(boards: [(board, storedDocument)] + delta.boards.keys.map { ($0, storedFile[$0]) })
-        undoHistory.willCommit(changes, from: storedFile, name: name, coalescing: nil, origin: .ordinary)
+        let isStep = !delta.changes.isEmpty || !delta.boards.isEmpty || !delta.unreadableBoards.isEmpty
+            || !changes.fileValues.isSubset(of: registry.fileValuesOutsideUndo)
+        if isStep { undoHistory.willCommit(changes, from: storedFile, name: name, coalescing: nil, origin: .ordinary) }
         commit(document, changes: changes, applying: delta)
-        undoHistory.didCommit()
+        if isStep { undoHistory.didCommit() }
         return true
     }
 }

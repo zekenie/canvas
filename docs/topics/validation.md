@@ -24,6 +24,9 @@ In the guide, `docs/plugin-system.md`: [A tab of status lines: Validation's Issu
   each violation is a warning about the property it's in ("Title is 95 characters long, and should be at most 80.", `field: "title"`).
   The overlay outlines a shape red with an error, orange with warnings alone, and not at all without issues that show (an `.incomplete` one is not among them),
   nor while it's being edited (`editingShapeID`: what it says is still being written), at every zoom.
+  In full it isn't outlined for what it says itself, where it's about (`shapes.issuesSaid { shape, issue, editor in … }`, the `IssuesSaid` point, asked of
+  the issues of a shape in view as it's drawn: a page with a mistake under the words it's in): the ring is the worst of the others'.
+  Every other face of such an issue is as ever: the tab, the dot, VoiceOver, `:invalid`, and the map zoomed out.
   A shape with a ring is drawn as itself however far away it is seen from (`registrar.marksShapes`, [drawing](drawing.md#shapes-drawn-for-the-distance)),
   so an arrow with an issue isn't lost in a line for several.
   In full, each ring is stroked alone and follows the shape's outline, 3 view points outside where the canvas strokes that:

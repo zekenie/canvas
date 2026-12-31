@@ -8,7 +8,16 @@ struct IndexedText: Sendable {
     let source: Int
     let field: String
     let text: String
+    /// Where it's another shape's words (`FindableText.borrowed`).
+    let borrowed: [Range<Int>]
     let folded: FoldedText
+
+    /// What a search finds in it: nothing that's another shape's.
+    func hits(of search: TextSearch, isCancelled: () -> Bool = { false }) -> [TextHit] {
+        let hits = search.hits(in: folded, isCancelled: isCancelled)
+        guard !borrowed.isEmpty else { return hits }
+        return hits.filter { hit in !borrowed.contains { $0.lowerBound <= hit.range.lowerBound && hit.range.upperBound <= $0.upperBound } }
+    }
 }
 
 /// A shape's texts, and its board.
@@ -147,7 +156,7 @@ final class FindIndex {
         var texts: [IndexedText] = []
         for (source, contribution) in contributions(for: record.kind) {
             for text in contribution.texts(record, context) where !text.text.isEmpty {
-                texts.append(IndexedText(source: source, field: text.field, text: text.text, folded: FoldedText(text.text)))
+                texts.append(IndexedText(source: source, field: text.field, text: text.text, borrowed: text.borrowed, folded: FoldedText(text.text)))
             }
         }
         return texts

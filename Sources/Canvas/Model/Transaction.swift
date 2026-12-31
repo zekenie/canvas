@@ -49,7 +49,7 @@ import Geometry
 ///
 /// The file's own values (`FileProperty`) are read and written here too (`fileValue`,
 /// `setFileValue`), whatever board the transaction is on: they are the file's, so no board's lock
-/// holds them, and they commit with the rest, in the same undo step.
+/// holds them, and they commit with the rest, in the same undo step (but for one Undo leaves alone, `FileProperty.isUndone`).
 @MainActor
 public struct Transaction {
     /// Names the step "Add <tool label>" for the kind `record` landed as, when settling made it another than it was put down as
@@ -142,18 +142,20 @@ public struct Transaction {
         roomBaselines[id] = (origin, frame)
         roomStated.insert(id)
     }
-    /// Grows the container `id` down and to the right, never up or left, until `rect` (world units) is in it with `inset` to spare, as
+    /// Grows the container `id` down and to the right, never up or left, until `rect` (world units) is in it with `inset` to spare,
+    /// clear of what it keeps its contents out of at the right and foot, as
     /// it grows for what making room moves in it: what's beside or below it moves along (`makeRoom()`). For what a person has made from
     /// a shape in it (the next state of a machine), put down in the room made. Whether it holds it: false, and nothing done, for one that's
     /// read-only, or that `rect` starts left of or over.
     @discardableResult
     public mutating func grow(_ id: ShapeID, toHold rect: CGRect, inset: CGFloat) -> Bool {
         guard let holder = document[id], let edge = holder.box, registry.isContainer(holder), !holds(holder), rect.isFinite, rect.minX >= edge.minX, rect.minY >= edge.minY else { return false }
-        let right = max(edge.maxX, rect.maxX + inset), bottom = max(edge.maxY, rect.maxY + inset)
+        let insets = registry.contentInsets(of: holder.kind)
+        let right = max(edge.maxX, rect.maxX + inset + insets.right), bottom = max(edge.maxY, rect.maxY + inset + insets.bottom)
         guard right > edge.maxX || bottom > edge.maxY else { return true }
         update(id) { $0.box?.size = CGSize(width: right - edge.minX, height: bottom - edge.minY) }
         guard let now = document[id]?.box, now.contains(rect) else { return false }
-        grownToHold[id] = Growth(was: grownToHold[id]?.was ?? edge, now: now, widens: true)
+        grownToHold[id] = Growth(was: grownToHold[id]?.was ?? edge, now: now, keep: roomKept(belowGrown: holder.kind), widens: true)
         return true
     }
     /// States that shapes of `board` are bigger than they were, each from the size given, though no kind of theirs makes room as it grows
@@ -572,8 +574,8 @@ public struct Transaction {
     /// A shape of the file as this transaction leaves it, on whichever board it is: what a kind's rule looks a name up by.
     private func recordInFile(_ id: ShapeID) -> AnyShapeRecord? { document[id] ?? location(of: id).flatMap { contents(of: $0)[id] } }
 
-    /// Whether no read-only rule holds a shape here: this transaction added it, its step did (`continuing`),
-    /// or a container that moves carries it.
+    /// Whether no read-only rule holds a shape here, nor one that keeps it when it's deleted: this
+    /// transaction added it, its step did (`continuing`), or a container that moves carries it.
     private func isOwn(_ id: ShapeID) -> Bool {
         changes.added.contains(id) || (!carrying.isEmpty && carrying.contains(id)) || (!continuing.isEmpty && continuing.contains(id))
     }
@@ -582,9 +584,10 @@ public struct Transaction {
     /// (`isOwn`), no deletion is keeping the board whole, and it's read-only: by a rule, and would still
     /// be as `new` (nil: deleted, or moved in the stack, which leaves it as read-only as it was), or in a
     /// read-only container, or on a read-only board, either of which holds it whatever the change.
-    private mutating func refuses(_ old: AnyShapeRecord, becoming new: AnyShapeRecord? = nil) -> Bool {
+    /// `deleting`: by a rule that keeps it from being deleted too.
+    private mutating func refuses(_ old: AnyShapeRecord, becoming new: AnyShapeRecord? = nil, deleting: Bool = false) -> Bool {
         guard !isCascading, registry.hasReadOnlyRules, !isOwn(old.id),
-              isBoardReadOnly || isHeldByRule(old) && (new.map(isHeldByRule) ?? true)
+              isBoardReadOnly || isHeldByRule(old, deleting: deleting) && (new.map { isHeldByRule($0) } ?? true)
                 || registry.isInsideReadOnlyContainer(old, in: document)
         else { return false }
         refused.insert(old.id)
@@ -592,8 +595,12 @@ public struct Transaction {
     }
 
     /// Whether a rule holds a shape from this transaction, by the record alone: any does, or, for what comes from
-    /// outside the file (`isFromOutside`), one that holds it whole.
-    private func isHeldByRule(_ record: AnyShapeRecord) -> Bool { isFromOutside ? registry.isReadOnlyWhole(record) : registry.isReadOnly(record) }
+    /// outside the file (`isFromOutside`), one that holds it whole. `deleting`: one of those that keep it from being
+    /// deleted too.
+    private func isHeldByRule(_ record: AnyShapeRecord, deleting: Bool = false) -> Bool {
+        if isFromOutside { return deleting ? registry.isKeptWhole(record) : registry.isReadOnlyWhole(record) }
+        return deleting ? registry.isKeptByReadOnly(record) : registry.isReadOnly(record)
+    }
 
     /// The part a shape has at `address` as this step leaves the file, on whichever board the shape is; nil for a shape or a part
     /// it hasn't.
@@ -1244,7 +1251,8 @@ public struct Transaction {
     /// drawn). Names of them (`ShapeNaming`, a mention) are never looked at: they stay as they
     /// were. Handlers may delete more shapes (a shape's dependents): each shape's handlers run and
     /// it's let go of once, and everything is removed together when the outermost `delete` returns.
-    /// Read-only shapes asked for stay, and the others go without them; but what the handlers and
+    /// Read-only shapes asked for stay, and the others go without them, and so does a shape a rule
+    /// keeps (`registrar.keepsOnDelete`), unless the container it's in goes too; but what the handlers and
     /// letting go do, to keep the board whole, goes through, read-only or not: a read-only dependent
     /// goes with the shape it depends on, as a locked shape in tldraw goes with its deleted parent.
     ///
@@ -1258,8 +1266,10 @@ public struct Transaction {
     /// it stays, as the container does. A shape can't be deleted in the transaction that moved shapes
     /// onto its board, or a board under it (`move(_:to:)`), or settled shapes there (`settle(_:on:)`).
     public mutating func delete(_ ids: Set<ShapeID>) {
-        let ids = ids.filter { id in document[id].map { !refuses($0) && !refusesForContents($0) } ?? false }
+        var ids = ids.filter { id in document[id].map { !refuses($0, deleting: true) && !refusesForContents($0) } ?? false }
             .subtracting(deleting).subtracting(enclosing).subtracting(kept)
+        // What a handler or the cascade deletes keeps the board whole, so only what was asked for is kept.
+        if !isCascading { ids.subtract(keptByRule(of: ids)) }
         guard !ids.isEmpty else { return }
         precondition(movedOnto.allSatisfy { climb($0).ownerHere.map { !ids.contains($0) } ?? true },
                      "a shape can't be deleted in the transaction that moved shapes onto its board, or onto a board under it")
@@ -1300,6 +1310,36 @@ public struct Transaction {
         changes.reordered = true
         deleting = []
         didChange = true
+    }
+
+    /// Deletes shapes this step put down that come to nothing (a drag's copies, Escaped): nothing keeps them, read-only
+    /// (`continuing`) or of a kind a rule keeps when it's deleted (`registrar.keepsOnDelete`).
+    public mutating func takeBack(_ ids: Set<ShapeID>) {
+        continuing.formUnion(ids)
+        delete(ids)
+    }
+
+    /// Those of `ids`, asked to be deleted, that a rule keeps (`registrar.keepsOnDelete`), noted refused with what each
+    /// rule says of it. One whose container goes goes with it; one whose container is let go of by another farther out is
+    /// asked about, as its container stays, and so is what a kept container holds (the outer are asked first). One this step
+    /// made (`isOwn`) isn't kept: taking back what was put down leaves nothing.
+    private mutating func keptByRule(of ids: Set<ShapeID>) -> Set<ShapeID> {
+        guard registry.hasDeleteRules else { return [] }
+        let kinds = registry.containingKinds
+        let asked = ids.compactMap { id -> (record: AnyShapeRecord, containers: [ShapeID], index: Int)? in
+            guard !isOwn(id), let index = document.index(of: id), !registry.deleteRules(for: document.shapes[index].kind).isEmpty else { return nil }
+            return (document.shapes[index], document.containers(of: id, containingKinds: kinds), index)
+        }.sorted { ($0.containers.count, $0.index) < ($1.containers.count, $1.index) }
+        var stays: Set<ShapeID> = []
+        for (record, containers, _) in asked where containers.first.map({ !ids.contains($0) || stays.contains($0) }) ?? true {
+            var why: String?
+            for rule in registry.deleteRules(for: record.kind) where why == nil { why = rule(record, self) }
+            guard let why else { continue }
+            stays.insert(record.id)
+            refused.insert(record.id)
+            if !refusalNotes.contains(why) { refusalNotes.append(why) }
+        }
+        return stays
     }
 
     /// `delete(_:)` on any board of the file, over that board as this transaction leaves it
@@ -1463,7 +1503,7 @@ public struct Transaction {
     private mutating func refusesForContents(_ record: AnyShapeRecord) -> Bool {
         guard !isCascading, registry.hasReadOnlyRules else { return false }
         let boards = file.subtree([record.id])
-        guard boards.contains(where: { file.contents($0).shapes.contains(where: registry.isReadOnlyWhole) }) else { return false }
+        guard boards.contains(where: { file.contents($0).shapes.contains(where: registry.isKeptWhole) }) else { return false }
         refused.insert(record.id)
         return true
     }

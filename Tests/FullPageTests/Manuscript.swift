@@ -56,19 +56,27 @@ struct ManuscriptDefinition: ShapeDefinition {
     }
 }
 
+/// Parts a page has that its shape's text doesn't: what a kind hears from outside the file.
+final class Arrivals {
+    var titles: [String] = []
+}
+
+extension Arrivals: EditorService {}
+
 /// A heading is known by where it is among them: what a page is given for an id is the kind's to say.
 struct ManuscriptPage: DetailPage {
     func parts(of shape: ShapeRecord<Manuscript>, in editor: CanvasEditor) -> [PagePart] {
-        Manuscript.headings(of: shape.props.text).map { heading in
+        let headings = Manuscript.headings(of: shape.props.text)
+        return headings.map { heading in
             PagePart(id: heading.index, label: PageLabel(heading.words), depth: heading.depth,
                      searchText: heading.body.components(separatedBy: "\n").filter { !$0.isEmpty })
-        }
+        } + (editor.service(Arrivals.self)?.titles ?? []).enumerated().map { PagePart(id: headings.count + $0.offset, label: PageLabel($0.element)) }
     }
 
     func makeBody(of shape: ShapeRecord<Manuscript>, in editor: CanvasEditor) -> any PageBody { ManuscriptBody(shape: shape.id, editor: editor) }
 
     func summary(of shape: ShapeRecord<Manuscript>, in editor: CanvasEditor) -> String? {
-        "\(Manuscript.headings(of: shape.props.text).count) headings"
+        "\(parts(of: shape, in: editor).count) headings"
     }
 }
 
@@ -144,6 +152,7 @@ final class ManuscriptBody: NSView, PageBody, NSTextViewDelegate {
     func reveal(_ part: AnyHashable) { if let heading = heading(part) { scroll(to: top(of: heading)) } }
 
     func focus(_ part: AnyHashable?) {
+        if case .caret(let at)? = part?.base as? Place { text.setSelectedRange(NSRange(location: at, length: 0)) }
         if let heading = heading(part) {
             reveal(heading.index)
             text.setSelectedRange(NSRange(location: heading.range.location, length: 0))
@@ -154,10 +163,13 @@ final class ManuscriptBody: NSView, PageBody, NSTextViewDelegate {
     func mark(_ query: String) { marked.append(query) }
     func refresh(_ changes: ChangeSet) { read() }
 
+    /// Where its words are typed.
+    private enum Place: Hashable { case caret(Int) }
+
     var spot: PageSpot {
-        let y = scroll.contentView.bounds.minY
-        guard let heading = headings.last(where: { top(of: $0) <= y + 1 }) ?? headings.first else { return PageSpot(part: nil, offset: y) }
-        return PageSpot(part: heading.index, offset: y - top(of: heading))
+        let y = scroll.contentView.bounds.minY, typing = window?.firstResponder === text ? AnyHashable(Place.caret(text.selectedRange().location)) : nil
+        guard let heading = headings.last(where: { top(of: $0) <= y + 1 }) ?? headings.first else { return PageSpot(part: nil, offset: y, typing: typing) }
+        return PageSpot(part: heading.index, offset: y - top(of: heading), typing: typing)
     }
 
     func go(to spot: PageSpot) {
@@ -179,6 +191,7 @@ extension Manuscript {
 struct ManuscriptPlugin: CanvasPlugin {
     var id: PluginID { "manuscripts" }
     func register(into registrar: inout PluginRegistrar) {
+        registrar.service { _ in Arrivals() }
         registrar.shape(ManuscriptDefinition()) { manuscript in
             manuscript.fullPage(ManuscriptPage())
             manuscript.accessibility { shape, _ in AccessibleTraits(name: shape.props.name) }

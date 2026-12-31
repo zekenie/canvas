@@ -38,6 +38,17 @@ private final class Collected: Sendable {
     }
 }
 
+/// Gives a run's output to whoever asked for it as it comes, a chunk at a time, and nothing once the run has been answered.
+private final class Listener: @unchecked Sendable {
+    private let lock = NSLock()
+    private var heard: (@Sendable (Data) -> Void)?
+
+    init(_ heard: (@Sendable (Data) -> Void)?) { self.heard = heard }
+
+    func hear(_ chunk: Data) { lock.withLock { heard?(chunk) } }
+    func close() { lock.withLock { heard = nil } }
+}
+
 /// A program run to its end: what it wrote, and how it ended.
 public struct ProgramOutput: Sendable {
     public var status: Int32
@@ -49,7 +60,7 @@ public struct ProgramOutput: Sendable {
 public enum ProgramFailure: Error, Equatable {
     /// It couldn't be started, with the system's words.
     case notStarted(String)
-    /// It ran past its time and was stopped.
+    /// It ran past its time, or wrote nothing for its idle time, and was stopped.
     case timedOut
     /// The task waiting for it was cancelled, and it was stopped.
     case cancelled
@@ -87,13 +98,18 @@ public enum Program {
     /// Runs `executable` with `arguments` in `directory`, `input` on its standard input, and waits
     /// for it to end, at most `timeout` seconds; past that, or when the task waiting is cancelled,
     /// it's stopped (SIGTERM, as Control-C stops it in a terminal), waited for, and `.timedOut` or
-    /// `.cancelled`.
+    /// `.cancelled`. With an `idleTimeout`, one that writes nothing, to either output, for that many
+    /// seconds is stopped as timed out too. `onOutput` hears its standard output as it comes, on a
+    /// thread of GCD's, a chunk at a time and in order (a chunk may end mid-line or mid-character),
+    /// all of it before the run returns; `ProgramOutput` has it whole besides.
     public static func run(_ executable: URL, _ arguments: [String], input: Data = Data(), environment: [String: String],
-                    directory: URL, timeout: TimeInterval) async throws(ProgramFailure) -> ProgramOutput {
+                    directory: URL, timeout: TimeInterval, idleTimeout: TimeInterval? = nil,
+                    onOutput: (@Sendable (Data) -> Void)? = nil) async throws(ProgramFailure) -> ProgramOutput {
         if Task.isCancelled { throw .cancelled }
         let run = Run()
         let result: Result<ProgramOutput, ProgramFailure> = await withTaskCancellationHandler {
-            await run.start(executable, arguments, input: input, environment: environment, directory: directory, timeout: timeout)
+            await run.start(executable, arguments, input: input, environment: environment, directory: directory, timeout: timeout,
+                            idleTimeout: idleTimeout, listener: Listener(onOutput))
         } onCancel: {
             run.stop(because: .cancelled)
         }
@@ -111,7 +127,7 @@ public enum Program {
         private let state = OSAllocatedUnfairLock<State>(uncheckedState: State())
 
         func start(_ executable: URL, _ arguments: [String], input: Data, environment: [String: String], directory: URL,
-                   timeout: TimeInterval) async -> Result<ProgramOutput, ProgramFailure> {
+                   timeout: TimeInterval, idleTimeout: TimeInterval?, listener: Listener) async -> Result<ProgramOutput, ProgramFailure> {
             let process = Process()
             process.executableURL = executable
             process.arguments = arguments
@@ -154,6 +170,14 @@ public enum Program {
             if state.withLockUnchecked({ $0.stopped }) != nil { process.terminate() }
             let deadline = DispatchWorkItem { [weak self] in self?.stop(because: .timedOut) }
             DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: deadline)
+            // The idle time's timer, set again by every chunk (a dispatch source may be set from any thread).
+            let idle = idleTimeout.map { seconds in
+                let timer = DispatchSource.makeTimerSource(queue: .global())
+                timer.setEventHandler { [weak self] in self?.stop(because: .timedOut) }
+                timer.schedule(deadline: .now() + seconds)
+                timer.resume()
+                return Unchecked((timer: timer, seconds: seconds))
+            }
             let pipes = Unchecked((stdin, stdout, stderr))
             DispatchQueue.global().async(group: group) {
                 try? pipes.value.0.fileHandleForWriting.write(contentsOf: input)
@@ -162,14 +186,20 @@ public enum Program {
             for (pipe, toErrors) in [(pipes.value.1, false), (pipes.value.2, true)] {
                 let handle = Unchecked(pipe.fileHandleForReading)
                 DispatchQueue.global().async(group: group) {
-                    while case let chunk = handle.value.availableData, !chunk.isEmpty { collected.add(chunk, toErrors: toErrors) }
+                    while case let chunk = handle.value.availableData, !chunk.isEmpty {
+                        collected.add(chunk, toErrors: toErrors)
+                        if let idle { idle.value.timer.schedule(deadline: .now() + idle.value.seconds) }
+                        if !toErrors { listener.hear(chunk) }
+                    }
                 }
             }
             return await withCheckedContinuation { continuation in
                 let pending = Unchecked(deadline)
                 let finish: @Sendable () -> Void = {
                     guard let answer = collected.answer() else { return }
+                    listener.close()
                     pending.value.cancel()
+                    idle?.value.timer.cancel()
                     continuation.resume(returning: answer)
                 }
                 group.notify(queue: .global(), execute: finish)

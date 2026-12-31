@@ -90,14 +90,15 @@ private let onPill = CGPoint(x: 112, y: 82)
         expect(h.editor.drawingOffset(of: note) != .zero, "it shakes")
         h.release()
     },
-    test("a double-click on a note's pill edits the note, and places no note there") {
+    test("a double-click on a note's pill types its name, and places no note there") {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
         let (h, note) = titledNote(pasteboard)
         h.click(at: onPill)
         h.press(at: onPill, clickCount: 2)
         h.release()
-        expectEqual(h.editor.editingShapeID, note)
+        expectEqual(h.editor.editingShapeID, nil, "the words aren't opened")
+        expect(h.editor.card?.view is TitleField, "the name's field")
         expectEqual(h.editor.document.shapes.map(\.id), [note])
     },
     test("a right-click on a locked note's pill, or on its lock, opens the note's menu, which offers Unlock") {

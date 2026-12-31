@@ -49,7 +49,12 @@ enum MentionFind {
     /// A placement's text as Find reads it: each mention as its pill names it, its target's live
     /// name, else the name the mention holds.
     private static func reading(of placement: MentionTextPlacement, state: MentionState?) -> MentionReading {
-        placement.text.reading { id, stored in state?.resolve(id).appearance?.label ?? stored }
+        var place = -1
+        return placement.text.reading { id, stored in
+            place += 1
+            guard let resolution = state?.resolve(id) else { return stored }
+            return placement.shown(resolution, at: place).appearance?.label ?? stored
+        }
     }
 
     /// Where each range of a placement's text is drawn, from the shape's bounds' top-left: the

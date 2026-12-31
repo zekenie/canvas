@@ -63,6 +63,20 @@ private struct CopiersPlugin: CanvasPlugin {
         expectEqual(h.editor.document, before)
         expectEqual(h.editor.selectedShapeIDs, [box])
     },
+    test("Escape takes a copy away though a rule keeps shapes of its kind when they're deleted") {
+        let h = try EditorHarness(plugins: [KeyboardPlugin(), SelectionPlugin(), FixturesPlugin(), CopiersPlugin(copies: true), Contributor(id: "keeping") { r in
+            r.keepsOnDelete(Box.self) { _, _ in "Box stays" }
+        }])
+        let box = h.add(Box(CGRect(x: 0, y: 0, width: 100, height: 100)))
+        h.editor.selection = box
+        h.hold(.option)
+        h.press(at: CGPoint(x: 50, y: 50))
+        h.drag(to: CGPoint(x: 80, y: 90), speed: 4)
+        h.escape()
+        h.release()
+        h.hold([])
+        expectEqual(h.editor.document.shapes.map(\.id), [box])
+    },
     test("Escape takes away a read-only copy that came along too") {
         let h = try EditorHarness(plugins: [KeyboardPlugin(), SelectionPlugin(), FixturesPlugin(), FreezingPlugin(), CopiersPlugin(copies: true, alsoFrozen: true)])
         let box = h.add(Box(CGRect(x: 0, y: 0, width: 100, height: 100))), frozen = h.add(Box(CGRect(x: 300, y: 0, width: 100, height: 100)))

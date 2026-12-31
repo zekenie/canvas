@@ -57,9 +57,19 @@ extension PluginRegistrar {
 /// A property that takes a formula under a name every shape has, besides the values people name: a color, written `$color` where a
 /// giver or a shape says its formula and read as `color` in any formula. The plugin that owns the property says what a shape holds
 /// itself and what an answer must be; it reads answers back from `editor.formulas` and hears of them by `onChange`.
+///
+/// A property may have **many slots** on a shape, one for each thing the shape keeps a formula for: `$pick:` and what tells each
+/// apart. They are the shape's own alone (no giver fills one), and none is read by a name.
 public protocol FormulaTarget: Sendable {
     /// As a formula reads it: `color`. Its slot is `$` and this.
     static var name: String { get }
+    /// Whether a shape has a slot for each of many things, `$name:` and what tells it apart, and none called `$name` alone.
+    static var hasManySlots: Bool { get }
+    /// Whether several things may be the answer, as a list, where otherwise they are a problem (`2 values where one fits`). A
+    /// shape that is an answer stays a shape in the list.
+    static var holdsSeveral: Bool { get }
+    /// What one of its slots is called where a person is told of it: its pill, VoiceOver, an issue of it.
+    func caption(of slot: String) -> String
     /// What the shape holds itself, which comes before any formula; nil for nothing.
     func typed(on record: AnyShapeRecord) -> FormulaValue?
     /// What is wrong with an answer as a value of this property; nil for nothing.
@@ -70,14 +80,29 @@ public protocol FormulaTarget: Sendable {
     /// An answer with nothing wrong with it as the property holds it, for what is written in more than one way (`Red` is the color `red`):
     /// what shows, what a query tests and what another formula reads.
     func canonical(_ answer: FormulaValue, in file: CanvasFile) -> FormulaValue
+    /// Whether the shape, drawn in full as it is now, says itself what is wrong with a slot's formula, at the words it's about: then nothing round
+    /// the whole shape says it too. Asked as it's drawn.
+    @MainActor func isTroubleSaid(of slot: String, on record: AnyShapeRecord, in editor: CanvasEditor) -> Bool
 }
 
 extension FormulaTarget {
-    /// What a formula that fills it is kept under: `$color`.
+    /// What a formula that fills it is kept under: `$color`, and, of many, what each begins with before its `:`.
     public static var slot: String { "$" + name }
+
+    public static var hasManySlots: Bool { false }
+    public static var holdsSeveral: Bool { false }
+
+    /// Whether a formula kept under `slot` fills this property: `$color`, or one of many, `$pick:a`.
+    public static func takes(_ slot: String) -> Bool {
+        guard hasManySlots else { return slot == self.slot }
+        return slot.hasPrefix(self.slot + ":") && slot.utf8.count > self.slot.utf8.count + 1
+    }
+
+    public func caption(of _: String) -> String { Self.name }
 
     public func problem(with answer: FormulaValue, in _: CanvasFile) -> FormulaProblem? { problem(with: answer) }
     public func canonical(_ answer: FormulaValue, in _: CanvasFile) -> FormulaValue { answer }
+    @MainActor public func isTroubleSaid(of _: String, on _: AnyShapeRecord, in _: CanvasEditor) -> Bool { false }
 }
 
 /// The properties that take a formula, on the kinds that hold them.
@@ -90,7 +115,9 @@ extension FormulaTargets: KeyedExtensionPoint {
     public static func uniqueKeys(of target: any FormulaTarget, for shapes: ShapeTarget) -> [AnyHashable] {
         [FormulaTargetKey(name: type(of: target).name, shapes: shapes)]
     }
-    public static func summary(of target: any FormulaTarget, for shapes: ShapeTarget) -> String { "formula \(type(of: target).slot) → \(shapes)" }
+    public static func summary(of target: any FormulaTarget, for shapes: ShapeTarget) -> String {
+        "formula \(type(of: target).slot)\(type(of: target).hasManySlots ? ":…" : "") → \(shapes)"
+    }
 }
 
 private struct FormulaTargetKey: Hashable {

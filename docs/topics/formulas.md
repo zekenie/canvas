@@ -16,6 +16,8 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
   A formula always fills something with a name, a slot: a value's key (`averageOrder`), or `$` and a property's name (`$color`).
   A type's fills the slot on every shape of the type, a shape's own on that shape alone.
   Answers are kept by the service (`editor.formulas`, `FormulaIndex`) and never saved: nothing here writes to a document or makes a step.
+  A property may have **many slots** on one shape, one for each thing the shape keeps a formula for: `$pick:` and what tells each apart
+  ([what plugins give it](#what-plugins-give-it)).
 - The engine knows no field, type, color or title.
   What names a shape answers to and what is typed under them come from one plugin (`registrar.formulaNames(givers:key:names:typed:typedKeys:)`,
   the `FormulaNamings` point): shapes with the same givers (a note's types) share one `FormulaNames`, made once for each list of givers (`FormulaNamesKey`).
@@ -42,6 +44,8 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
   its names held aside in the type's `$formulas`), the searches that find a row's arrows (`:edge-to(#type, is-a):starts-at(:scope)`, or `:ends-at`),
   what is typed on a shape (`fieldValues`), and a word when a type's or a relationship's change has changed names with no commit to a note (`namesDidChange()`).
   What shows a value reads the answers laid over what is typed (`FieldBook.shown(of:)`); what writes, checks or sends one reads the record.
+- A module whose own query words read something no commit holds tells the answers it has changed (`editor.formulas?.factsDidChange()`: every answer is
+  let go at once and worked out again once things settle). The Prompt kit's runs do ([prompts](prompts.md#the-rest-of-the-app)).
   The model that writes a type's schema from its words writes a field's formula from words that ask for a value worked out,
   and what it writes is bound as a formula is kept ([types](types.md#formulas-on-a-type)).
 
@@ -113,8 +117,9 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
   What a group (a field of fields) lacks is blank.
   A day and part of a day is the day it falls in, and a day before year 1 or after 9999 is nothing.
   A day where a number goes (`round(today)`, `sum(orders.placed)`) is said, never blank.
+  `take(list, n)` is the first `n` of a list, blanks left out, none for an `n` under one or blank, rounded down.
   `sort` orders numbers, then days, then yes and no, then words, and a shape by its title; what `sort`, `first`,
-  `last` and `unique` give keeps the arrow that led to each, so `last(sort(contains, quantity)).quantity` is read.
+  `last`, `unique` and `take` give keeps the arrow that led to each, so `last(sort(contains, quantity)).quantity` is read.
 - The check (`FormulaChecker`) finds a formula's own slips from names alone: a name nothing is called (no shape of the file has it of its own either),
   a name the far end of a row lacks, a choice a field never is, shapes where a number goes, a test that is no yes or no. What only some shapes do is no slip,
   and what some shape could do is none: a shape at the far end of a row may be of more types than the row says,
@@ -262,7 +267,7 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
   The pill that says an answer's formula is the stop after the answer (`pillWords(of:)`: the words it says, nil where there is none to open, as for a loop;
   `openPill(of:closed:)`: Return opens the formula over the pill as a click does, for every shape of the type where a type gives it, and a locked one shakes;
   `pillFocused`: the rows' keyboard is on the pill, which draws a ring; `pillPlace(_:)`: its part in a shape's parts, `FormulaPillStop(answer)`,
-  `follows` the answer, Types' `ElsewhereValues` registers it; it stands as it was while its formula is written over it,
+  `follows` the answer, Types' `TypeFormulasPlugin` registers it on every kind that keeps formulas; it stands as it was while its formula is written over it,
   and is no stop once the keys are on anything but its answer).
   Tab goes from the answer to it and on, ⇧Tab and Escape come back to the answer, which stays lit; ← and → there are not the light's.
   Setting the marks redraws the canvas; a view over it observes them.
@@ -335,9 +340,21 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
   Colors' names) what is wrong with an answer as a value of it, how a panel says one under its value is `FormulaCaption` (its pieces, what is wrong in its ink);
   `canonical(_:in:)` the one way a formula that reads the property is told it (a color named in any case, a short hex).
   What an answer is judged by that is no shape's moves with `FormulaIndex.targetsDidChange()` (the graph judges every property's answers again).
+  `isTroubleSaid(of:on:in:)` is whether the shape, as it's drawn now, says itself what is wrong with a slot's formula, where it stands (false by
+  default): then the issue (`FormulaIssuesPlugin`) puts no ring round the shape ([validation](validation.md)).
   `slot` is `$` and the name, public so the owner reads its answers back.
+  `caption(of:)` is what a slot is called where a person is told of it (its pill, VoiceOver, an issue), the name by default.
   Colors' is the one shipped ([colors](colors.md#a-color-that-is-a-formula)); a title is no target: it is worked out when a field is written,
   over the record alone ([types](types.md#a-title-from-typed-fields)).
+- **Many slots.** A target that `hasManySlots` takes `$name:` and anything after it, a slot for each thing a shape keeps a formula for,
+  and never `$name` alone (`takes(_:)`; `editor.formulas?.target(_:of:)` finds the property a slot of a kind's fills).
+  They are the shape's own: no giver fills one, no formula reads one by name, they are never values of the shape
+  (`draw` takes one under `formulas:` of a shape, not of a type), and a shape that becomes a type keeps them.
+  Check slots (`$rule:…`) are filed the same way, so a target is never called what a check begins with.
+- **Several values.** Where a target `holdsSeveral`, an answer of two or more is a list and none an empty list, not a problem
+  (`2 values where one fits`), and a shape in it stays a shape; one is itself, no list.
+  A working of the slot says the same (`working(_:filling:on:)`), so a face that lights it and a formula being written there agree.
+  An empty list is no blank.
 
 ## Resting on one
 
@@ -363,7 +380,8 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
   `FormulaLight.steps` (← →) and `.presses` (Return) are set here; whoever has the rows hands the keys to them (`step(by:)`, `press(_:)`).
 - **What lights, and how strongly** (`FormulaReach`, pure; `ReachWalk` makes it from the engine's workings of one formula for one shape,
   `ReachNames` says which slot a name is on a shape, in the order that formula's names are read in): what each part read at full strength; under `max`, `min`,
-  `first`, `last` only what gave the answer, the rest ×0.3 (`ReachCalls`: where a plain number or another argument gave it, every part read is the rest);
+  `first`, `last` only what gave the answer, and under `take` as many as a number written there says, the rest ×0.3
+  (`ReachCalls`: where a plain number or another argument gave it, every part read is the rest);
   what was read that was itself worked out from something ×0.85 a level, six levels at most; under `count`, `any`, `all`,
   `unique` a shape read is its title (cell `$title`), not a value; a shape a test turned away or that had nothing to give ×0.62, its arrow dashed, or,
   where no arrow led there, its own outline; read anywhere wins over left out, the strongest wins; asked of one name (`only`),
@@ -400,6 +418,14 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
   has no such value or draws none (a skeleton).
   It writes only through `FieldWriter` and `FieldDefiner`.
   A field opened while another is open keeps the first as it was typed.
+- **A property's slot** (`$color`, or one of many, `$pick:a3f9`) is called by its target's caption (`FormulaIndex.caption(of:on:)`, in `PropertySlots.swift`):
+  the step it opens, VoiceOver, the pill's stop and its issues.
+  On a shape that holds no values it is written from nothing (`CanvasEditor.writesSlot`): a `.value` place of the slot opens an empty formula,
+  which is the property's and makes no value, a number too; emptied at Return it is gone.
+  The field says a list it comes to as how many (`3 values`), and a shape by its title.
+  Such a kind opts into `FormulasProperty` (one that doesn't is written none: `CanvasEditor.keepsFormula(in:of:)`),
+  says where its slots stand (`formulaPlaces`) and gives its own parts, whose press opens them;
+  `=`, Shape ▸ Add Value and `/value` are for shapes with values.
 - **One field**, a `CanvasCard` placed `.over` the words (`WritingView`): a white box with a 2-point blue ring, radius 5, 2 by 5 of padding,
   in the words' size on screen and never under 11 points (14 on a 24-point line at 100%: `WritingStyle.Look.ordinary`);
   11 points on 18 with a ring of 1.5 over a tab's words (`.small`, where the words are no larger than 11); dark, 26 tall,
@@ -527,7 +553,8 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
   each with what the formula comes to so (`inside.points 24`), what comes to nothing left out; with nothing written yet or words typed, whole formulas in words,
   at most five, none that a value of the shape already is (what a new value may be leaves out the formulas its values have, the types' and its own,
   however they are spaced); where several stand where one goes, what makes one of them (the problem's `options`, each worked out;
-  the words of a whole formula in the list where there is one, and no formula twice); then the names that go on from the word being typed
+  the words of a whole formula in the list where there is one, and no formula twice;
+  nothing where the property written holds several: `takesSeveral`); then the names that go on from the word being typed
   (`SuggestionReading.spot` reads the text alone: a name after `and`, `or`, `not`, after a dot, in a test in brackets, after braces, names of several words,
   of other scripts and of words of the language, said as the formula says them), each with what it comes to (its first two, `…` for more),
   the values other shapes hold by their titles (`{"Flights"}.cost`, those that point at the shape first, none that it points at; a type's formula,
@@ -580,7 +607,8 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
   the pointer on a value of the board is a spot (`PointSpot`, asked before the answers' own),
   outlined (the core's outlines) with the name a click would write in a tip, worked out by the engine (`route`: every name the shape answers to,
   then those of what they lead to, three steps): the shortest that reads it from the shape the formula is for (`orders.total`;
-  `incoming.cost` where a list is wanted, else the one shape's by its title where it reaches several), as one of its shapes says it for a type's:
+  `incoming.cost` where a list is wanted, or begins a formula that may come to several,
+  else the one shape's by its title where it reaches several), as one of its shapes says it for a type's:
   a value on any shape of the type itself is the plain name, as it is on the one it is tried on; a field's row on a type's note (`FormulaCell.Content.field`,
   a place only while a type's formula is written) gives the field's name on this type's note,
   and the path from this type with the name (`orders.total`) on another's, none where no relationship leads there.
@@ -617,8 +645,10 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
   or `""` for a value with no name yet) and a sample shape to try it on.
   It answers with the text of a formula as a person types it (names as the rows say them, no `=`), or throws a `FormulaWordsProblem`.
   A formula is no query, so it isn't `editor.interpretations`' to ask, and nothing is kept in the document: whoever asked puts the answer in the field.
-  `ask(_:for:as:on:)` asks for a yes or no instead of a value, with the caller's own words after the prompt and the formula there was (`FormulaWordsTest`:
-  LanguageRules', for a rule's sentence, [language rules](language-rules.md)); there a formula with a slip the second time is none.
+  `ask(_:for:as:on:)` asks for a formula that fills no value, with the caller's own words after the prompt, what it is for and the formula there was
+  (`FormulaWordsTest`: LanguageRules', for a rule's sentence, [language rules](language-rules.md)); there a formula with a slip the second time is none.
+  The caller says what it `accepts`: `.yesNo`, where anything else is a slip, or `.several`, where one value or a list is taken as it is
+  and the model is told so after what it fills (`FormulaWordsFacts.takesSeveral`).
   `isAvailable` says whether a prompt, a model and an engine are there; the line that asks isn't shown without them.
 - **The model** is the one `--ask` asks, with its settings: the translator's `style` (`AskStyle.shipped`, Haiku 5.5, unless a list passes another),
   read at the question.
@@ -628,7 +658,8 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
   and the blocks of the request, which a test holds to what the request writes.
 - **What it is told**, one message of blocks (`FormulaWordsReading` reads it off the editor, `FormulaWordsFacts` writes it):
   `<words>` as typed (a thousand characters at most), `<fills>` (the value's label and what it takes, or a `$` property,
-  or the name alone where nothing defines it), `<shape>` (the sample's title, kind and all its types, or the types alone, and today),
+  or one of a property's many slots by its caption, with that it may be a list where it holds several, or the name alone where nothing defines it),
+  `<shape>` (the sample's title, kind and all its types, or the types alone, and today),
   `<names>` and `<fields>` (`--ask`'s `fields` fact: the file's types with their fields and relationships).
   `<names>` has three parts.
   Values: every value the shape answers to besides the one it fills, the sample's own as well,
@@ -675,7 +706,7 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
 
 - `FormulaIssuesPlugin` (a plugin of its own, so a list without Validation leaves it out) is a rule on every shape that can hold a formula (`FormulasProperty`),
   over what the engine's `onChange` said, kept per shape and slot (`FormulaTrouble`): an error on a giver for a slip in its formula (`FormulaProblem.line` in
-  the words the formula is shown in, the slot as its field), looked at again as the answers of its shapes land,
+  the words the formula is shown in, the slot as its field, one of a property's many slots by its caption), looked at again as the answers of its shapes land,
   since some slips show only once there is a shape to work out, an error on each shape of a loop and on a shape whose own values are the trouble (`.value`,
   `.unfit`, and a slip in a shape's own formula), of what stands on it (`FormulaIndex.standing(on:)`: what shows in each slot,
   and each giver's answer to a check, since two types may check by one slot), nothing for a shape that only waits or waits for its first answer.
@@ -758,7 +789,8 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
   `ReachTests` hold the pure part over the engine's real workings; `LitTable.swift` what lights on those boards, each shape and value at its strength,
   whole and a name at a time; `LookTests`, `PillTests`, `RestingTests`, `MotionTests`, `PlacingTests`,
   `MeantimeTests` the service on the manual scheduler (pointer, keys, timers, placement, loops, counts, fades, the pill at every edge of the window,
-  zoom and panel, what lets go and what comes back, workings that land late, no undimmed frame between another light and this one),
+  zoom and panel, what lets go and what comes back, workings that land late, a window closed before they do,
+  no undimmed frame between another light and this one),
   `CostTests` a reading of 5,000 shapes on the test thread's CPU time, `IssueTests` the rule,
   `PictureTests` the boards drawn in both appearances (`FACES_PICTURES=DIR TEST_FILTER=Pictures ./test.sh FormulaFacesTests` writes them).
   On the shipped list CompositionTests' `FormulaFacesShippedTests` hold it beside the real Neighbors and on real notes (one light to the other with the board

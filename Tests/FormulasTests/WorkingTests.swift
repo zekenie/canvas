@@ -191,7 +191,7 @@ final class KeepingWorld: FormulaWorld {
 @MainActor let functionTests = Suite("Functions", [
     test("the functions of the language are a table with what each takes, gives and is also called") {
         let names = FormulaFunctionTable.standard.functions.map(\.name)
-        expectEqual(names, ["sum", "avg", "min", "max", "count", "any", "all", "first", "last", "sort", "unique", "join", "contains", "if", "round", "abs", "date", "year", "month", "day"])
+        expectEqual(names, ["sum", "avg", "min", "max", "count", "any", "all", "first", "last", "sort", "unique", "take", "join", "contains", "if", "round", "abs", "date", "year", "month", "day"])
         for function in FormulaFunctionTable.standard.functions { expect(!function.gives.isEmpty, function.name) }
         expectEqual(FormulaFunctionTable.standard.function(named: "AVG")?.aliases.map(\.name), ["average", "mean", "averageif", "averageifs"])
     },

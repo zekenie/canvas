@@ -98,6 +98,23 @@ private let hundred = CGSize(width: 100, height: 100)
         expect(tooTall != nil && tooTall?.rect != at(220, 40, 100, 560), "not right of it: \(String(describing: tooTall?.rect))")
     },
 
+    test("beside a shape in a container that keeps a strip clear along its foot, or in one, never over the strip") {
+        let x = ShapeID(), k = ShapeID()
+        @MainActor func landings(_ tray: AnyShapeRecord) throws -> (near: CGRect?, inside: CGRect?) {
+            let h = try EditorHarness(plugins: [FixturesPlugin(), CorralsPlugin(), TraysPlugin()], file: CanvasFile(root: CanvasDocument(shapes: [
+                tray, box(x, 140, 140, in: k), box(ShapeID(), 320, 140, in: k), box(ShapeID(), 500, 140, in: k),
+            ])))
+            let surroundings = Surroundings(on: .root, moving: hundred, in: h.editor)
+            return (surroundings?.near(x, within: k)?.rect, surroundings?.inside(k)?.rect)
+        }
+        let edge = at(100, 100, 700, 370)                                               // its strip from 430 to 470
+        expectEqual(try landings(corral(k, edge)).near, at(140, 320), "below it, with no strip")
+        let tray = AnyShapeRecord(ShapeRecord(id: k, Tray(edge)))
+        expectEqual(try landings(tray).near, at(640, 140), "past what's right of it")
+        let low = AnyShapeRecord(ShapeRecord(id: k, Tray(at(100, 100, 540, 370))))      // no room on the right
+        expect(try (landings(low).inside?.maxY ?? .infinity) <= 430)
+    },
+
     test("inside a corral: 40 in from its top-left, pushed clear of what it holds, and raised above it") {
         let k = ShapeID(), b = ShapeID()
         let h = try harness(corral(k, at(100, 100, 600, 400)), box(b, 140, 140, in: k))

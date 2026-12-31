@@ -24,7 +24,7 @@ import Topology
 // across boards keeps an arrow bound to an entry through a pill for it, and `canvas draw` names an entry on another board and draws
 // it through a pill (drawn again `unchanged`, deleted by `delete edge`).
 
-private struct Ledger: BoxShapeProps {
+struct Ledger: BoxShapeProps {
     static let kind: ShapeKind = "ledger"
     static let properties = Properties<Ledger> {
         Property("frame", \.frame).required()
@@ -39,7 +39,7 @@ private struct Ledger: BoxShapeProps {
     init() { self.init(.zero) }
 }
 
-private struct LedgerDefinition: ShapeDefinition, PartedShape {
+struct LedgerDefinition: ShapeDefinition, PartedShape {
     func render(_ shape: ShapeRecord<Ledger>, in context: RenderContext) {
         context.fillWithShadow(CGPath(rect: shape.frame, transform: nil), .systemTeal)
     }
@@ -57,7 +57,7 @@ private struct LedgerDefinition: ShapeDefinition, PartedShape {
     }
 }
 
-private let ledgersPlugin = Contributor(id: "ledgers") { registrar in
+let ledgersPlugin = Contributor(id: "ledgers") { registrar in
     registrar.shape(LedgerDefinition()) { _ in }
     registrar.title(Ledger.self)
     registrar.mentionable(Ledger.self, symbol: { _ in "book" }, tint: { _ in .systemTeal })

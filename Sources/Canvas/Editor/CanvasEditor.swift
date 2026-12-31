@@ -302,6 +302,19 @@ public final class CanvasEditor {
         setNeedsDisplay()
     }
 
+    /// Where the editor's file is on disk, as the host says (the app's documents: once opened or saved, and as it is moved
+    /// or renamed); nil for a board that isn't saved anywhere, while an earlier version of it is browsed, and in an editor no
+    /// host told (a picture, a rehearsal, a test). Services hear it change (`EditorService.fileLocationDidChange`).
+    /// Observed.
+    public private(set) var fileURL: URL?
+
+    /// Where the file is now, as the host has it: services hear a change, and only a change.
+    @_spi(Host) public func fileLocationDidChange(to url: URL?) {
+        guard url != fileURL else { return }
+        fileURL = url
+        for service in serviceOrder { service.fileLocationDidChange(in: self) }
+    }
+
     /// A shape outlined as a target, whatever the tool (a connector tool sets it while aiming).
     /// Setting it to a shape that isn't there drops it.
     public var hintedShapeID: ShapeID? {
@@ -311,11 +324,15 @@ public final class CanvasEditor {
             guard id != hintedID else { return }
             hintedID = id
             hintedPartID = nil
+            carriedOverHint = []
             setNeedsDisplay()
         }
     }
     private var hintedID: ShapeID?
 
+    /// What's dragged into the hinted shape and is painted behind it, drawn over it while the hint shows (`CarriedOverHint`): set after
+    /// `hintedShapeID`, which clears it whenever it changes.
+    var carriedOverHint: [ShapeID] = []
     /// The shape that takes what the drag under way moves, were it let go now (`registrar.translationTaker`: a card that keeps
     /// it on its board), drawn lit: what shows where the drag would leave the shapes shows nothing while there is one. Nil with
     /// no drag, and over anything else.
@@ -350,6 +367,11 @@ public final class CanvasEditor {
         }
     }
     private var hintedPartID: PartID?
+    /// Files dragged over the canvas that something would take (`filesDragged`).
+    @ObservationIgnored var hoveringFiles: HoveringFiles?
+    /// Which drag of files this is, a number that's another once the files have left or been let go: what an offer
+    /// (`registrar.fileDrop`) keeps of the files it was asked about holds while this is the same.
+    @ObservationIgnored public internal(set) var fileDrag = 0
     /// Starts as the registry's default tool.
     public private(set) var currentToolID: ToolID
     /// While true (tool lock, tldraw's `toggle-tool-lock`: Keyboard's Q), putting a shape down keeps the
@@ -941,10 +963,13 @@ public final class CanvasEditor {
             takeInFromOutside(transaction) { commit(transaction) }
         } else if transaction.hasChanges, isReplacingFile {
             commit(transaction)
-        } else if transaction.hasChanges {
+        } else if transaction.hasChanges, isUndone(transaction) {
             undoHistory.willCommit(transaction.changes, from: storedFile, name: name, renaming: transaction.stepName, coalescing: key, origin: origin)
             commit(transaction)
             undoHistory.didCommit()
+        } else if transaction.hasChanges {
+            // Only values Undo leaves alone: no step opens or is added to, and what there is to redo stays.
+            commit(transaction)
         }
         if !transaction.refused.isEmpty { refuseChanges(to: transaction.refused, saying: transaction.refusalNotes) }
         return result
@@ -997,7 +1022,7 @@ public final class CanvasEditor {
               isFromOutside || transaction.changes.removed.isDisjoint(with: boardPath.lazy.compactMap(\.owner)),
               transaction.deleted.isDisjoint(with: boardPath.lazy.compactMap(\.owner)),
               !transaction.changes.boardsReached.contains(board) else { return result }
-        if isReplacingFile {
+        if isReplacingFile || !isUndone(transaction) {
             commit(transaction, onHidden: target)
         } else if isFromOutside {
             takeInFromOutside(transaction) { commit(transaction, onHidden: target) }
@@ -1007,6 +1032,11 @@ public final class CanvasEditor {
             }
         }
         return result
+    }
+
+    /// Whether a transaction with changes changed anything a step holds: all but values Undo leaves alone.
+    private func isUndone(_ transaction: Transaction) -> Bool {
+        transaction.didChange || !transaction.changes.fileValues.isSubset(of: registry.fileValuesOutsideUndo)
     }
 
     /// Whether the shape, on the board shown, can't change: a plugin's rule says so of it
@@ -1428,6 +1458,8 @@ public final class CanvasEditor {
     private func documentDidChange(to newDocument: CanvasDocument, changes: ChangeSet) {
         var changes = changes
         changes.byItself = isByItself
+        // A value no step holds is edited all the same, and saved.
+        if !isReplacingFile, !changes.fileValues.isDisjoint(with: registry.fileValuesOutsideUndo) { undoHistory.didChange?(.keptOutside) }
         // What the shape being edited was, for its editing view is that kind's (one edited through a stand-in keeps its
         // kind as editing began: `editingThroughKind`).
         let editedKind = editingShapeID.flatMap { storedDocument[$0]?.kind }

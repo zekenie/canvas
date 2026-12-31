@@ -51,7 +51,8 @@ extension InPlaceWriting {
 
     /// Whose formula it is, where a formula alone is written; nil where there is none.
     private func source(of cell: FormulaCell, _ record: AnyShapeRecord) -> FormulaSource? {
-        guard cell.content == .formula else { return index?.sources(of: cell.shape)[cell.slot] }
+        // A property's slot on a shape with no values has a formula of its own or none, and one is written there from nothing.
+        guard cell.content == .formula else { return index?.sources(of: cell.shape)[cell.slot] ?? (editor.writesSlot(cell.slot, of: record) ? .own : nil) }
         return record[TypeSchemaProperty.self] != nil && isThere(cell.slot, in: cell.shape) ? .giver(cell.shape) : nil
     }
 

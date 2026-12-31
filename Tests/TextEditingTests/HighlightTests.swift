@@ -39,7 +39,49 @@ private func mark(_ location: Int, _ length: Int) -> TextHighlight {
     }
 }
 
+/// A text view that keeps what it was told of its spelling.
+@MainActor private final class SpellingMarks: EditingTextView {
+    private(set) var marks: [(value: Int, range: NSRange)] = []
+
+    override func setSpellingState(_ value: Int, range: NSRange) {
+        marks.append((value, range))
+        super.setSpellingState(value, range: range)
+    }
+}
+
 @MainActor let highlightTests = Suite("Highlights", [
+    test("room an owner keeps after a name's last letter, by a kern, is outside its mark; any other mark takes its half of it") {
+        let (_, view) = highlightedText(), marked = mark(6, 6), named = TextHighlight(range: marked.range, fill: sand, isName: true)
+        let before = try require(view.frames(of: marked).first)
+        try require(view.textStorage).addAttribute(.kern, value: CGFloat(4), range: NSRange(location: 11, length: 1))
+        let after = try require(view.frames(of: named).first), other = try require(view.frames(of: marked).first)
+        expect(abs(before.minX - after.minX) < 0.01 && abs(before.width - after.width) < 0.01, "\(before) \(after)")
+        expect(abs(other.width - before.width - 2) < 0.01, "\(before) \(other)")
+    },
+
+    test("a name among the words is never marked as misspelled nor corrected, and what was marked of it as it was typed is taken off; the words round it are checked") {
+        // Asks the Mac's own spelling checker, which answers later.
+        @MainActor func flagged(_ marks: [TextHighlight]) -> [NSRange] {
+            let (window, view) = textInWindow("say {{chnge}} and helo now") { SpellingMarks(frame: $0) }
+            defer { window.close() }
+            view.isContinuousSpellCheckingEnabled = true
+            view.highlights = marks
+            view.checkTextInDocument(nil)
+            spinRunLoop(until: { view.marks.contains { $0.range == NSRange(location: 18, length: 4) } }, timeout: 20)
+            return view.marks.filter { $0.value != 0 }.map(\.range)
+        }
+        let name = NSRange(location: 4, length: 9), words = [NSRange(location: 6, length: 5), NSRange(location: 18, length: 4)]
+        expectEqual(flagged([TextHighlight(range: name, fill: sand)]), words)
+        expectEqual(flagged([TextHighlight(range: name, fill: sand, isName: true)]), [words[1]])
+        // Marked while its braces were open, and closed: it's a name from then on.
+        let (window, view) = textInWindow("say {{chnge}") { SpellingMarks(frame: $0) }
+        defer { window.close() }
+        view.highlighting = { ($0 as NSString).range(of: "{{chnge}}").length > 0 ? [TextHighlight(range: ($0 as NSString).range(of: "{{chnge}}"), fill: sand, isName: true)] : [] }
+        view.refreshHighlights()
+        view.setSelectedRange(NSRange(location: 12, length: 0))
+        view.insertText("}", replacementRange: NSRange(location: 12, length: 0))
+        expect(view.marks.last.map { $0.value == 0 && $0.range == NSRange(location: 4, length: 9) } == true, "\(view.marks)")
+    },
     test("a highlight is a rect around its text, a little wider at both ends than the text, centered in its line") {
         let (_, view) = highlightedText()
         let apple = try require(view.frames(of: mark(0, 5)).first)

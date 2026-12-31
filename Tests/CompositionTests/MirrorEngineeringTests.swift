@@ -178,7 +178,7 @@ import Topology
             @MainActor func reaimed(to point: CGPoint) throws -> PartID? {
                 let call = try arrow(from: "cancel")
                 editor.selection = call.id
-                let end = try require(editor.arrowGeometry(of: call.id)).endHandle
+                let end = try require(editor.arrowGeometry(of: call.id)).visiblePoint(at: .end)
                 drag(end, point)
                 let binding = try arrow(from: "cancel").props.end.binding
                 expectEqual(binding?.shapeID, pill)

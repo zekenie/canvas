@@ -1,5 +1,6 @@
 import AppKit
 import DetailPanel
+import Palette
 import Titles
 
 /// Mentions' UI constants. A pill's metrics are fractions of its text's font size (an em), so a
@@ -32,6 +33,8 @@ enum MentionStyle {
     /// The widest a pill whole on one line is, unless its text is narrower: 16 em. A longer label breaks between words,
     /// with the text it's in (`MentionFlow`), or, where there is one line, ends in "…".
     static let maxWidth: CGFloat = 16
+    /// One that says a shape's headline, which is a sentence where a label is a name or a number: 24 em.
+    static let maxHeadlineWidth: CGFloat = 24
     /// A row's chip lead in a live pill of a row (an endpoint's method, `PartLead.chip`), in the symbol's place: its word bold
     /// and white at 0.6 em on the chip's color, 0.25 em in, 0.75 em tall, rounded 0.15 em, 0.25 em before the label. Its
     /// colors are the row's, the same on every surface (as the row draws it).
@@ -63,6 +66,14 @@ enum MentionStyle {
     static let outlinedHeight: CGFloat = 1.2
     static let outlinedPadding: CGFloat = 0.55
     static let outlinedLabelSize: CGFloat = 0.9
+
+    /// A capsule on a card, in ems, the values for its 13-point text in 18-point lines: 16 tall, which leaves two points
+    /// between those of two lines and its line as tall as it was, down to the font's descender; its label 11 points, its
+    /// symbol 10, regular, in a slot as wide as most are at that; 8 at each end and 4 before the label.
+    static let capsule = MentionPillMetrics(height: 16.0 / 13, aboveDescender: 0, padding: 8.0 / 13, corner: nil, labelSize: 11.0 / 13, labelFit: .down,
+                                            symbolSize: 10.0 / 13, symbolWeight: .regular, symbolSlot: 0.8, symbolGap: 4.0 / 13)
+    static let capsuleFill = NSColor(name: nil) { NSColor(white: $0.isDark ? 1 : 0, alpha: $0.isDark ? 0.16 : 0.12) }
+    static let outlined = MentionPillMetrics(height: outlinedHeight, padding: outlinedPadding, corner: nil, labelSize: outlinedLabelSize, hasSymbol: false)
 
     /// Below this many device pixels per point (25% zoom on a 1× screen), a pill draws only its
     /// fill (or its dashed outline): its text couldn't be read there.
@@ -110,6 +121,34 @@ enum MentionStyle {
     /// Go › Go to Mention, which follows the pill on the caret.
     static let goToMention = "Go to Mention"
     static func showWhatMentions(_ label: String) -> String { "Show What Mentions “\(label)”" }
+}
+
+/// A pill's metrics on a surface, in ems of its text: a text pill's unless said.
+@MainActor
+struct MentionPillMetrics {
+    var height = MentionStyle.pillHeight
+    var aboveDescender = MentionStyle.pillBottomAboveDescender
+    var padding = MentionStyle.pillPadding
+    /// nil: its ends are fully round.
+    var corner: CGFloat? = MentionStyle.cornerRadius
+    var labelSize = MentionStyle.labelSize
+    /// Which whole point the label, centered, is put on.
+    var labelFit = FloatingPointRoundingRule.toNearestOrAwayFromZero
+    var hasSymbol = true
+    var symbolSize = MentionStyle.symbolSize
+    var symbolWeight = NSFont.Weight.semibold
+    var symbolSlot = MentionStyle.symbolSlot
+    var symbolGap = MentionStyle.symbolGap
+}
+
+extension MentionSurface {
+    @MainActor var pill: MentionPillMetrics {
+        switch self {
+        case .shape, .neutral: MentionPillMetrics()
+        case .outlined: MentionStyle.outlined
+        case .capsule: MentionStyle.capsule
+        }
+    }
 }
 
 extension MentionTextStyle {

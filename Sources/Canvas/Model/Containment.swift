@@ -148,6 +148,22 @@ extension ShapeContext {
 }
 
 extension Registry {
+    /// Where a container keeps its contents: its box less what its kind keeps them out of (`ShapeContaining.contentInsets`),
+    /// which what's put down or nudged in it stays the gap inside (`Settlement.gap`). Nil for a shape that is no container,
+    /// or has no box.
+    public func contentRoom(of container: AnyShapeRecord) -> CGRect? {
+        guard isContainer(container), let box = container.box else { return nil }
+        let insets = contentInsets(of: container.kind)
+        return CGRect(x: box.minX + insets.left, y: box.minY + insets.top,
+                      width: max(0, box.width - insets.left - insets.right), height: max(0, box.height - insets.top - insets.bottom))
+    }
+
+    func contentInsets(of kind: ShapeKind) -> ContentInsets { (definition(for: kind) as? any ShapeContaining)?.contentInsets ?? .none }
+
+    func contentSpacing(of kind: ShapeKind) -> ContentSpacing? { (definition(for: kind) as? any ShapeContaining)?.contentSpacing }
+
+    func takesInWhatItLandsOn(_ kind: ShapeKind) -> Bool { (definition(for: kind) as? any ShapeContaining)?.takesInWhatItLandsOn ?? true }
+
     /// Whether a shape is a container the core goes by: of a `ShapeContaining` kind, not kept aside.
     public func isContainer(_ shape: AnyShapeRecord) -> Bool { containingKinds.contains(shape.kind) && !shape.isOpaque }
 

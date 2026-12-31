@@ -146,6 +146,10 @@ public final class FormulaIndex {
     /// What is typed on a shape under a key; nil for nothing.
     public func typed(_ key: String, on record: AnyShapeRecord) -> JSONValue? { rules.naming?.typed(record, key) }
 
+    /// The property a slot fills on a kind's shapes, where a formula may: `$color`, or one of a property's many (`$pick:a`).
+    /// Nil for a value people name, and for a property the kind doesn't take.
+    public func target(_ slot: String, of kind: ShapeKind) -> (any FormulaTarget)? { rules.target(slot, of: kind) }
+
     /// What a shape says itself in a slot, as a formula reads it, whatever formulas say: what is typed under a value's key, the color
     /// it was given by hand for `$color`. Nil for nothing, and for what it says that no board keeps (`value(in:on:)`).
     public func held(in slot: String, on record: AnyShapeRecord) -> FormulaValue? {

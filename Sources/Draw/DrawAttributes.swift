@@ -22,6 +22,8 @@ public struct DrawAttributeContext {
     /// second time. Read-only: what is written is what is answered.
     public let editor: CanvasEditor
     public let shape: ShapeID
+    /// The shape's kind, which a new shape has before it is in the file.
+    public var kind: ShapeKind { state.kind }
     /// The value as the script has it: JSON says its members in an order the value has not kept.
     public let text: String
     fileprivate let state: AttributeState
@@ -50,6 +52,7 @@ public struct DrawAttributeWritten: Sendable {
 /// What the properties an attribute writes hold as it is written: with the rest of the statement, before it, and as the statement itself
 /// writes them.
 struct AttributeState {
+    let kind: ShapeKind
     var held: JSONObject = [:]
     var before: JSONObject = [:]
     var written: JSONObject = [:]
@@ -211,12 +214,12 @@ extension Drawing {
     /// The attributes of a statement that are no property by themselves, each written over what the rest of the statement sets
     /// (`settings`, joined already) or the shape holds (`holds`), and put in `settings` as their properties' values. `before` is the shape
     /// as it was, nil for a new one, and `written` what the statement writes to the properties by their own names.
-    func write(_ given: [GivenAttribute], to shape: ShapeID, called name: String, holds: JSONObject, before: AnyShapeRecord?, written: JSONObject,
+    func write(_ given: [GivenAttribute], to shape: ShapeID, of kind: ShapeKind, called name: String, holds: JSONObject, before: AnyShapeRecord?, written: JSONObject,
                into settings: inout JSONObject, _ statement: Statement) throws(DrawError) -> [AttributeWriting] {
         let stored = before?.propertiesJSON ?? [:]
         var writings: [AttributeWriting] = []
         for one in given {
-            var state = AttributeState()
+            var state = AttributeState(kind: kind)
             for property in one.attribute.properties {
                 state.held[property] = settings[property] ?? holds[property]
                 state.before[property] = stored[property]

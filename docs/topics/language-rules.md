@@ -258,6 +258,7 @@ The design, with its frames: the doc "Language rules" (its Plan tab).
   As a rule's sentence is written in the panel (`RuleChips.commit`, never one that is drawn or typed in the Schema tab),
   `write(_:of:asking:)` writes it and asks the model for the formula that checks it, in a call of its own: FormulaWords' `ask(_:for:as:on:)`,
   a `FormulaWordsTest` of `Shipped/ask-rule-calc.txt` (`RuleFormulasPlugin.promptFile`, added after `ask-formula.txt`), what it fills, the formula the rule had,
+  taking a yes or no alone (`accepts: .yesNo`),
   and the first of the type's shapes as the sample.
   The answer lands in the step that wrote the sentence, the run `Step(rule)` gone on with ([undo](undo.md)'s `resume`), so one ⌘Z takes both back;
   where anything else was written since, it is a step of its own, "Change Rules".

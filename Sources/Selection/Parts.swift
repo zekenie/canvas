@@ -101,12 +101,16 @@ public struct ShapePart {
     /// The part this one comes right after, wherever it is drawn, and goes back to on Escape (one level out) instead of leaving
     /// the shape: what a part opens out (the pill that says an answer's formula).
     public var follows: AnyHashable?
+    /// It fills a stretch of its shape from side to side (a turn of a thread): lit whole, its ring inside its rect, as a run of
+    /// selected items is, and not stood off it.
+    public var isStretch: Bool
 
     public init<ID: Hashable & Sendable>(id: ID, title: String, role: PartRole = .button, rect: CGRect, lights: [ShapeID] = [],
-                                         follows: AnyHashable? = nil,
+                                         follows: AnyHashable? = nil, isStretch: Bool = false,
                                          press: @escaping @MainActor (CanvasEditor) -> Void,
                                          adjust: (@MainActor (CanvasEditor, PartStep) -> Bool)? = nil) {
         self.follows = follows
+        self.isStretch = isStretch
         self.id = AnyHashable(id)
         self.title = title
         self.role = role
@@ -203,6 +207,10 @@ extension CanvasEditor {
         return shapeParts(of: focus.shape).first { $0.id == focus.part }
     }
 
+    /// The shapes the focused part lights (`ShapePart.lights`), as the pointer on it would: read each frame, by what draws what is pointed at.
+    /// Empty with none.
+    public var focusedPartLights: [ShapeID] { selectionState?.focusedPartLights ?? [] }
+
     /// Whether a part of the selected shape has the keyboard (⌥Tab): one is focused and still listed. A part
     /// gone with no commit (a handle or a chip left out as the zoom changed) has none: it draws no ring, and keys
     /// go on as with no part focused.
@@ -257,6 +265,21 @@ extension CanvasEditor {
         let part = parts[index - first]
         state.focusPart(part, of: id)
         revealIfOffscreen(rect: part.rect)
+    }
+
+    /// Puts the focus on the part of `shape` that is `part` (a `ShapePart`'s id), as ⌥Tab stepping to it does, selecting the
+    /// shape first, and brings it into view: what a key of a plugin's takes the keyboard to (the next blank to fill). False,
+    /// changing nothing, while something is under way or being edited, or where the shape has no such part.
+    @discardableResult
+    public func focusPart(_ part: AnyHashable, of shape: ShapeID) -> Bool {
+        guard session == nil, editingShapeID == nil, let state = selectionState, state.isSelectable(id: shape),
+              shapeParts(of: shape).contains(where: { $0.id == part }) else { return false }
+        selection = shape
+        // Listed again: selecting may have changed what the shape draws.
+        guard selection == shape, let found = shapeParts(of: shape).first(where: { $0.id == part }) else { return false }
+        state.focusPart(found, of: shape)
+        revealIfOffscreen(rect: found.rect)
+        return true
     }
 
     /// Presses the focused part, as a click on it does: whether there was one to press. The focus stays on
@@ -316,7 +339,7 @@ extension SelectionState {
     func focusPart(_ part: ShapePart, of shape: ShapeID) {
         items = nil
         partFocus = PartFocus(shape: shape, part: part.id)
-        focusedPartRing = PartRing(rect: part.rect, lights: part.lights, revision: editor.revision, layout: editor.layoutRevision, zoom: editor.camera.zoom)
+        focusedPartRing = PartRing(rect: part.rect, isStretch: part.isStretch, lights: part.lights, revision: editor.revision, layout: editor.layoutRevision, zoom: editor.camera.zoom)
         editor.setNeedsDisplay()
     }
 
@@ -333,7 +356,8 @@ extension SelectionState {
     /// Where the focused part is drawn, in world units: kept from the last listing until the board, the layout
     /// or the zoom changes (an adornment's size is in view points), then listed again. Nil with none focused, one
     /// that is gone, and while the shape is edited.
-    var focusedPartRect: CGRect? { focusedRing?.rect }
+    /// With it, whether it's a stretch of its shape.
+    var focusedPartOutline: (rect: CGRect, isStretch: Bool)? { focusedRing.map { ($0.rect, $0.isStretch) } }
 
     /// What the focused part lights besides its ring (`ShapePart.lights`), outlined with the selection. Empty with none.
     var focusedPartLights: [ShapeID] { focusedRing?.lights ?? [] }
@@ -343,7 +367,7 @@ extension SelectionState {
         let revision = editor.revision, layout = editor.layoutRevision, zoom = editor.camera.zoom
         if let ring = focusedPartRing, ring.revision == revision, ring.layout == layout, ring.zoom == zoom { return ring }
         let part = editor.shapeParts(of: focus.shape).first { $0.id == focus.part }
-        focusedPartRing = part.map { PartRing(rect: $0.rect, lights: $0.lights, revision: revision, layout: layout, zoom: zoom) }
+        focusedPartRing = part.map { PartRing(rect: $0.rect, isStretch: $0.isStretch, lights: $0.lights, revision: revision, layout: layout, zoom: zoom) }
         return focusedPartRing
     }
 
@@ -367,6 +391,7 @@ struct PartFocus: Equatable {
 /// Where the focused part's ring was drawn, and what that was worked out from.
 struct PartRing {
     let rect: CGRect
+    let isStretch: Bool
     let lights: [ShapeID]
     let revision: Int
     let layout: Int
@@ -381,17 +406,18 @@ struct PartFocusOverlay: CanvasOverlay {
     var followsRaisedShapes: Bool { true }
 
     func draw(in overlay: OverlayContext) {
-        guard let state = overlay.editor.selectionState, let shape = state.partFocus?.shape, overlay.draws(shape), let rect = state.focusedPartRect else { return }
-        let zoom = overlay.zoom, standoff = SelectionStyle.partRingStandoff / zoom, offset = overlay.worldDrawingOffset(of: shape)
+        guard let state = overlay.editor.selectionState, let shape = state.partFocus?.shape, overlay.draws(shape), let (rect, isStretch) = state.focusedPartOutline else { return }
+        let zoom = overlay.zoom, standoff = (isStretch ? -SelectionStyle.partStretchInset : SelectionStyle.partRingStandoff) / zoom, offset = overlay.worldDrawingOffset(of: shape)
         let ring = rect.insetBy(dx: -standoff, dy: -standoff).offsetBy(dx: offset.x, dy: offset.y)
         guard ring.intersects(overlay.visibleRect.insetBy(dx: -overlay.worldDrawingReach, dy: -overlay.worldDrawingReach)) else { return }
-        let radius = min(ring.height, ring.width) / 2
+        let radius = isStretch ? min(SelectionStyle.partStretchRadius / zoom, min(ring.height, ring.width) / 2) : min(ring.height, ring.width) / 2
         let cg = overlay.cg
         cg.saveGState()
         cg.setStrokeColor(SelectionStyle.accent.cgColor)
         cg.setLineWidth(SelectionStyle.partRingWidth / zoom)
+        if isStretch { cg.setFillColor(SelectionStyle.partStretchFill.cgColor) }
         cg.addPath(CGPath(roundedRect: ring, cornerWidth: radius, cornerHeight: radius, transform: nil))
-        cg.strokePath()
+        cg.drawPath(using: isStretch ? .fillStroke : .stroke)
         cg.restoreGState()
     }
 }

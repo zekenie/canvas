@@ -106,9 +106,9 @@ extension FormulaLooking {
     /// What VoiceOver calls the pill stop before the name of the value it says the formula of.
     static let formulaOf = "Formula of "
 
-    /// What a value is called, as its row says it.
+    /// What a value is called, as its row says it; a property's slot by its caption.
     func name(of cell: FormulaCell) -> String {
-        if let property = SchemaDirectives.name(cell.slot) { return property }
+        if let property = index?.caption(of: cell.slot, on: editor.shape(inFile: cell.shape)) { return property }
         let field = editor.shape(inFile: cell.shape).flatMap { record in editor.fieldBook?.all(of: record).first { $0.field.name == cell.slot } }
         return field.map { FieldName.words(of: $0.field) } ?? FieldName.words(ofKey: cell.slot)
     }

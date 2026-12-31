@@ -123,7 +123,7 @@ extension PluginRegistrar {
                        placing: stack.editingPlacement(size: StackForm.size(rows: nil), minimumSize: StackForm.leastSize) { StackCard() })
             stack.resizable(minimumSize: StackForm.leastSize)
             stack.title(writtenTo: StackCard.ofProperty, symbolInPill: true, contents: false, bars: true) { $0.props.of?.text }
-            stack.mentionable(detail: { $0.props.heading.isEmpty ? nil : $0.props.heading })
+            stack.mentionable(detail: { $0.props.heading.isEmpty ? nil : $0.props.heading }, detailIsName: true)
             stack.joinsAnything()
             stack.contentsRow { stack, _ in ContentsLabel(stack.props.rowText, placeholder: StackStyle.label, systemImage: StackStyle.symbol) }
             stack.contentsLine { stack, context in

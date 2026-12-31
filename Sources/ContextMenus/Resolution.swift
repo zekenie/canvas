@@ -83,10 +83,17 @@ final class ContextMenuState {
     /// What the menu asked for at `point` (world units; none for the selection's menu) holds for these
     /// shapes: the items that apply to every one of them, then the canvas's items (a scope's only where
     /// it reaches every shape's kind), less any whose place a shape's own item takes (shown or not, as
-    /// a kind's own item takes a scope's), and less the items that run a command in `omitting`.
+    /// a kind's own item takes a scope's), and less the items that run a command in `omitting`. Over a part of one shape that has a menu of its own
+    /// (`contextMenu(_:overPart:)`) it's the part's items alone.
     func entries(for ids: [ShapeID], at point: CGPoint?, omitting: Set<CanvasCommand> = []) -> [ResolvedEntry] {
         let records = ids.compactMap { editor.document[$0] }
         let subject = MenuSubject(editor: editor, shapes: records.map(\.id), point: point)
+        if records.count == 1, let point {
+            let part = editor.contributions(to: ShapeContextMenus.self, for: records[0].kind)
+                .filter { $0.isOverPart?(records[0].id, point, editor) == true }.flatMap(\.entries)
+            let items = part.isEmpty ? [] : ContextMenuItems.resolve([(records[0], ContextMenuItems.shown(part, for: records[0], in: editor))], for: subject, omitting: omitting)
+            if !items.isEmpty { return items }
+        }
         let own = ContextMenuItems.resolve(records.map { ($0, ContextMenuItems.shown(candidates(for: $0.kind), for: $0, in: editor)) },
                                            for: subject, omitting: omitting)
         let kinds = Set(records.map(\.kind))
@@ -239,7 +246,7 @@ enum ContextMenuItems {
         let state: NSControl.StateValue? = checks.allSatisfy { $0 == nil } ? nil
             : checks.allSatisfy { $0 == true } ? .on : checks.contains(true) ? .mixed : .off
         // Whatever the item does, over every shape, is one undo step, named by the item.
-        let title = entry.title(in: editor)
+        let title = (matches.count == 1 ? entry.titledFor?(matches[0].0.id, editor) : nil) ?? entry.title(in: editor)
         return ResolvedEntry(title: title, key: entry.key, content: .item(isEnabled: !enabled.isEmpty, state: state) {
             editor.undoHistory.group(entry.stepName ?? title) { perform(enabled, in: editor) }
         })

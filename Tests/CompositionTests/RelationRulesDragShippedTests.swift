@@ -69,7 +69,7 @@ import Validation
         let arrow = try require(drawn.last)
         editor.selection = arrow
         let geometry = try require(editor.arrowGeometry(of: arrow))
-        m.h.move(to: m.h.view(geometry.startHandle))
+        m.h.move(to: m.h.view(geometry.visiblePoint(at: .start)))
         m.h.press()
         m.h.drag(to: m.h.view(try m.center(bo)), speed: 3)
         m.h.release()

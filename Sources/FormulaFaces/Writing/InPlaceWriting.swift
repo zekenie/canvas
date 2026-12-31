@@ -70,9 +70,9 @@ public final class InPlaceWriting {
         return editor.shape(inFile: session.shape).flatMap { index?.key(of: $0) }
     }
 
-    /// What a value is called, as its row says it; a property (`$color`) by its name.
+    /// What a value is called, as its row says it; a property's slot (`$color`) by its caption.
     func words(of slot: String, on shape: ShapeID) -> String {
-        if let property = SchemaDirectives.name(slot) { return property }
+        if let property = index?.caption(of: slot, on: editor.shape(inFile: shape)) { return property }
         let field = editor.shape(inFile: shape).flatMap { record in book?.all(of: record).first { $0.field.name == slot } }
         return field.map { FieldName.words(of: $0.field) } ?? FieldName.words(ofKey: slot)
     }
@@ -89,7 +89,8 @@ public final class InPlaceWriting {
         listingCost = 0
         let cell = opening.cell
         guard let record = editor.shape(inFile: cell.shape),
-              editor.registry.properties(for: record.kind).contains(FieldValuesProperty.key) || record[TypeSchemaProperty.self] != nil else { return false }
+              editor.registry.properties(for: record.kind).contains(FieldValuesProperty.key) || record[TypeSchemaProperty.self] != nil
+              || cell.content == .value && editor.writesSlot(cell.slot, of: record) else { return false }
         if editor.isReadOnly(inFile: cell.shape) {
             editor.refuseChanges(to: [cell.shape])
             return false

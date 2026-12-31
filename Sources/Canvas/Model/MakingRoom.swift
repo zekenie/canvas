@@ -158,7 +158,8 @@ extension Transaction {
     struct Growth {
         var was: CGRect
         var now: CGRect
-        /// The room its kind keeps clear below its new bottom (`MakesRoomAsItGrows.roomKeptBelow`); none for a container grown.
+        /// The room its kind keeps clear below its new bottom (`MakesRoomAsItGrows.roomKeptBelow`); of a container grown, what
+        /// `roomKept(belowGrown:)` says.
         var keep: CGFloat = 0
         /// The room its kind keeps clear beside its new right edge (`roomKeptBeside`); none for a container grown.
         var keepBeside: CGFloat = 0
@@ -187,6 +188,10 @@ extension Transaction {
         return 1 + document.containers(of: level, containingKinds: registry.containingKinds).count
     }
 
+    /// The room kept below a container as it grows: what one that keeps what it holds apart keeps below each thing in it
+    /// (`ContentSpacing.below`), so what's pushed down has its name's room under the container's own edge; none otherwise.
+    func roomKept(belowGrown kind: ShapeKind) -> CGFloat { registry.contentSpacing(of: kind)?.below ?? 0 }
+
     /// The push at one level, the shapes in `level` (a container, or the board for nil), for `growths` there: what it
     /// moved, by how far down and right, and how much `level` grew to hold them, if it did. Each axis is worked out over the
     /// level as it is (`pushes(along:)`) and the moves are made after, all at once, a shape both reach moving both ways.
@@ -208,9 +213,10 @@ extension Transaction {
         // The container grows to hold what went down or right in it, from inside it, the gap inside its edge.
         guard let level, let holder = document[level], let edge = holder.box, !holds(holder), budget > 0 else { return (moves, nil) }
         var (right, bottom) = (edge.maxX, edge.maxY)
+        let insets = registry.contentInsets(of: holder.kind)
         for pass in passes {
             for (node, moved) in pass.processed where pass.axis.end(node.frame) <= pass.axis.end(edge) + epsilon || growths[node.record.id]?.isHeld == true {
-                let farther = pass.axis.end(node.frame) + moved + Style.containerGap
+                let farther = pass.axis.end(node.frame) + moved + Style.containerGap + (pass.axis == .down ? insets.bottom : insets.right)
                 if pass.axis == .down { bottom = max(bottom, farther) } else { right = max(right, farther) }
             }
         }
@@ -221,7 +227,7 @@ extension Transaction {
         }
         guard let grownEdge = document[level]?.box, grownEdge.maxY > edge.maxY || grownEdge.maxX > edge.maxX else { return (moves, nil) }
         budget -= 1
-        return (moves, Growth(was: edge, now: grownEdge, widens: true))
+        return (moves, Growth(was: edge, now: grownEdge, keep: roomKept(belowGrown: holder.kind), widens: true))
     }
 
     /// The push along `axis` at one level, for `growths` there: how far each shape it reaches goes, and the shapes that pushed

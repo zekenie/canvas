@@ -43,8 +43,11 @@ public enum Settlement: Equatable, Sendable {
 // put down together from one container are judged as one, by their summed area, and nudged together
 // by one translation, so their arrangement holds; those from different containers, container by
 // container. A group that doesn't fit the container holding most of it is judged shape by shape, and a
-// shape too big for a container can't be in it. Read-only shapes are never nudged, and stay where they
-// are in or out.
+// shape too big for a container can't be in it, but one that grows (below). Read-only shapes are never nudged, and stay where they
+// are in or out. In a container whose kind says so (`ShapeContaining.contentSpacing`) nothing put down lies
+// on what's there: it stays where it was let go if that's clear, else goes to the nearest place that is. Such a container grows, and
+// takes what's put down on it whatever its size: more than half of as much of it as could be over the container puts it in, it is
+// never nudged up or left past it, and the container grows down and right to hold it.
 extension Transaction {
     /// Settles shapes put down (a drag's drop, a placement, a paste, a draw) by the in-or-out rule:
     /// each goes into the container holding most of it, or out of every container, nudged fully in or
@@ -59,12 +62,16 @@ extension Transaction {
     /// changes (into a container, or onto the board from one; a shape new here, onto either) are asked
     /// about together, with what each carries, and a refusal changes nothing, the shapes the judge names
     /// noted refused and named in the answer. Joining a container raises a shape just above what it
-    /// holds (`setContainer`). Nothing happens without a `ShapeContaining` kind installed. O(the board).
-    public mutating func settle(_ ids: some Sequence<ShapeID>) -> Settlement { settle(ids, takingIn: true) }
+    /// holds (`setContainer`). In a container that keeps what it holds apart (`ShapeContaining.contentSpacing`)
+    /// what would lie on something there goes to the nearest place that's clear, together, and the container
+    /// grows to hold it where it has none: not with `apart` false, for copies put on what they're copies of,
+    /// which the caller moves next. Nothing happens without a `ShapeContaining` kind installed. O(the board).
+    public mutating func settle(_ ids: some Sequence<ShapeID>, apart: Bool = true) -> Settlement { settle(ids, takingIn: true, apart: apart) }
 
-    /// `settle(_:)`, a container among them taking in what it lands on only with `takingIn`: not where it isn't staying (a
-    /// duplicate, still over what it is a copy of), nor before it is as big as it will be (a placement fits one first: `settlePlaced`).
-    public mutating func settle(_ ids: some Sequence<ShapeID>, takingIn: Bool) -> Settlement {
+    /// `settle(_:apart:)`, a container among them taking in what it lands on only with `takingIn`: not where it isn't
+    /// staying (a duplicate, still over what it is a copy of), nor before it is as big as it will be (a placement fits one
+    /// first: `settlePlaced`).
+    public mutating func settle(_ ids: some Sequence<ShapeID>, takingIn: Bool, apart: Bool = true) -> Settlement {
         let kinds = registry.containingKinds
         guard !kinds.isEmpty else { return .settled(nudges: [:]) }
         let put = Set(ids).compactMap { document.index(of: $0) }.sorted().map { document.shapes[$0] }.filter { !holds($0) }
@@ -82,7 +89,7 @@ extension Transaction {
         guard !judged.isEmpty else { return .settled(nudges: [:]) }
         var excluded = putIDs
         for record in judged { excluded.formUnion(document.descendants(of: record.id, containingKinds: kinds)) }
-        let sites = ContainerRule.sites(containerIDs(excluding: excluded), excluding: [], in: document, containingKinds: kinds)
+        let sites = ContainerRule.sites(containerIDs(excluding: excluded), excluding: [], in: document, of: registry, lettingGo: true)
         // Grouped by the container each was in, in the order they come; each worked out before
         // anything changes, so a refusal changes nothing.
         var origins: [ShapeID?] = [], groups: [ShapeID?: [AnyShapeRecord]] = [:]
@@ -123,10 +130,13 @@ extension Transaction {
         }
         var nudges: [ShapeID: CGPoint] = [:]
         for plan in plans {
+            let clear = apart ? cleared(plan.members, from: plan.members.map { frames[$0]! }, plan.verdict) : nil
+            let delta = clear?.delta ?? plan.verdict.delta
             join(plan.members, plan.verdict.target)
-            guard plan.verdict.delta != .zero else { continue }
-            for id in displaced(Set(plan.members + (plans.count == 1 ? riders : [])), by: plan.verdict.delta) {
-                nudges[id] = (nudges[id] ?? .zero) + plan.verdict.delta
+            if let clear, let target = plan.verdict.target { grow(target, toHold: clear.held, inset: 0) }
+            guard delta != .zero else { continue }
+            for id in displaced(Set(plan.members + (plans.count == 1 ? riders : [])), by: delta) {
+                nudges[id] = (nudges[id] ?? .zero) + delta
             }
         }
         // A container put down takes in what it lands on.
@@ -167,11 +177,13 @@ extension Transaction {
     /// (`registrar.admission`, asked about each whose place would change, alone) stays as it is too,
     /// heard by no one, as one a read-only container would take does. Returns what it nudged, by how
     /// far (world units), what they hold included. A shape in `leaving` isn't judged: it stays where it is, in what it's in,
-    /// as one put where a program said does. O(the board).
+    /// as one put where a program said does. A container whose kind takes nothing in (`ShapeContaining.takesInWhatItLandsOn`)
+    /// judges only what's in it. O(the board).
     @discardableResult
     public mutating func settle(container id: ShapeID, leaving: Set<ShapeID> = []) -> [ShapeID: CGPoint] {
         let kinds = registry.containingKinds
-        guard let holder = document[id], registry.isContainer(holder), let edge = holder.box else { return [:] }
+        guard let holder = document[id], registry.isContainer(holder), let edge = holder.box, let room = registry.contentRoom(of: holder) else { return [:] }
+        let takesIn = registry.takesInWhatItLandsOn(holder.kind)
         let level = document.container(of: holder, containingKinds: kinds)
         // Judged by the frames they are laid out in, whose sizes are kept: one context reads them
         // (let go before anything changes), and each is put at its origin as it is by then.
@@ -179,24 +191,26 @@ extension Transaction {
         do {
             let context = shapes
             for member in document.contents(of: id, containingKinds: kinds) {
-                if let record = document[member], let box = context.frame(of: record), !edge.contains(box), !holds(record), !leaving.contains(member) {
+                if let record = document[member], let box = context.frame(of: record), !room.contains(box), !holds(record), !leaving.contains(member) {
                     judged.append(member)
                     sizes[member] = box.size
                 }
             }
-            document.shapes.forEach { record in
-                // One its own size that it lies mostly over (what it was copied from, with no room to clear it) isn't its to move.
-                guard record.id != id, let box = context.frame(of: record), ContainerRule.overlap(box, edge) > 0,
-                      box.size != edge.size || ContainerRule.overlap(box, edge) * 2 <= ContainerRule.area(box),
-                      document.container(of: record, containingKinds: kinds) == level, !holds(record), !leaving.contains(record.id) else { return }
-                judged.append(record.id)
-                sizes[record.id] = box.size
+            if takesIn {
+                document.shapes.forEach { record in
+                    // One its own size that it lies mostly over (what it was copied from, with no room to clear it) isn't its to move.
+                    guard record.id != id, let box = context.frame(of: record), ContainerRule.overlap(box, edge) > 0,
+                          box.size != edge.size || ContainerRule.overlap(box, edge) * 2 <= ContainerRule.area(box),
+                          document.container(of: record, containingKinds: kinds) == level, !holds(record), !leaving.contains(record.id) else { return }
+                    judged.append(record.id)
+                    sizes[record.id] = box.size
+                }
             }
         }
         guard !judged.isEmpty else { return [:] }
         // The containers, as they are: worked out again only once a container judged has moved or
         // joined another (what's raised into a container rises once, at the end).
-        var sites = ContainerRule.sites(containerIDs(excluding: []), excluding: [], in: document, containingKinds: kinds)
+        var sites = ContainerRule.sites(containerIDs(excluding: []), excluding: [], in: document, of: registry)
         var nudges: [ShapeID: CGPoint] = [:], joined: [ShapeID: [ShapeID]] = [:]
         for shape in judged {
             // As the board is by now: one judged before may have moved, or taken it in.
@@ -219,7 +233,7 @@ extension Transaction {
             if verdict.delta != .zero {
                 for id in displaced([shape], by: verdict.delta) { nudges[id] = (nudges[id] ?? .zero) + verdict.delta }
             }
-            if isContainer { sites = ContainerRule.sites(containerIDs(excluding: []), excluding: [], in: document, containingKinds: kinds) }
+            if isContainer { sites = ContainerRule.sites(containerIDs(excluding: []), excluding: [], in: document, of: registry) }
         }
         for (target, shapes) in joined { raise(shapes, into: target) }
         return nudges
@@ -236,7 +250,7 @@ extension Transaction {
             guard let record = document[id], !holds(record), let box = shapes.frame(of: record) else { continue }
             let within = Set([id] + document.descendants(of: id, containingKinds: kinds))
             let free = containerIDs(excluding: within).filter { document[$0].map { !isReadOnly($0) } ?? false }
-            let target = ContainerRule.target(of: [box], among: ContainerRule.sites(free, excluding: [], in: document, containingKinds: kinds))
+            let target = ContainerRule.target(of: [box], among: ContainerRule.sites(free, excluding: [], in: document, of: registry))
             guard target != document.container(of: record, containingKinds: kinds) else { continue }
             if registry.judgesAdmission, refusal(of: [(record, to: target.map(ShapePlace.container) ?? .board(board))], noting: false) != nil { continue }
             join([id], target)
@@ -265,6 +279,23 @@ extension Transaction {
         join(ids.filter { id in !holders.contains(id) && document[id].map { document.container(of: $0, containingKinds: kinds) != container } ?? false }, container)
     }
 
+    /// Where what's put down in a container that keeps what it holds apart goes, from `boxes`, where it was let go, when what the
+    /// verdict nudged it to lies on something there or past the room: how far, and what the container is grown to hold. Nil when
+    /// it's clear as it is, in the room.
+    private func cleared(_ members: [ShapeID], from boxes: [CGRect], _ verdict: ContainerRule.Verdict) -> (delta: CGPoint, held: CGRect)? {
+        guard let target = verdict.target, let holder = document[target], let spacing = registry.contentSpacing(of: holder.kind),
+              let room = registry.contentRoom(of: holder) else { return nil }
+        let context = shapes, put = Set(members)
+        let there = document.contents(of: target, containingKinds: registry.containingKinds).compactMap { id in
+            put.contains(id) ? nil : document[id].flatMap { $0.box == nil ? nil : context.frame(of: $0) }
+        }
+        let union = boxes.reduce(CGRect.null) { $0.union($1) }, edges = spacing.edges
+        let nudged = union.offsetBy(dx: verdict.delta.x, dy: verdict.delta.y)
+        let clear = ContainerRule.clearPlace(for: boxes, nudged: verdict.delta, among: there, in: room, keeping: spacing)
+        guard let place = clear ?? (room.contains(nudged) ? nil : nudged.origin) else { return nil }
+        return (place - union.origin, CGRect(origin: place, size: CGSize(width: union.width + edges.right, height: union.height + edges.bottom)))
+    }
+
     /// The containers on this board that could take something, but `excluded`: back to front.
     private func containerIDs(excluding excluded: Set<ShapeID>) -> [ShapeID] {
         let kinds = registry.containingKinds
@@ -288,10 +319,15 @@ enum ContainerRule {
     struct Site {
         let id: ShapeID
         let box: CGRect
+        /// Where it keeps its contents (`Registry.contentRoom`): the box, for one whose kind keeps them out of none of it.
+        let room: CGRect
         /// How many containers it's in.
         let depth: Int
         /// Where it is in the stack: of two as deep, the one in front wins.
         let index: Int
+        /// Whether it grows to hold what's let go on it, however big (`ShapeContaining.contentSpacing`): asked of what's put down
+        /// alone, a container settling what's in it going by what fits.
+        var grows = false
     }
 
     struct Verdict: Equatable {
@@ -302,10 +338,13 @@ enum ContainerRule {
     }
 
     /// `ids`' containers as `document` has them now, but `excluded`: those with a box.
-    static func sites(_ ids: [ShapeID], excluding excluded: Set<ShapeID>, in document: CanvasDocument, containingKinds kinds: Set<ShapeKind>) -> [Site] {
+    @MainActor static func sites(_ ids: [ShapeID], excluding excluded: Set<ShapeID>, in document: CanvasDocument, of registry: Registry,
+                                 lettingGo: Bool = false) -> [Site] {
         ids.compactMap { id in
-            guard !excluded.contains(id), let index = document.index(of: id), let box = document.shapes[index].box else { return nil }
-            return Site(id: id, box: box, depth: document.containers(of: id, containingKinds: kinds).count, index: index)
+            guard !excluded.contains(id), let index = document.index(of: id), let box = document.shapes[index].box,
+                  let room = registry.contentRoom(of: document.shapes[index]) else { return nil }
+            return Site(id: id, box: box, room: room, depth: document.containers(of: id, containingKinds: registry.containingKinds).count, index: index,
+                        grows: lettingGo && registry.contentSpacing(of: document.shapes[index].kind) != nil)
         }
     }
 
@@ -315,21 +354,13 @@ enum ContainerRule {
     /// by the shortest way out of them all that keeps them in it (straight out of one, or out of one
     /// and then of the next it would reach into; none, and they stay). Put down `together`
     /// (several), a union that doesn't fit the innermost site holding most of it is nil: judged one
-    /// by one instead.
+    /// by one instead (`splits`).
     static func verdict(for boxes: [CGRect], together: Bool, among sites: [Site], ancestors: (ShapeID) -> [ShapeID]) -> Verdict? {
         let union = boxes.reduce(CGRect.null) { $0.union($1) }
         let holding = majority(of: boxes, among: sites)
-        var target: Site?
-        if let innermost = holding.first {
-            if fits(union, in: innermost.box) {
-                target = innermost
-            } else if together, boxes.count > 1 {
-                return nil
-            } else {
-                target = holding.dropFirst().first { fits(union, in: $0.box) }
-            }
-        }
-        let into = target.map { nudge(union, into: $0.box) } ?? .zero
+        if together, splits(boxes, among: sites) { return nil }
+        let target = holding.first { fits(union, in: $0) }
+        let into = target.map { nudge(union, into: $0.room, growing: $0.grows) } ?? .zero
         let kept = target.map { Set([$0.id] + ancestors($0.id)) } ?? []
         let others = sites.filter { !kept.contains($0.id) }
         /// The other sites the boxes reach into, moved by `offset`, each with the boxes that do.
@@ -347,7 +378,7 @@ enum ContainerRule {
         let straight = ways(from: into)
         let candidates = straight + straight.flatMap { ways(from: $0) }
         let clear = candidates.filter { offset in
-            reached(offset).isEmpty && (target.map { $0.box.contains(union.offsetBy(dx: offset.x, dy: offset.y)) } ?? true)
+            reached(offset).isEmpty && (target.map { stays(union.offsetBy(dx: offset.x, dy: offset.y), in: $0) } ?? true)
         }
         let shortest = clear.min { hypot($0.x - into.x, $0.y - into.y) < hypot($1.x - into.x, $1.y - into.y) }
         return Verdict(target: target?.id, delta: shortest ?? into)
@@ -358,28 +389,40 @@ enum ContainerRule {
     static func target(of boxes: [CGRect], among sites: [Site]) -> ShapeID? {
         let union = boxes.reduce(CGRect.null) { $0.union($1) }
         guard !union.isNull else { return nil }
-        return majority(of: boxes, among: sites).first { fits(union, in: $0.box) }?.id
+        return majority(of: boxes, among: sites).first { fits(union, in: $0) }?.id
     }
 
     /// Where `boxes` put down together go, as `Transaction.settle` judges them: as one, or, where together they don't fit what holds
     /// most of them, each by itself.
     static func targets(of boxes: [CGRect], among sites: [Site]) -> Set<ShapeID?> {
-        let union = boxes.reduce(CGRect.null) { $0.union($1) }
-        guard boxes.count > 1, let innermost = majority(of: boxes, among: sites).first, !fits(union, in: innermost.box) else {
-            return [target(of: boxes, among: sites)]
-        }
+        guard splits(boxes, among: sites) else { return [target(of: boxes, among: sites)] }
         return Set(boxes.map { target(of: [$0], among: sites) })
+    }
+
+    /// Whether `boxes` put down together are judged one by one: they're several, and either don't fit the innermost site holding
+    /// most of them, or none holds most of them though one that grows holds some of them, so what was let go on it goes in.
+    private static func splits(_ boxes: [CGRect], among sites: [Site]) -> Bool {
+        guard boxes.count > 1 else { return false }
+        if let innermost = majority(of: boxes, among: sites).first {
+            return !fits(boxes.reduce(CGRect.null) { $0.union($1) }, in: innermost)
+        }
+        let growing = sites.filter(\.grows)
+        return !growing.isEmpty && boxes.contains { !majority(of: [$0], among: growing).isEmpty }
     }
 
     /// The sites holding more than half of `boxes`' summed area (or, for boxes with none, their
     /// middle), innermost first: the deepest, then the one in front. Not one their union covers
     /// whole: over all of a container, they're over it, not in it, as they're not across its edge
     /// (`reaches`), so a container's copy pasted on it stays beside it, not in it.
+    ///
+    /// Of a box bigger than a site that grows, only as much counts as could be over the site at once: half of a note far
+    /// taller than it can never be on it, though the whole of it is let go there.
     static func majority(of boxes: [CGRect], among sites: [Site]) -> [Site] {
-        let total = boxes.reduce(0) { $0 + area($1) }
         let union = boxes.reduce(CGRect.null) { $0.union($1) }
         let holding = sites.filter { site in
-            guard !union.contains(site.box) else { return false }
+            // Over all of one that grows is one box over it, not several with it between them.
+            guard !(site.grows ? boxes : [union]).contains(where: { $0.contains(site.box) }) else { return false }
+            let total = boxes.reduce(0) { $0 + (site.grows ? min($1.width, site.box.width) * min($1.height, site.box.height) : area($1)) }
             guard total > 0 else { return !union.isNull && site.box.contains(CGPoint(x: union.midX, y: union.midY)) }
             return boxes.reduce(0) { $0 + overlap($1, site.box) } * 2 > total
         }
@@ -393,23 +436,68 @@ enum ContainerRule {
     /// is where it fits in none. For a shape whose container is known some other way than by its area: where it
     /// was asked for with a click (`editor.insert(_:at:)`).
     static func kept(_ frame: CGRect, in sites: [Site]) -> CGRect {
-        guard let site = innermostFirst(sites).first(where: { fits(frame, in: $0.box) }) else { return frame }
-        let delta = nudge(frame, into: site.box)
+        guard let site = innermostFirst(sites).first(where: { fits(frame, in: $0) }) else { return frame }
+        let delta = nudge(frame, into: site.room)
         return frame.offsetBy(dx: delta.x, dy: delta.y)
     }
 
-    /// Whether `union` can be inside `box`: no wider and no taller, nor as big, which would cover it whole (a container's copy let
-    /// go a little way off it is beside it, not in it).
-    static func fits(_ union: CGRect, in box: CGRect) -> Bool { union.width <= box.width && union.height <= box.height && union.size != box.size }
+    /// Where the union of `boxes`, put down together in a container, goes so none of them lies on `there`, what it holds already: nil
+    /// where they're clear once nudged by `nudge`, however near. Else where they were let go, if they're clear there but for hanging
+    /// over the room's right or its foot; else the nearest place to that with `spacing` round it, in the room or past its right or its
+    /// foot, where the container grows to it: what's let go is never sent far where a short way does it.
+    static func clearPlace(for boxes: [CGRect], nudged nudge: CGPoint, among there: [CGRect], in room: CGRect, keeping spacing: ContentSpacing) -> CGPoint? {
+        /// With what stands over it.
+        func whole(_ box: CGRect) -> CGRect { CGRect(x: box.minX, y: box.minY - spacing.over, width: box.width, height: box.height + spacing.over) }
+        let taken = there.map(whole)
+        func isClear(_ offset: CGPoint) -> Bool {
+            !boxes.contains { box in taken.contains { overlap(whole(box).offsetBy(dx: offset.x, dy: offset.y), $0) > 0 } }
+        }
+        guard !isClear(nudge) else { return nil }
+        let union = boxes.reduce(CGRect.null) { $0.union($1) }, edges = spacing.edges
+        let letGo = CGPoint(x: max(0, nudge.x), y: max(0, nudge.y))
+        if isClear(letGo) { return union.origin + letGo }
+        let left = room.minX + edges.left, top = room.minY + edges.top
+        // A place is against what's there or where it was let go, along each axis; those of a short way first.
+        let kept = there.map { $0.insetBy(dx: -spacing.beside, dy: -spacing.below) }
+        func places(_ start: CGFloat, from low: CGFloat, by ends: [CGFloat]) -> [CGFloat] {
+            ([max(start, low), low] + ends.filter { $0 >= low }).sorted { abs($0 - start) < abs($1 - start) }
+        }
+        let across = places(union.minX, from: left, by: kept.flatMap { [$0.minX - union.width, $0.maxX] })
+        let down = places(union.minY, from: top, by: kept.flatMap { [$0.minY - union.height, $0.maxY] })
+        var found: CGPoint?, best = CGFloat.infinity
+        for x in across where abs(x - union.minX) < best {
+            for y in down {
+                let away = hypot(x - union.minX, y - union.minY)
+                guard away < best else { break }
+                // Less a hair, or one against another would be on it.
+                let place = CGRect(origin: CGPoint(x: x, y: y), size: union.size).insetBy(dx: 0.01, dy: 0.01)
+                if !kept.contains(where: { overlap($0, place) > 0 }) { (found, best) = (CGPoint(x: x, y: y), away) }
+            }
+        }
+        return found
+    }
+
+    /// Whether `union` can be in `site`: no wider and no taller than where it keeps its contents, nor as big as the site
+    /// itself, which would cover it whole (a container's copy let go a little way off it is beside it, not in it). One that
+    /// grows takes any size but its own.
+    static func fits(_ union: CGRect, in site: Site) -> Bool {
+        union.size != site.box.size && (site.grows || union.width <= site.room.width && union.height <= site.room.height)
+    }
+
+    /// Whether `union`, moved, is still where `site` keeps its contents: inside its room, or, for one that grows, not past its
+    /// top or its left.
+    private static func stays(_ union: CGRect, in site: Site) -> Bool {
+        site.grows ? union.minX >= site.room.minX && union.minY >= site.room.minY : site.room.contains(union)
+    }
 
     /// How far to move `union`, which fits in `box`, so it's inside it: along an axis it hangs over,
     /// to `Style.containerGap` inside the edge (centered, where that's too tight); along one it
-    /// doesn't, nowhere.
-    static func nudge(_ union: CGRect, into box: CGRect) -> CGPoint {
+    /// doesn't, nowhere. With `growing`, along an axis it's too big for, only in from the top or left edge: the rest is grown to.
+    static func nudge(_ union: CGRect, into box: CGRect, growing: Bool = false) -> CGPoint {
         func along(_ low: CGFloat, _ high: CGFloat, within min: CGFloat, _ max: CGFloat) -> CGFloat {
             guard low < min || high > max else { return 0 }
             let gap = Style.containerGap
-            guard high - low <= max - min - 2 * gap else { return (min + max) / 2 - (low + high) / 2 }
+            guard high - low <= max - min - 2 * gap else { return growing ? Swift.max(0, min + gap - low) : (min + max) / 2 - (low + high) / 2 }
             return low < min ? min + gap - low : max - gap - high
         }
         return CGPoint(x: along(union.minX, union.maxX, within: box.minX, box.maxX), y: along(union.minY, union.maxY, within: box.minY, box.maxY))

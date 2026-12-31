@@ -249,15 +249,21 @@ extension ArrowDefinition: BrushHitTesting {
 }
 
 extension ArrowDefinition: HandleProviding {
-    /// The bend handle hides when it would crowd an end.
+    /// An end's handle is at its anchor where a dashed line joins it to the arrow (`Connectables.isAimed`, `BindingHintsOverlay`), and
+    /// else where the arrow is drawn to end, at its tip or at its start on the card's edge, so that none lies on a shape's words with
+    /// nothing to say what it is (a deviation from tldraw). The bend handle hides when it would crowd an end.
     func handles(of shape: ShapeRecord<Arrow>, in context: ShapeContext) -> [HandleLocation<ArrowHandle>] {
         let geometry = arrowGeometry(of: shape, in: context)
         let camera = context.camera
         let middle = camera.toView(geometry.middle)
         // Half of an arc through a relationship type's pill has no bend of its own: the pill is dragged to bend it.
-        var isMiddleClear = context.geometry(of: shape.id)?.arrowDetail?.line?.bend == nil && [geometry.startHandle, geometry.endHandle].allSatisfy {
-            camera.toView($0).distance(to: middle) >= ArrowStyle.middleHandleMinDistance
-        }
+        let line = context.geometry(of: shape.id)?.arrowDetail?.line
+        // A half of the line through a relationship type's pill: its end at the pill is where the line meets the pill, not the pill's
+        // middle, where the handle would cover the type's name.
+        let ends = Dictionary(uniqueKeysWithValues: [ArrowEnd.start, .end].map { end in
+            (end, end == line?.hubEnd || isAtTip(end, of: shape, in: context) ? geometry.visiblePoint(at: end) : geometry.handlePoint(at: end))
+        })
+        var isMiddleClear = line?.bend == nil && ends.values.allSatisfy { camera.toView($0).distance(to: middle) >= ArrowStyle.middleHandleMinDistance }
         // Not over the pill that leads its label, which is Adornments' and is pressed (a deviation from tldraw, only for an arrow
         // with a pill): the handle would sit on its name.
         if isMiddleClear, let lead = context.geometry(of: shape.id)?.labelLead,
@@ -265,13 +271,16 @@ extension ArrowDefinition: HandleProviding {
             isMiddleClear = false
         }
         let visible: [ArrowHandle] = [.terminal(.start), .terminal(.end)] + (isMiddleClear ? [.middle] : [])
-        // A half of the line through a relationship type's pill: its end at the pill is where the line meets the pill, not the pill's
-        // middle, where the handle would cover the type's name.
-        let hubEnd = context.geometry(of: shape.id)?.arrowDetail?.line?.hubEnd
         return visible.map { handle in
-            if case .terminal(let end) = handle, end == hubEnd { return HandleLocation(handle, at: geometry.visiblePoint(at: end)) }
+            if case .terminal(let end) = handle, let point = ends[end] { return HandleLocation(handle, at: point) }
             return HandleLocation(handle, at: geometry.point(for: handle))
         }
+    }
+
+    /// Whether an end is bound and aimed at nothing in its shape: its handle is where the arrow is drawn to end.
+    private func isAtTip(_ end: ArrowEnd, of shape: ShapeRecord<Arrow>, in context: ShapeContext) -> Bool {
+        guard let binding = shape.props[end].binding else { return false }
+        return !Connectables(shapes: context).isAimed(binding, fromDot: shape[ChannelProperty.self] != nil)
     }
 
     /// A double-click on an end toggles its head; on the bend handle, it edits the label, as a
@@ -304,15 +313,20 @@ extension ArrowDefinition: HandleProviding {
         if case .terminal(let end) = handle, let binding = arrow[end].binding {
             isPrecise = binding.isPrecise
         }
-        // From where the handle is drawn: a half's end at a relationship type's pill is where its line meets the pill (`handles(of:)`).
+        // From where the handle is drawn (`handles(of:)`): an end at its tip, or a half's at a relationship type's pill, isn't at its anchor.
         var point = targeting.geometry(of: arrow, id: shape.id).point(for: handle)
-        if case .terminal(let end) = handle, let line = editor.shapeContext.geometry(of: shape.id)?.arrowDetail?.line, line.hubEnd == end {
-            point = arrowGeometry(of: shape, in: editor.shapeContext).visiblePoint(at: end)
+        var isTip = false
+        if case .terminal(let end) = handle {
+            isTip = isAtTip(end, of: shape, in: editor.shapeContext)
+            if isTip || editor.shapeContext.geometry(of: shape.id)?.arrowDetail?.line?.hubEnd == end {
+                point = arrowGeometry(of: shape, in: editor.shapeContext).visiblePoint(at: end)
+            }
         }
         let drag = ArrowHandleDragSession(arrowID: shape.id, handle: handle,
                                           handleOffset: point - origin,
-                                          isPrecise: isPrecise, targeting: targeting)
-        if case .terminal(let end) = handle, arrow[end].binding != nil, !isPrecise {
+                                          isPrecise: isPrecise, targeting: targeting, heldAt: isTip ? origin : nil)
+        // A pause at a tip aims nothing, as it isn't inside the shape: its drag starts the pause once it aims.
+        if case .terminal(let end) = handle, arrow[end].binding != nil, !isPrecise, !isTip {
             drag.startDragPreciseTimer()
         }
         return drag
@@ -523,7 +537,7 @@ extension ArrowDefinition: ShapeReferencing {
 
 /// For a selected arrow bound to shapes: a faint dashed stub from each anchor to where the arrow
 /// visibly ends, with a dot at an imprecise anchor (the shape's center) or a cross at a precise
-/// one. Exact ends get neither, since the arrow runs right up to the anchor.
+/// one, for the ends aimed at a spot (`Connectables.isAimed`); an arrow being drawn is from a dot too.
 struct BindingHintsOverlay: CanvasOverlay {
     var space: OverlaySpace { .world }
 
@@ -546,8 +560,10 @@ struct BindingHintsOverlay: CanvasOverlay {
         context.setLineWidth(lineWidth)
         context.setLineCap(.round)
         context.setLineJoin(.round)
+        let isFromDot = drag?.connecting != nil || editor.document[id]?[ChannelProperty.self] != nil
+        let connectables = Connectables(shapes: overlay.shapes)
         for end in [ArrowEnd.start, .end] {
-            guard let binding = arrow[end].binding, !binding.isExact else { continue }
+            guard let binding = arrow[end].binding, connectables.isAimed(binding, fromDot: isFromDot) else { continue }
             let handle = geometry.handlePoint(at: end)
             let markerRadius = (binding.isPrecise ? ArrowStyle.bindingCrossSize / 2 : ArrowStyle.bindingDotRadius) / zoom
 

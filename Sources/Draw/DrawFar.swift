@@ -1,4 +1,5 @@
 import Canvas
+import DrawScript
 import CoreGraphics
 import Topology
 
@@ -153,7 +154,8 @@ extension StandInRoute {
     /// draw lands one where no spot is. The row and `near` are measured on `reading` where the caller is in a step, so a row the
     /// step adds, and a shape it grows, count. A pill there already is reused only where its line from the row is clean too
     /// (`Surroundings.joinsClean`); else a fresh one is put down. Neither line runs under the label another arrow at `near` carries
-    /// (`labels(ofArrowsAt:)`).
+    /// (`labels(ofArrowsAt:)`). With no row, the shape as a whole: the pill goes where draw puts one (beside `near`, on the arrow's
+    /// side of it), unless the line from there to `near` would cross another shape; then to the nearest place where it crosses none.
     ///
     /// `onBinding`: the row of `far` the arrow ends at where it rides the binding (a column, through a pill for its table): a line
     /// between two rows, a key, whose ends carry marks, is landed level with its row first (`landing(of:joinedFrom:of:)`'s
@@ -195,8 +197,19 @@ extension StandInRoute {
             return PlacedPill(far: far, kind: found.kind, farKind: record.kind, fulfils: found.fulfils, reused: nil, made: made, above: clean.above)
         }
         let spot = spot(beside: near, edgeIs: place, side: nil, in: surroundings.reading)
-        guard let landing = planned.map({ landing(of: size, at: spot, against: $0, in: surroundings, avoiding: avoiding) })
+        guard var landing = planned.map({ landing(of: size, at: spot, against: $0, in: surroundings, avoiding: avoiding) })
                 ?? landing(of: size, at: spot, in: surroundings, avoiding: avoiding) else { return nil }
+        // Joined as a whole there is no row for the search above: draw's place stands where the line from it to `near` crosses nothing,
+        // else the nearest one where it doesn't, on the side the arrow is on, level with where a line comes in (`near`'s entry) or near it.
+        if line == nil, let geometry = after.geometry(of: near) {
+            let bounds = planned ?? geometry.bounds
+            let meeting = CGRect(x: bounds.minX, y: geometry.entries.first?.point.y ?? bounds.midY, width: bounds.width, height: 0)
+            if !surroundings.joinsClean(meeting, of: near, bounds: bounds, to: landing.rect, avoiding: avoiding),
+               let clean = surroundings.landing(joinedFrom: meeting, of: near, meeting: size.height / 2, toward: place == .to ? .left : .right,
+                                                avoiding: avoiding) {
+                landing = clean
+            }
+        }
         made.box = landing.rect
         return PlacedPill(far: far, kind: found.kind, farKind: record.kind, fulfils: found.fulfils, reused: nil, made: made, above: landing.above)
     }

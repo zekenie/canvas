@@ -10,7 +10,7 @@ In the guide, `docs/plugin-system.md`: [Language models](../plugin-system.md#lan
 ## Architecture
 
 - Language models (LanguageModels, a surface that declares no point) lend every editor one model for any plugin to ask:
-  `editor.languageModel` (nil without `LanguageModelsPlugin(model:)`), a `LanguageModel`, whose one call is
+  `editor.languageModel` (nil without `LanguageModelsPlugin(model:)`), a `LanguageModel`, asked with
   `respond(to: ModelRequest) async throws(LanguageModelError) -> ModelResponse` (a system prompt, `ModelMessage`s, `maxTokens`, `temperature`, `stopSequences`,
   `model`, nil for the model's own, `effort`, sent as `output_config.effort`, and `fallbacks`,
   `ModelFallbacks.default` for the service's server-side fallback on a decline, sent as `"fallbacks": "default"` under the beta header
@@ -21,9 +21,56 @@ In the guide, `docs/plugin-system.md`: [Language models](../plugin-system.md#lan
   Every `LanguageModelError` has a short `message` for a person, a fragment naming what went wrong, never what to do (the button beside it says that):
   "Not signed in" (the way chosen isn't: no key saved, or Claude Code missing, signed out or refused), "API key rejected", "Rate limited",
   "Anthropic overloaded", "Anthropic error 500", a 4xx's first sentence from the service (its message, with the key taken out, `AnthropicModel`),
-  "Can’t reach Anthropic", "Timed out", "Unusable answer", and Claude Code's own failure's first sentence ("Claude Code failed" with none); and `isTransient`;
+  "Can’t reach Anthropic", "Timed out", "Unusable answer", and Claude Code's own failure's first sentence ("Claude Code failed" with none),
+  "Out of credit", a limit's first sentence from the service, which says which limit ("Usage limit reached" with none;
+  `.usageLimit(message:resets:)` drops the reset from the words where `resets` holds it), a model's that isn't to be had ("Model not available" with none),
+  and "Too long"; and `isTransient`, which none of those last four is (waiting a moment mends none; ProseMaps asks again 15 minutes after a limit);
+  `.usageLimit`'s `resets` is read from "…|<seconds>" or "on YYYY-MM-DD at HH:MM UTC" (`resets(in:)`), else nil;
   cancelling the asking task throws `.cancelled`.
   It knows nothing of what plugins ask.
+  **Streaming** (`stream(_:events:)`) is the same request, its answer told as it is written: `events` hears, in order, each waited for,
+  `.thinking`, `.text` (the pieces, whose join is `ModelResponse.text`), `.read(path:_:)` (a `ModelRead`: `.sent`, `.missing`, `.refused(why)`, `.overLimit`),
+  `.usage(input:output:)` (the run's totals so far) and `.waiting(error, seconds:)` (busy, asking again by itself); the whole answer is returned,
+  an error thrown leaving what was said to the caller, and cancelling stops the model. A model that only implements `respond` streams its answer as one
+  `.text` (the protocol's default), and says it is signed in with a key and has `ModelCatalog.shipped`, so a test's own double needs nothing new.
+  **Files** (`ModelRequest.files`, a `ModelFiles`: each a relative path and its text, or why it isn't given; `maxReads`, 20; `about`, the tool's description)
+  are the one thing a model may read, a snapshot taken when the request is made: nothing is opened by name,
+  and a path with `..`, a leading `/` or a hidden part (`.claude/settings.json`) names none.
+  `respond` with files streams and drops the events (both real models), and every ask counts toward `maxReads`, a missing or refused one among them.
+  A blank line comes before the first words after a read (in `.text` and in `text` alike).
+  Neither way offers a tool that writes, runs or reaches anything.
+  **With a key** (`AnthropicStream.swift`): `"stream": true`, its server-sent events split on newlines alone (a JSON string may hold U+2028),
+  the one tool `read_file {path}`; on `stop_reason: tool_use` the turn's blocks go back unchanged (thinking with its signature, text of nothing
+  but space dropped), then every result in one `user` message
+  (`is_error` for refused, missing, over the limit and an unknown tool), and after an over-limit read `tool_choice: none`.
+  What was read for a turn before (`ModelMessage.reads`) goes again after it as that tool's calls and results (`messages(of:)`); with no file to
+  read now the tool is still named, as the history uses it, and may not be called.
+  An answer cut off mid call (`max_tokens`) reads nothing. `thinking: {"type": "adaptive"}` is sent only to the older models that think
+  only when asked (Opus 4.6–4.8, Sonnet 4.6). A request waits `idleTimeout` (120 s) without a byte, not the whole answer's time.
+  A turn that failed busy (429, 529, 5xx) before writing anything is asked again after `retry-after` (not past 60 s; `x-should-retry: false` not at all),
+  else 2, 6 then 18 s; a limit, no credit, a refused key, the network and a time out are thrown at once.
+  An `error` event mid-answer is mapped by its type as the status it would have had. A stream that ends with no `stop_reason` is `.network`.
+  **Through Claude Code** (`ClaudeCodeStream.swift`): `claude -p --output-format stream-json --verbose --include-partial-messages`, the system prompt in
+  `--system-prompt-file` (never on the command line), no tools (`--tools ""`) without files, and with them
+  `--restricted --permission-mode dontAsk --tools Read --max-turns <maxReads+2>` in a folder made for the run
+  (`ClaudeCode.runsDirectory`/`<uuid>`/`files`, 0700, holding the snapshot and nothing else, a refused file a line saying why,
+  but a picture or a document, which Read would take the line for, left out; the system prompt beside it;
+  removed after, and one left two hours behind swept by the next run). If `claude` refuses an option the run fails "Update Claude Code": it is never run
+  without what confines it. `streamVariables` adds `CLAUDE_CODE_DISABLE_ATTACHMENTS`, `_CLAUDE_MDS`, `_AUTO_MEMORY`, `_REFUSAL_FALLBACK`,
+  `_MODEL_ACCESS_FALLBACK` and `_NONSTREAMING_FALLBACK`, `CLAUDE_CODE_MAX_RETRIES=3` and a `CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS` above the largest file.
+  Its lines: `stream_event` (the API's own events, a sub-agent's skipped), `assistant`/`user` for a read's call and result, `system`/`api_retry` for waiting,
+  `rate_limit_event` (only `rejected`; `credits_required` is no credit, else a usage limit with `resetsAt`), and `result`.
+  An answer past `maxTokens` or the model's window stops the run there (left to itself it goes on from where it was cut), and so does one that breaks off
+  once it has words (an `api_retry` or a new `message_start` before its end: it would be written again from the start), which is that failure, as with a key.
+  The run is stopped after `runTimeout` (30 min) or `idleTimeout` (5 min) with no line.
+  The live check saw a read, the words, the tokens and a file outside the folder refused come so, from 2.1.353; a failure's lines are the documented ones.
+  `ModelTurns.runs` (four) is for whoever starts long runs, `stream` itself taking no turn (`respond` with files takes a `shared` one).
+  `signInMethod()` is the way a request would go now, nil when nothing is signed in, asking no service and running no `claude`;
+  `catalog()` is the models a request may name (`ModelCatalog`: each a `ModelInfo` with its efforts, default effort and token limits): with a key the
+  service's list (`GET /v1/models`, retired left out, `isComplete`; `[id]` finds a dated id by its name without
+  the date), and through Claude Code, or when it can't be had, `.shipped`
+  (the current Fable, Opus, Sonnet and Haiku).
+  `ModelTokens.estimate` is about a text's tokens, bytes over three, for showing "about" numbers; nothing counts them with the service.
   The app's model is `SignedInModel`, which `LanguageModelsPlugin()` takes when it's made from nothing, as the product's list makes it;
   that reaches the network and runs the person's `claude`, so the plugin is an `OutwardPlugin`: only the app and its extension are made of it as listed,
   and anything else that loads the list hands over a `LanguageModelsPlugin(model:)` of its own ([build](build.md), What ships).
@@ -31,7 +78,8 @@ In the guide, `docs/plugin-system.md`: [Language models](../plugin-system.md#lan
   in `~/Library/Application Support/InfiniteCanvas/sign-in` beside the key, so worktree builds and the eval scripts read one; with none chosen,
   a key saved is the API key's way and Claude Code's is the rest).
   **With a key**, `AnthropicModel` (Claude Haiku 4.5, `claude-haiku-4-5`, over URLSession straight to `https://api.anthropic.com/v1/messages`; no SDK,
-  streaming or retries), which waits for an answer a minute and a second more for every 100 tokens it may write (it comes whole, nothing streams:
+  and `respond` with no streaming or retries), which waits for an answer a minute and a second more for every 100 tokens it may write
+  (it comes whole, nothing streams:
   `timeout(for:)`, `.timedOut` past it), and reads the key at every call from `AnthropicKeyStore.standard`:
   `~/Library/Application Support/InfiniteCanvas/anthropic-api-key`, the key alone, mode 0600, written whole and renamed into place,
   a missing file no key (not the Keychain: the app is signed ad hoc, so each build would be a new app to it).
@@ -41,9 +89,11 @@ In the guide, `docs/plugin-system.md`: [Language models](../plugin-system.md#lan
   `--system-prompt` the request's and `--effort` when it says one, with `CLAUDE_CODE_MAX_OUTPUT_TOKENS` the request's `maxTokens` and `CLAUDE_CODE_EFFORT_LEVEL`
   its effort (in `-p` the flag isn't applied: a run at `low` thinks as one at `high`), in an empty directory outside the home
   (`$TMPDIR/InfiniteCanvas-ClaudeCode`, so no project's CLAUDE.md or settings are read, there or above it), the conversation on standard input (`prompt(for:)`:
-  the last turn as it is, any before it above, in `<earlier_turns>`, each tagged `<user>` or `<assistant>`: `--ask`'s second try); `temperature`,
+  the last turn as it is, any before it above, in `<earlier_turns>`, each tagged `<user>` or `<assistant>`,
+  a file read for one in a `<read path>` after it: `--ask`'s second try, a prompt's thread); `temperature`,
   `stopSequences` and `fallbacks` it has no way to say, and leaves out (no shipped request sets them);
-  Claude Code adds some 600 tokens of its own to every request, none of which can be turned off: a billing line and "You are a Claude agent,
+  Claude Code adds some 600 tokens of its own to every request (1,650 with its reading tool), none of which can be turned off:
+  a billing line and "You are a Claude agent,
   built on Anthropic's Claude Agent SDK." before the system prompt, a reminder of the account's email before the question,
   and a note of its environment (working directory, platform, untrusted files) after it; with them Haiku 5.5 thinks less,
   and `--ask`'s eval through Claude Code scored 76% first try and 87% after the second (`claude-code-2`, 2026-10-26),
@@ -56,7 +106,7 @@ In the guide, `docs/plugin-system.md`: [Language models](../plugin-system.md#lan
   every write being in the app's folder (SIGTERM: it exits 143, printing nothing).
   A probe of Claude Code 2.1.310 on 2026-10-26 found the person's `~/.claude` and `~/.claude.json` untouched by such runs,
   and `claude auth login` completing with no terminal.
-  At most four `claude -p` run at once (`ClaudeCodeTurns.shared`, a wait for a turn that cancelling ends), and once one says the app isn't signed in,
+  At most four of `respond`'s `claude -p` run at once (`ModelTurns.shared`, a wait for a turn that cancelling ends), and once one says the app isn't signed in,
   calls fail at once and run nothing (`ClaudeCodeSignedOut`, per folder) until a status check says otherwise or five minutes pass,
   so a board of types with no sign-in doesn't start a `claude` for each.
   Its environment is `ClaudeCode.environment(for:)`: of the app's, only `inheritedVariables` (who and where the person is, language, proxies;
@@ -76,9 +126,11 @@ In the guide, `docs/plugin-system.md`: [Language models](../plugin-system.md#lan
   what it wrote taken as its output `Subprocess.outputGrace` (2 s) after it ends should something it started hold its output open, on GCD's threads,
   never the tasks' own, stopped when the asking task is cancelled (`.cancelled`) or `timeout(for:)` passes (`.timedOut`), the write end's SIGPIPE turned off.
   Its answer is the JSON's `result`, `stop_reason` and `usage` (its cache's writes and reads counted in its input tokens); a failure is `is_error`,
-  the reason in `result`, exit 1 (`error(status:message:)`): by `api_error_status` (401 `.notSignedIn`, 429 `.rateLimited`, 529 `.overloaded`,
+  the reason in `result`, exit 1 (`error(status:message:)`): first by words that no status tells apart (no credit, a prompt too long, a plan's or a spend
+  limit: "hit your", "usage limit", "spend limit"; a model not to be had), then by `api_error_status` (401 `.notSignedIn`, 402 `.outOfCredit`,
+  404 naming a model `.modelUnavailable`, 413 `.tooLong`, 429 `.rateLimited`, 529 `.overloaded`,
   another `.server`), else by Claude Code's documented words (not logged in, a login expired or refused: `.notSignedIn`, signing in being the remedy, not a key;
-  a plan's limit: `.rateLimited`; overloaded; a connection's words: `.network`; timed out), else `.claudeCode(words)`; an answer past `maxTokens`,
+  too many requests: `.rateLimited`; overloaded; a connection's words: `.network`; timed out), else `.claudeCode(words)`; an answer past `maxTokens`,
   which Claude Code fails after three more tries, is an answer cut off (no text, `.maxTokens`), as a key's would be;
   output that isn't its JSON is the last line of standard error that isn't a `[claude-code:…]` diagnostic; no `claude` is `.notSignedIn`,
   one that can't be started `.claudeCode("Claude Code couldn’t start: …")`.
@@ -196,7 +248,9 @@ In the guide, `docs/plugin-system.md`: [Language models](../plugin-system.md#lan
   `FoundRows` (a row per `FoundRow` the host makes, `InterpretationStyle.foundRows` at most, then "and N more"; a click the host's,
   the pointer hovering a row's shape on the board shown) and `InterpretationStatus.Action.button(retry:)`.
   QueryTranslationTests' `interpretationsTests` hold the lifecycle with a host of their own (`Jotter`, a card's words).
-  No test reaches the network but three, which run only when asked (test.sh sets none): TypesTests' live smoke test (`SCHEMA_LIVE=1`),
+  No test reaches the network but four, which run only when asked (test.sh sets none): LanguageModelsTests' streaming check ("Models, live",
+  `MODELS_LIVE=1`: one short question with one small file on Haiku 5.5, through each way signed in,
+  and a file outside the run's folder refused; `MODELS_LIVE=claude` asks Claude Code alone), TypesTests' live smoke test (`SCHEMA_LIVE=1`),
   CompositionTests' formulas from words evaluation ("Formulas from words, live", `FORMULA_LIVE=1`, `FORMULA_VIA=claude-code`:
   `scripts/formula-prompts`) and CompositionTests' `--ask` evaluation ("Query prompt, live", `QUERY_LIVE=1`,
   through Claude Code in the app's folder with `QUERY_VIA=claude-code`: `scripts/query-prompts`, its cases on the story file, `QueryEvalBoard`,
@@ -205,7 +259,9 @@ In the guide, `docs/plugin-system.md`: [Language models](../plugin-system.md#lan
   Haiku 5.5 at `high` effort, 99.3% over ten rounds, nine of them clearing the bar, where Sonnet 5.5 clears all ten).
   Every other test that builds the shipped list passes `model: ScriptedLanguageModel()` (ShippedTesting's `ShippedPlugins`, whose parameter has no default;
   the list itself refuses to load without a `LanguageModelsPlugin` of the caller's own, `ShippedListError.notSupplied`,
-  and the audit lets only the app and its extension load it whole), which keeps `requests`, answers from its queue (`queue(_:)`, else `fallback`, else fails),
+  and the audit lets only the app and its extension load it whole), which keeps `requests`, answers from its queue
+  (`queue(_:)`, or `queue(script:)` of `ScriptedStep`s for a streamed answer, else `fallback`, else fails;
+  `signedIn` and `models` are the test's to set),
   and while `holdsAnswers`, keeps each call waiting until `release()`; its calls land on the main actor,
   so a test turns the main run loop (TestKit's `spinRunLoop(until:)`, `awaitResult { … }`).
   A plugin that asks keeps its calls out and cancels them when its editor goes (an `isolated deinit` on its service, or on what the service keeps its calls in:
@@ -216,7 +272,8 @@ In the guide, `docs/plugin-system.md`: [Language models](../plugin-system.md#lan
   What writes an answer on a board writes it inside `editor.byItself { }` ([undo](undo.md)): it lands seconds after what asked for it, when nobody is
   doing anything, so what goes with the person's next edit (a [highlight](highlights.md)) stays. The five that do:
   Types' `TypeSync` and `FieldFill`, LanguageRules' `RuleFormulaWriter`, Constraints' `/constrain` and QueryTranslation's `Interpretations`.
-  LanguageModelsTests stub URLSession with a `URLProtocol`, and stand a script in for `claude` (`FakeClaude`: it writes down its arguments,
+  LanguageModelsTests stub URLSession with a `URLProtocol` (server-sent events in pieces among its answers), and stand a script in for `claude`
+  (`FakeClaude`, which also writes lines as `stream-json` does and keeps what a run's folder held: it writes down its arguments,
   environment and standard input for `-p`, `auth status`, `auth login` and `auth logout`, and answers what the test says, or waits until it's stopped;
   `withTemporaryAccount` is an account in a temporary directory over one; `runsFor` gives a run of it ten seconds, under a full run's load),
   so no test runs the person's own Claude Code; the model and the status are read from what Claude Code 2.1.310 really printed (`ClaudeCodeRecordings`,

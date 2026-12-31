@@ -50,15 +50,16 @@ enum ScrapStyle {
 
     /// The looks a scrap's `look` names, each in fixed lines: the jot's; a value that points at a shape, as a
     /// type's row draws one (14 points in 20-point lines, outlined), and that in red; a panel's (neutral);
-    /// and the jot's, centered.
+    /// a card's of capsules; and the jot's, centered.
     static let looks: [MentionTextStyle] = [
         JotStyle.text,
         MentionTextStyle(font: .systemFont(ofSize: 14), color: NSColor(white: 0.12, alpha: 1), lineHeight: 20, surface: .outlined),
         MentionTextStyle(font: .systemFont(ofSize: 14), color: NSColor(srgbRed: 0.74, green: 0.10, blue: 0.10, alpha: 1), lineHeight: 20, surface: .outlined),
         MentionTextStyle(font: .systemFont(ofSize: 13), color: .labelColor, lineHeight: 18, surface: .neutral),
+        MentionTextStyle(font: .systemFont(ofSize: 13), color: NSColor(white: 0.12, alpha: 1), lineHeight: 18, surface: .capsule),
         MentionTextStyle(font: .systemFont(ofSize: 16), color: NSColor(white: 0.12, alpha: 1), lineHeight: 19, alignment: .center),
     ]
-    static let centered = 4
+    static let centered = 5
 
     static func style(of scrap: Scrap) -> MentionTextStyle { scrap.loose ? loose : looks[scrap.look] }
 }
@@ -585,7 +586,7 @@ private func draw(_ string: NSAttributedString, in box: CGRect) {
                     board.editor.camera = Camera(origin: .zero, zoom: zoom)
                     let scrap = Scrap(paper.offsetBy(dx: offset.x, dy: offset.y), text: text, look: look)
                     let id = board.place(scrap)
-                    let frames = board.editor.mentionPills(of: id).map { MentionPillFrame(target: $0.target, frame: board.editor.camera.toView($0.frame), isLive: $0.isLive) }
+                    let frames = board.editor.mentionPills(of: id).map { MentionPillFrame(target: $0.target, label: $0.label, frame: board.editor.camera.toView($0.frame), isLive: $0.isLive) }
                     let drawn = renderBitmap(board.editor, size: pictureSize, scale: 2)
                     board.editor.delete(id)
                     let empty = board.picture(of: Scrap(scrap.frame), scale: 2)

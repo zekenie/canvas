@@ -73,6 +73,14 @@ import TestKit
         expect(h.admits("move-to", on: s, snug))
     },
 
+    test("/move-to takes no container with too little room for the shape above the strip it keeps clear") {
+        let s = ShapeID(), low = ShapeID(), snug = ShapeID()
+        let h = try movingHarness(CanvasFile(root: board(box(s, 0, 0), AnyShapeRecord(ShapeRecord(id: low, Tray(at(300, 0, 200, 139)))),
+                                                         AnyShapeRecord(ShapeRecord(id: snug, Tray(at(600, 0, 200, 140)))))), [TraysPlugin()])
+        expect(!h.admits("move-to", on: s, low))
+        expect(h.admits("move-to", on: s, snug))
+    },
+
     test("/move-to takes no corral too small to hold the frame the shape is laid out in, though it holds the box it stores") {
         let g = ShapeID(), s = ShapeID(), small = ShapeID()
         let h = try movingHarness(CanvasFile(root: board(AnyShapeRecord(ShapeRecord(id: g, CanvasTesting.Gauge(at(1000, 1000), width: 300, height: 100))),

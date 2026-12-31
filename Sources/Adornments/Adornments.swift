@@ -37,9 +37,13 @@ public protocol Adornment: SendableMetatype {
     /// state, which comes and goes (a lock), is last, farthest out, so the others keep their places;
     /// one that goes with another is right after it (a type's chips after the title's pill).
     static var order: Order<Self> { get }
+    /// On a shape with a title tab, whether it stands on the tab's line, after the tab, not in the row above it: what's said beside a name.
+    /// The tab's text is cut to leave it its room. Asked of the row's left end (`aboveTopLeft`); on a shape with no flat tab it's in the row.
+    static var standsByTab: Bool { get }
 }
 
 extension Adornment {
+    public static var standsByTab: Bool { false }
     public static var order: Order<Self> { .natural }
 
     /// How another adornment names this one, to be placed beside it.
@@ -282,6 +286,8 @@ public struct AdornmentLabel: Hashable, Sendable {
     public private(set) var tag: AdornmentTag?
     /// What it names is gone (`missing()`): no fill, a dashed stroke, the text in italic.
     public private(set) var isMissing: Bool
+    /// The color a missing chip's dashes and words are in (`missing(in:)`); nil for the canvas's label color.
+    public private(set) var missingInk: NSColor? = nil
     /// It says something is wrong (`wrong()`): a chip in red with a wavy underline.
     public private(set) var isWrong: Bool
     /// Plain text with no capsule, in this ink (`line(_:ink:)`); nil for a chip.
@@ -483,6 +489,13 @@ public struct AdornmentLabel: Hashable, Sendable {
         return label
     }
 
+    /// The same, its dashes and words in `ink`: a chip for what's still to be filled in, which was never there to be lost.
+    public func missing(in ink: NSColor) -> AdornmentLabel {
+        var label = missing()
+        label.missingInk = ink
+        return label
+    }
+
     /// The same label with its symbol before the text drawn in full white, its compact face's too.
     public func brightSymbol() -> AdornmentLabel {
         var label = self
@@ -640,6 +653,7 @@ struct AdornmentKey: Hashable, CustomStringConvertible {
 @MainActor
 public struct AdornmentContribution {
     let adornment: AdornmentID
+    let standsByTab: Bool
     let labels: @MainActor (AnyShapeRecord, AdornmentContext) -> [AdornmentLabel]
     /// Several labels, in order, each its own chip, each shown whole or folded into a "+N" chip:
     /// only at `aboveTopLeft`.
@@ -655,6 +669,7 @@ public struct AdornmentContribution {
 
     init<A: Adornment>(_: A.Type, isGroup: Bool, labels: @escaping @MainActor (AnyShapeRecord, AdornmentContext) -> [AdornmentLabel]) {
         adornment = .of(A.self)
+        standsByTab = A.standsByTab
         self.isGroup = isGroup
         self.labels = labels
         if let clickable = A.self as? any ClickableAdornment.Type {

@@ -46,10 +46,14 @@ public final class PageState {
     @ObservationIgnored private var serial = 0
     @ObservationIgnored private var jumps = 0
     @ObservationIgnored private var names: [ShapeID: String] = [:]
+    /// What the kind last said the page holds (`DetailPage.summary`), so that it is said again only as it changes.
+    @ObservationIgnored private var saidSummary: String?
     /// Where each shape's page was left, for the next time it opens.
     @ObservationIgnored private var spots: [ShapeID: PageSpot] = [:]
     /// What the file's changes reached while the page showed: undoing them stays on it.
     @ObservationIgnored private var reached: Set<ShapeID> = []
+    /// Whether the step that took the page's shape out is still open: what else it commits (a link that pointed there) is undone with it.
+    @ObservationIgnored private var isRemovingStepOpen = false
 
     init(editor: CanvasEditor) { self.editor = editor }
 
@@ -65,8 +69,32 @@ public final class PageState {
         page = Page(shape: shape, origin: origin, serial: serial, jump: jump)
         noteName()
         editor.adornmentsDidChange(for: [shape])
-        guard let record, let name = name(of: shape) else { return }
-        editor.announce(PageStyle.opened(name, editor.detailPage(of: record)?.summary(record, editor)))
+        saidSummary = summary
+        guard let name = name(of: shape) else { return }
+        editor.announce(PageStyle.opened(name, saidSummary))
+    }
+
+    private var summary: String? { record.flatMap { editor.detailPage(of: $0)?.summary($0, editor) } }
+
+    /// Holds `isRemovingStepOpen` till the step is closing and what it finishes with is written: asked again a round later, as what a step
+    /// finishes with is asked for in no order this knows.
+    private func followRemovingStep(rounds: Int) {
+        isRemovingStepOpen = rounds > 0 && editor.undoHistory.finishing(RemovingStep()) { [weak self] in self?.followRemovingStep(rounds: rounds - 1) }
+    }
+
+    /// What a kind calls when its page's parts or summary would read otherwise with no commit, what they show coming from
+    /// outside the file (an answer being written): where that shape's page shows, its name, chips and list are read again,
+    /// and the summary is said if it is another now. The contents are the kind's to keep up (`contents`). The person's part
+    /// and place stay. It may be called from a service hearing a change.
+    public func partsDidChange(of shape: ShapeID) {
+        editor.onceSettled { [weak self] in
+            guard let self, page?.shape == shape, goneName == nil, let record, editor.detailPage(of: record) != nil else { return }
+            view?.partsDidChange()
+            let now = summary
+            guard now != saidSummary else { return }
+            saidSummary = now
+            if let now { editor.announce(now) }
+        }
     }
 
     /// Back on the board, as it was left.
@@ -133,7 +161,8 @@ public final class PageState {
     var record: AnyShapeRecord? { page.flatMap { editor.shape(inFile: $0.shape) } }
 
     func name(of shape: ShapeID) -> String? {
-        editor.accessibleName(of: PartAddress(shape)) ?? names[shape]
+        let titled = editor.shape(inFile: shape).flatMap { record in editor.detailPage(of: record)?.title(record, editor) }
+        return titled ?? editor.accessibleName(of: PartAddress(shape)) ?? names[shape]
     }
 
     private func noteName() {
@@ -224,12 +253,13 @@ extension PageState: EditorService {
                 // Where the person was, for when it's back.
                 if let spot = view?.spot { spots[page.shape] = spot }
                 goneName = names[page.shape] ?? PageStyle.untitledBoard
+                followRemovingStep(rounds: 2)
                 view?.shapeDidChange(changes)
                 editor.announce(PageStyle.wasDeleted(goneName ?? ""))
             } else if changes.restoredStep {
                 // An undo that didn't bring it back changed something on the board: seen there.
                 leave()
-            } else {
+            } else if !isRemovingStepOpen {
                 // The last step is another now, which Undo would take back.
                 view?.gone?.offersUndo = false
             }
@@ -282,9 +312,11 @@ extension CanvasEditor {
         let start = part.map { PageSpot(part: $0) } ?? detailPage(of: record)?.startingPart(record, self).map { PageSpot(part: $0) }
             ?? pages.spot(of: id)
         let origin = pages.page.map { PageState.Origin.page($0.shape) } ?? .board(board)
-        endEditing()
-        pages.finishTyping()
+        if pages.page == nil { endEditing() }
         navigate { [self] in
+            // From a page's words, only now: Back returns to the caret in them.
+            endEditing()
+            pages.finishTyping()
             if selectedShapeIDs != [id] || file.board(containing: id) != board { goTo([id]) }
             pages.show(id, from: origin, at: start)
         }
@@ -313,3 +345,6 @@ extension CanvasEditor {
         return true
     }
 }
+
+/// The page's one thing to do as the step that took its shape out closes.
+private struct RemovingStep: Hashable {}

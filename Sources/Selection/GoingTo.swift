@@ -269,9 +269,10 @@ extension CanvasEditor {
     /// however near what it selects is (VS Code's jump, where a selection is judged by the view the
     /// person had), and none if it leaves the board and the selection as they were; nothing inside
     /// records a step of its own. What `goTo` and `goInto` are made of, and how a row of the table of
-    /// contents is picked. Without the Selection plugin it only runs `body`.
-    public func navigate(_ body: () -> Void) {
-        if let selectionState { selectionState.asOneStep(body) } else { body() }
+    /// contents is picked. `returning` is done as Back arrives there again, for someone who was in the
+    /// middle of something, such as typing: it takes that up. Without the Selection plugin it only runs `body`.
+    public func navigate(returning: (@MainActor (CanvasEditor) -> Void)? = nil, _ body: () -> Void) {
+        if let selectionState { selectionState.asOneStep(returning: returning, body) } else { body() }
     }
 
     /// Where the editor is now (its board, selection and camera, where it's headed), for a way

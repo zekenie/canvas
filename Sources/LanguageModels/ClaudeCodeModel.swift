@@ -4,10 +4,12 @@ import Programs
 /// Claude, asked through the person's own Claude Code, signed in in the app's folder (`ClaudeCode`):
 /// each call is one `claude -p` run with no tools, no MCP servers, no skills or commands and no
 /// session kept, in an empty directory, its system prompt the request's, the conversation on its
-/// standard input, and the answer read from its JSON; at most four at once (`ClaudeCodeTurns`),
+/// standard input, and the answer read from its JSON; at most four at once (`ModelTurns.shared`),
 /// each stopped when the task asking is cancelled or its time is up. Its usage is the person's
 /// Claude plan's. What `claude -p` has no way to say is left out: a request's `temperature`,
-/// `stopSequences` and `fallbacks`, which no shipped request sets.
+/// `stopSequences` and `fallbacks`, which no shipped request sets. `stream` is a run of its own
+/// kind, its lines read as they come, with the request's files in a folder of its own to read
+/// (ClaudeCodeStream).
 public struct ClaudeCodeModel: LanguageModel {
     /// The model that answers a request that names none: the app's (`AnthropicModel.haiku`).
     public let model: String
@@ -15,22 +17,37 @@ public struct ClaudeCodeModel: LanguageModel {
     /// Seconds to wait for an answer, at the least, as `AnthropicModel.timeout`: a request that may
     /// be answered at length waits longer (`timeout(for:)`).
     public let timeout: TimeInterval
-    /// The turns its calls wait for (`ClaudeCodeTurns.shared`, four at once, in the app).
-    public let turns: ClaudeCodeTurns
+    /// The turns its calls wait for (`ModelTurns.shared`, four at once, in the app).
+    public let turns: ModelTurns
+    /// The most a streamed run may take, in all and without writing a line.
+    let runTimeout: TimeInterval
+    let idleTimeout: TimeInterval
 
-    public init(model: String = AnthropicModel.haiku, claudeCode: ClaudeCode = .standard, timeout: TimeInterval = 60) {
-        self.init(model: model, claudeCode: claudeCode, timeout: timeout, turns: .shared)
+    /// `runTimeout` and `idleTimeout` are a streamed run's (`stream`), which a person watches and
+    /// may stop: half an hour in all, five minutes without a line.
+    public init(model: String = AnthropicModel.haiku, claudeCode: ClaudeCode = .standard, timeout: TimeInterval = 60,
+                runTimeout: TimeInterval = 1_800, idleTimeout: TimeInterval = 300) {
+        self.init(model: model, claudeCode: claudeCode, timeout: timeout, turns: .shared, runTimeout: runTimeout, idleTimeout: idleTimeout)
     }
 
     /// With turns of its own (tests count them).
-    public init(model: String, claudeCode: ClaudeCode, timeout: TimeInterval, turns: ClaudeCodeTurns) {
+    public init(model: String, claudeCode: ClaudeCode, timeout: TimeInterval, turns: ModelTurns, runTimeout: TimeInterval = 1_800,
+                idleTimeout: TimeInterval = 300) {
         self.model = model
         self.claudeCode = claudeCode
         self.timeout = timeout
         self.turns = turns
+        self.runTimeout = runTimeout
+        self.idleTimeout = idleTimeout
     }
 
     public func respond(to request: ModelRequest) async throws(LanguageModelError) -> ModelResponse {
+        // A file is read over several turns, which `stream` runs; it is still one of this caller's.
+        if request.files != nil {
+            guard await turns.take() else { throw .cancelled }
+            defer { Task { await turns.done() } }
+            return try await stream(request) { _ in }
+        }
         if Task.isCancelled { throw .cancelled }
         guard !claudeCode.isKnownSignedOut, let executable = await claudeCode.executable() else { throw .notSignedIn }
         guard await turns.take() else { throw .cancelled }
@@ -85,12 +102,19 @@ public struct ClaudeCodeModel: LanguageModel {
 
     /// The conversation as the one message `claude -p` takes: the last turn as it is, and any turns
     /// before it (a question asked again, with the answer it got and what was wrong with it) above
-    /// it, each in a tag named for who said it.
+    /// it, each in a tag named for who said it, and what was read for one after it, each file in a tag with its path.
     public static func prompt(for messages: [ModelMessage]) -> String {
         guard let last = messages.last else { return "" }
         let earlier = messages.dropLast()
         guard !earlier.isEmpty else { return last.text }
-        let turns = earlier.map { "<\($0.role.rawValue)>\n\($0.text)\n</\($0.role.rawValue)>" }.joined(separator: "\n")
+        let turns = earlier.flatMap { message in
+            ["<\(message.role.rawValue)>\n\(message.text)\n</\(message.role.rawValue)>"] + message.reads.map { file in
+                switch file.content {
+                case let .text(text): "<read path=\"\(file.path)\">\n\(text)\n</read>"
+                case let .refused(why): "<read path=\"\(file.path)\">\n\(why)\n</read>"
+                }
+            }
+        }.joined(separator: "\n")
         return "<earlier_turns>\n\(turns)\n</earlier_turns>\n\n\(last.text)"
     }
 
@@ -145,14 +169,24 @@ public struct ClaudeCodeModel: LanguageModel {
     }
 
     /// A failure Claude Code reported, as a `LanguageModelError`: by the service's status where it
-    /// gives one, else by its words. Signed out, a sign-in expired or refused is `.notSignedIn`
-    /// (signing in again is the remedy); a plan's limit, as too many requests, is `.rateLimited`.
+    /// gives one, else by its words, which alone tell credit and a plan's or a spend limit from too
+    /// many requests. Signed out, a sign-in expired or refused is `.notSignedIn` (signing in again is
+    /// the remedy).
     public static func error(status: Int?, message: String) -> LanguageModelError {
         let words = message.lowercased()
         func says(_ any: String...) -> Bool { any.contains { words.contains($0) } }
+        if says("credit balance is too low", "billing_error", "out of credit") { return .outOfCredit }
+        if says("prompt is too long", "request_too_large") { return .tooLong }
+        if says("hit your", "usage limit", "spend limit") {
+            return .usageLimit(message: message, resets: LanguageModelError.resets(in: message))
+        }
+        if says("model_not_found", "issue with the selected model") { return .modelUnavailable(message) }
         if let status {
             switch status {
             case 401: return .notSignedIn
+            case 402: return .outOfCredit
+            case 404 where says("model"): return .modelUnavailable(message)
+            case 413: return .tooLong
             case 429: return .rateLimited
             case 529: return .overloaded
             default: return .server(status: status, message: message)
@@ -162,7 +196,7 @@ public struct ClaudeCodeModel: LanguageModel {
                 "oauth token") {
             return .notSignedIn
         }
-        if says("hit your", "usage limit", "limiting requests", "(429)", "rate limit") { return .rateLimited }
+        if says("limiting requests", "(429)", "rate limit") { return .rateLimited }
         if says("overloaded", "high load") { return .overloaded }
         if says("unable to connect", "connection refused", "can't reach", "can’t reach", "no internet", "couldn't connect",
                 "couldn’t connect", "connection dropped", "socket is closed") {

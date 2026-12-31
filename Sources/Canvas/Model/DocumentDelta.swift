@@ -108,6 +108,19 @@ public struct DocumentDelta: Equatable, Sendable {
                       fileValues: fileValues.mapValues { FileValue(before: $0.after, after: $0.before) })
     }
 
+    /// It with these shapes' changes in place of its own.
+    func replacing(_ changes: [ShapeID: Change]) -> DocumentDelta {
+        DocumentDelta(changes, on: board, boards: boards, unreadableBoards: unreadableBoards, fileValues: fileValues)
+    }
+
+    /// This change with `later`, made after it, as one.
+    func then(_ later: DocumentDelta) -> DocumentDelta {
+        DocumentDelta(changes.merging(later.changes) { Change(before: $0.before, after: $1.after) }, on: board,
+                      boards: boards.merging(later.boards) { WholeBoard(before: $0.before, after: $1.after) },
+                      unreadableBoards: unreadableBoards.merging(later.unreadableBoards) { UnreadableBoard(before: $0.before, after: $1.after) },
+                      fileValues: fileValues.merging(later.fileValues) { FileValue(before: $0.before, after: $1.after) })
+    }
+
     /// Collects a step as its commits happen: each shape's record from before the first commit that
     /// touched it (constant time per shape a commit names), and each other board as it was before
     /// the first commit that reached it (a copy that costs nothing: a board is a value); then, once
@@ -132,7 +145,13 @@ public struct DocumentDelta: Equatable, Sendable {
             let held: (any AddedValue)?
         }
 
-        public init(board: BoardID = .root) { self.board = board }
+        /// The file's values no step holds (`FileProperty.isUndone` false), passed over.
+        private let outsideUndo: Set<PropertyKey>
+
+        public init(board: BoardID = .root, outsideUndo: Set<PropertyKey> = []) {
+            self.board = board
+            self.outsideUndo = outsideUndo
+        }
 
         /// A commit on the builder's board is about to take the file from `old` to what `changes`
         /// says: notes the record of each shape it names on the board, and each other board it names
@@ -147,9 +166,17 @@ public struct DocumentDelta: Equatable, Sendable {
                 boardsBefore[other] = old[other]
             }
             if unreadableBefore == nil { unreadableBefore = old.unreadableBoards }
-            for key in changes.fileValues where fileValuesBefore.index(forKey: key) == nil {
+            for key in changes.fileValues where !outsideUndo.contains(key) && fileValuesBefore.index(forKey: key) == nil {
                 fileValuesBefore[key] = Held(held: old.fileValues[key])
             }
+        }
+
+        /// Takes in what `later` noted on the same board: of what both did, the first is this one's.
+        mutating func take(_ later: Builder) {
+            before.merge(later.before) { first, _ in first }
+            boardsBefore.merge(later.boardsBefore) { first, _ in first }
+            unreadableBefore = unreadableBefore ?? later.unreadableBefore
+            fileValuesBefore.merge(later.fileValuesBefore) { first, _ in first }
         }
 
         /// Whether a commit has reached `other` (noted it whole): a step that holds a board takes in

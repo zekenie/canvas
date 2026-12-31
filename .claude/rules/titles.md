@@ -18,6 +18,7 @@ Details: [docs/topics/titles.md](../../docs/topics/titles.md), 26k characters. S
 
 ## Don't break
 
+- A double-click on a title's pill or tab types the title (`PillNaming`), for every kind holding `TitleProperty`; it never opens the shape or its words.
 - A blank title is none (`TitleProperty.isNone`), so no shape holds one: naming a shape "  " leaves it untitled.
 - A shape under 40 × 15 view points on screen, an untitled one, a kind with `pill: false` or a tab, and the shape being edited get no pill.
 - A title's text has no undo of its own, so Edit › Undo is the board's while it has the keyboard (`UndoesBoardWhenEmpty`).

@@ -87,6 +87,12 @@ In the guide, `docs/plugin-system.md`: [Moving](../plugin-system.md#moving).
   the kit's typed keys and an endpoint's card lines), and Draw's `landPills` for a key's, and for one a column has no room for,
   kept in the frame first (`within`), on the side of what it stands for (`sides`), as far out as its label needs (`reach`).
   PlacingTests' `pillLandingTests` hold it over fixtures.
+  A pill for a shape joined **as a whole** has no row to leave (a pick of a shape on another board): it goes where draw puts one,
+  unless the straight line from there to `near`, at the height a line comes in (`ShapeGeometry.entries`, else its middle), would cross another shape
+  (`joinsClean`): a pick on a board that already had one skill's arrow put the pill past that skill, the line through it.
+  Then it goes where `landing(joinedFrom:of:meeting:toward:avoiding:)` finds, the arrow's side read first (`toward`: left for what points into `near`):
+  level, else above or below in the column; draw's place stays where that finds none.
+  AutomationTests' `standInRouteTests` hold it.
   A line between rows (U4, UX walk 2 connect new-1 and new-2: a key, its far row on the binding of a pill for its table; `level: true`,
   which `placePill(onBinding:)`, a row a kind makes no pill for, and draw's `ShapeItem.joined.level` ask) is tried level with the row first,
   left of the shape then right (T3 panel 4, T6 panel 3), then below with the pill slid out past the row's end by `PlacingStyle.markRoom` (36:
@@ -123,7 +129,7 @@ In the guide, `docs/plugin-system.md`: [Moving](../plugin-system.md#moving).
   `besideWeight` (300) behind such a column, a reach out (`pillReach`); the arrow level with the row where that is clear,
   else the next place **down** the column that is, so what a row goes on to reads top to bottom in the order it was made;
   up it only where down is farther by `upWeight` (400).
-  Right before left (`leftWeight`, 600).
+  Right before left (`sideWeight`, 600), unless the caller reads left first (`toward`); `avoiding`'s planned boxes are clear of it and off its line.
   **In a frame** (or a database: whatever holds the shape, several deep) it stays in while the column right of it has a place there, however far down,
   as far in from the edges as the shape itself is (at most the side clearance, at least `leastInset`, 16), and level is as near level as that room leaves;
   where no such column fits or it is full, it goes on past the edge to the right, wholly past, never across (`pastWeight`, 10,000 for each holder left),

@@ -189,6 +189,7 @@ In the guide, `docs/plugin-system.md`: [Topology](../plugin-system.md#topology).
   `topology.provide([id: ProvidedForwarding(key:shapes:revision:)])` gives `.provided` stand-ins what they stand for, never saved or undone, no commit;
   an answer for another key than the record's now, for a shape that isn't such a stand-in, or older (`revision`) than the one held is dropped, touching nothing;
   one that names what the one held names is taken as newer and changes nothing else (every commit asks a reference again, and most answers say what they said);
+  one that answers a pending stand-in is told to followers even where it names nothing, so what waits on it stops waiting;
   the answer's shapes go through `effective` as named ones do, and `providedBy` has a commit to one of them look at that one again (`recheck`).
   **Answers worked out off the main actor** (`Preparing.swift`): `topology.preparer()` (O(1), the tables, the file's containment, what each stand-in declares,
   the answers held and each kind's admission, shared as a snapshot is, at the index's `generation`) is handed to another thread,

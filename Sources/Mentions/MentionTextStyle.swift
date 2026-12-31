@@ -5,11 +5,29 @@ import Palette
 /// Where mention text is shown, which says how its pills are colored: on a shape's surface (a
 /// note), in the text's own color, since a tint on a tinted shape would vanish; or on a neutral
 /// one (a panel, the picker), in the system's colors, with the target's tint on its symbol; or as a
-/// value that points at a shape, where a pill is a white one with a hairline outline and no symbol.
+/// value that points at a shape, where a pill is a white one with a hairline outline and no symbol;
+/// or on a card that names shapes in capsules of its own (a row's), where a pill is one of them: ends
+/// fully round, its symbol in the text's color.
 public enum MentionSurface: Hashable, Sendable {
     case shape
     case neutral
     case outlined
+    case capsule
+}
+
+/// The first letters of a text where they're a name and not words (a command's, `/changelog`), the font they're set in, and what's kept clear after
+/// them, for a mark that reaches past them: measured, drawn and typed alike.
+public struct MentionOpening: Hashable {
+    /// UTF-16, as `NSRange` is.
+    public let letters: Int
+    public let font: NSFont
+    public let room: CGFloat
+
+    public init(letters: Int, font: NSFont, room: CGFloat = 0) {
+        self.letters = letters
+        self.font = font
+        self.room = room
+    }
 }
 
 /// How mention text looks: one style shared by a kind's render and its editing view, as a note's
@@ -25,15 +43,22 @@ public struct MentionTextStyle: @MainActor Hashable {
     /// How its lines are set across the box: the writing direction's own unless a kind says (an
     /// arrow's label is centered).
     public let alignment: NSTextAlignment
+    /// What its pills call the shapes they name.
+    public let naming: MentionNaming
+    /// What it begins with, set apart from the rest.
+    public let opening: MentionOpening?
     /// What `attributes` returns, made once.
     private let madeAttributes: [NSAttributedString.Key: Any]
 
-    public init(font: NSFont, color: NSColor, lineHeight: CGFloat? = nil, surface: MentionSurface = .shape, alignment: NSTextAlignment = .natural) {
+    public init(font: NSFont, color: NSColor, lineHeight: CGFloat? = nil, surface: MentionSurface = .shape, alignment: NSTextAlignment = .natural,
+                naming: MentionNaming = .label, opening: MentionOpening? = nil) {
         self.font = font
         self.color = color
         self.lineHeight = lineHeight
         self.surface = surface
         self.alignment = alignment
+        self.naming = naming
+        self.opening = opening
         var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
         if lineHeight != nil || alignment != .natural {
             let paragraph = NSMutableParagraphStyle()
@@ -53,6 +78,7 @@ public struct MentionTextStyle: @MainActor Hashable {
 
     public static func == (a: MentionTextStyle, b: MentionTextStyle) -> Bool {
         a.font == b.font && a.color == b.color && a.lineHeight == b.lineHeight && a.surface == b.surface && a.alignment == b.alignment
+            && a.naming == b.naming && a.opening == b.opening
     }
 
     public func hash(into hasher: inout Hasher) {
@@ -61,7 +87,34 @@ public struct MentionTextStyle: @MainActor Hashable {
         hasher.combine(lineHeight)
         hasher.combine(surface)
         hasher.combine(alignment)
+        hasher.combine(naming)
+        hasher.combine(opening)
     }
+
+    /// The same style for a text that begins so, or with nothing of its own.
+    public func opening(with opening: MentionOpening?) -> MentionTextStyle {
+        opening == self.opening ? self
+            : MentionTextStyle(font: font, color: color, lineHeight: lineHeight, surface: surface, alignment: alignment, naming: naming, opening: opening)
+    }
+
+    /// Sets the beginning of `string`, which has `attributes`, apart from the rest.
+    func setOpening(of string: NSMutableAttributedString) {
+        guard let opening, string.length > 0 else { return }
+        string.addAttribute(.font, value: opening.font, range: NSRange(location: 0, length: min(opening.letters, string.length)))
+        guard opening.room > 0, opening.letters > 0, opening.letters <= string.length else { return }
+        string.addAttributes([.kern: opening.room, Self.openingRoomKey: true], range: NSRange(location: opening.letters - 1, length: 1))
+    }
+
+    /// Takes back the room another opening kept in `string`, and only that: a kern may be someone else's.
+    static func clearOpening(of string: NSMutableAttributedString) {
+        string.enumerateAttribute(openingRoomKey, in: NSRange(location: 0, length: string.length)) { value, range, _ in
+            guard value != nil else { return }
+            string.removeAttribute(.kern, range: range)
+            string.removeAttribute(openingRoomKey, range: range)
+        }
+    }
+
+    private static let openingRoomKey = NSAttributedString.Key("Mentions.openingRoom")
 
     /// The text as it's drawn: its text runs with `attributes`, and each mention one
     /// character (U+FFFC) with them, holding a `MentionAttachment`, the pill, as `resolve` says it
@@ -82,7 +135,9 @@ public struct MentionTextStyle: @MainActor Hashable {
     /// edited keeps as many characters for it as it was made with.
     func attributedString<S>(_ text: ScopedMentionText<S>, width: CGFloat?, flow: MentionFlow, resolve: (PartAddress) -> MentionResolution) -> NSAttributedString {
         if text.runs.count == 1, case .text(let only) = text.runs[0] {
-            return NSAttributedString(string: only, attributes: madeAttributes)
+            let string = NSMutableAttributedString(string: only, attributes: madeAttributes)
+            setOpening(of: string)
+            return string
         }
         let string = NSMutableAttributedString()
         for run in text.runs {
@@ -94,6 +149,7 @@ public struct MentionTextStyle: @MainActor Hashable {
                 string.append(pill(attachment))
             }
         }
+        setOpening(of: string)
         return string
     }
 

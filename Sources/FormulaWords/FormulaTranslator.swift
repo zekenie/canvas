@@ -43,9 +43,9 @@ public final class FormulaTranslator {
         try await ask(words, for: key, filling: slot, as: nil, on: sample)
     }
 
-    /// The formula that says whether what `words` say is so, yes or no, for a test that fills no value: asked in the same words with the
-    /// test's own after them. `cannot` where somebody has to judge it, and `unusable` for one that still has a slip, or isn't yes or
-    /// no, the second time.
+    /// The formula for words that fill no value, as `test` says them: asked in the same words with the test's own after them. `cannot`
+    /// where the model writes none (somebody has to judge it), and `unusable` for one that still has a slip, or comes to what the test
+    /// doesn't take, the second time.
     public func ask(_ words: String, for key: FormulaNamesKey, as test: FormulaWordsTest, on sample: ShapeID?) async throws(FormulaWordsProblem) -> String {
         try await ask(words, for: key, filling: "", as: test, on: sample)
     }
@@ -59,7 +59,10 @@ public final class FormulaTranslator {
         let held = await FormulaWordsReading.held(by: lists, on: sample, in: index)
         var facts = FormulaWordsReading(names: names, key: key, sample: sample, index: index, editor: try stillAsked())
             .facts(words: words, filling: slot, lists: lists, held: held)
-        if let test { (facts.fills, facts.had) = (test.fills, test.had) }
+        if let test {
+            facts.fills = test.accepts == .several ? "\(test.fills). \(FormulaWordsFacts.takesSeveral)" : test.fills
+            facts.had = test.had
+        }
         var request = facts.request(system: prompt + (test.map { "\n" + $0.prompt } ?? ""), style: try stillAsked().queryTranslator?.style ?? .shipped)
         var isSecond = false
         while true {
@@ -75,7 +78,7 @@ public final class FormulaTranslator {
             case .cannot(let why): throw .cannot(why)
             case .unusable: throw .unusable
             case .formula(let text):
-                let slip = isSecond && test == nil ? nil : await Self.slip(in: text, for: key, filling: slot, isTest: test != nil, on: sample, in: index)
+                let slip = isSecond && test == nil ? nil : await Self.slip(in: text, for: key, filling: slot, accepts: test?.accepts, on: sample, in: index)
                 _ = try stillAsked()
                 guard let slip else { return Self.worded(text, for: key, in: index) }
                 if isSecond { throw .unusable }
@@ -92,14 +95,16 @@ public final class FormulaTranslator {
     }
 
     /// What is wrong with a formula the model wrote: a slip, as a person's has one, or, tried on the sample, that it reads what it
-    /// fills, comes to something that can't go there (what isn't yes or no, of a test), or gives several values where one goes. What the sample's own values are to
-    /// blame for (`Total’s cost is “soon”, not a number.`) is nothing to write it again for.
-    private static func slip(in text: String, for key: FormulaNamesKey, filling slot: String, isTest: Bool, on sample: ShapeID?,
+    /// fills, comes to something that can't go there (what isn't yes or no, of a test that takes that alone), or gives several values
+    /// where one goes. What the sample's own values are to blame for (`Total’s cost is “soon”, not a number.`) is nothing to write it
+    /// again for. `accepts` is what a test takes, nil for words that fill a slot.
+    private static func slip(in text: String, for key: FormulaNamesKey, filling slot: String, accepts: FormulaWordsTest.Accepts?, on sample: ShapeID?,
                              in index: FormulaIndex) async -> FormulaProblem? {
         let formula = FormulaText(text, order: .labelsFirst)
         if let slip = index.problem(with: formula, for: key) { return slip }
-        if isTest, let kind = index.likelyKind(of: formula, for: key), kind != .yesNo { return notYesOrNo }
-        guard let sample, let outcome = await index.working(formula, filling: slot.isEmpty ? nil : slot, on: sample)?.outcome else { return nil }
+        if accepts == .yesNo, let kind = index.likelyKind(of: formula, for: key), kind != .yesNo { return notYesOrNo }
+        let ask = FormulaAsk(formula, filling: slot.isEmpty ? nil : slot, on: sample, allowsSeveral: accepts == .several)
+        guard sample != nil, let outcome = await index.workings([ask])?.first?.outcome else { return nil }
         switch outcome {
         case .problem(let problem):
             switch problem.kind {
@@ -108,7 +113,7 @@ public final class FormulaTranslator {
             case .waits: return nil
             }
         case .value(.yes), .value(.blank): return nil
-        case .value: return isTest ? notYesOrNo : nil
+        case .value: return accepts == .yesNo ? notYesOrNo : nil
         }
     }
 

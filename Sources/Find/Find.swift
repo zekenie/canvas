@@ -34,13 +34,20 @@ extension FindSection: MenuBarSection {
 
 /// A text a shape shows, as Find searches it: plain text, as it reads (a mention's name where its
 /// pill is), and which of its contribution's texts it is (`field`, what `rects` is handed back).
+///
+/// `borrowed` is where in it, UTF-16, the words are another shape's, shown here too (a note's words on
+/// a page that pulls them in): they're found there, so a hit that's all in them isn't one here, while
+/// one that only reaches into them is, and what shows the text (a result's snippet, `findWords`) has
+/// them as it reads.
 public struct FindableText: Hashable, Sendable {
     public let field: String
     public let text: String
+    public let borrowed: [Range<Int>]
 
-    public init(field: String, text: String) {
+    public init(field: String, text: String, borrowed: [Range<Int>] = []) {
         self.field = field
         self.text = text
+        self.borrowed = borrowed
     }
 }
 

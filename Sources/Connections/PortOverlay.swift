@@ -43,7 +43,7 @@ enum PortStyle {
 }
 
 /// The dots of the shape whose ports show (`PortState.host`), in the select tool while the pointer's
-/// on the canvas within reach of them and nothing is under way but a dot's press, where no shape
+/// on the canvas within reach of them (and those of the shapes that show theirs at rest, `showsAtRest`) and nothing is under way but a dot's press, where no shape
 /// above theirs covers them and nothing is shown for a part of it (`editor.heldSpot`), with a faint
 /// band on the row whose dots they are (`partPorts`); and, while a connection is drawn from one, a
 /// faint outline on each shape in view it could end on, and the band on the row it starts at.
@@ -57,40 +57,55 @@ struct PortOverlay: CanvasOverlay {
         guard let state = editor.service(PortState.self), state.isShowing else { return }
         if let connection = state.activeConnection {
             outlineTakers(of: connection, state: state, in: context)
-            if let part = connection.part, context.draws(connection.shape) { band(part, of: connection.shape, in: context) }
+            if let part = connection.part, context.draws(connection.shape), !state.keepsTakenDots(connection.shape) { band(part, of: connection.shape, in: context) }
             return
         }
-        // The pointer's where it is now (a press held after Escape, the camera moved under it), not
-        // where the select tool last saw it move.
         let pressed = editor.pressedButton?.base as? PortDot
-        // While a shape is edited only its own dots show (`hasDots`): a host a pointer left at rest chose before editing began
-        // (Return on another shape by keys) shows nothing.
-        guard let host = state.host, context.draws(host), editor.session == nil || pressed != nil, state.hasDots(host),
+        // Dots that show with no pointer near, on the shapes in view that say so.
+        var resting: Set<ShapeID> = []
+        if !state.restingKinds.isEmpty, editor.session == nil || pressed != nil {
+            for record in context.paintOrder(in: context.visibleRect) where state.restingKinds.contains(record.kind) && state.showsAtRest(record.id) {
+                resting.insert(record.id)
+                dots(of: record.id, part: nil, color: .controlAccentColor, state: state, in: context)
+            }
+        }
+        // The pointer's where it is now (a press held after Escape, the camera moved under it), not
+        // where the select tool last saw it move. While a shape is edited only its own dots show (`hasDots`): a host a pointer left
+        // at rest chose before editing began (Return on another shape by keys) shows nothing.
+        // One that shows them at rest has another part's besides, while the pointer is on it.
+        guard let host = state.host, !resting.contains(host) || state.hostPart != nil, context.draws(host), editor.session == nil || pressed != nil, state.hasDots(host),
               pressed != nil || (editor.pointerOverCanvas != nil && state.isNear(host, editor.camera.toView(editor.pointerWorldLocation)))
         else { return }
-        if let part = state.hostPart { band(part, of: host, in: context) }
-        let hovered = editor.hoveredButton?.base as? PortDot
+        if let part = state.hostPart, !state.keepsTakenDots(host) { band(part, of: host, in: context) }
         // What is shown for a part of the shape has its hover (`heldSpot`): no dots stand round it, but for the pointer on one.
-        guard editor.heldSpot?.shape != host || hovered != nil || pressed != nil else { return }
+        guard editor.heldSpot?.shape != host || editor.hoveredButton?.base is PortDot || pressed != nil else { return }
+        dots(of: host, part: state.hostPart, color: resting.contains(host) ? .controlAccentColor : nil, state: state, in: context)
+    }
+
+    /// A shape's dots that show, in `color`, full; or each in its channel's, faint at rest.
+    private func dots(of id: ShapeID, part: PartID?, color fixed: NSColor?, state: PortState, in context: OverlayContext) {
+        let editor = context.editor
+        let hovered = editor.hoveredButton?.base as? PortDot, pressed = editor.pressedButton?.base as? PortDot
         let zoom = context.zoom
-        let offset = context.worldDrawingOffset(of: host)
+        let offset = context.worldDrawingOffset(of: id)
         let cg = context.cg
         // Only the dots in view are looked at, and drawn.
         let view = context.visibleRect.insetBy(dx: -PortStyle.hitRadius / zoom, dy: -PortStyle.hitRadius / zoom)
-        let inView = Set(state.dots(of: host, part: state.hostPart).filter { view.contains($0.center) }.map(\.dot))
-        let isMetLevel = editor.shapeContext.geometry(of: host)?.isMetLevel ?? false
-        for placed in state.liveDots(of: host, part: state.hostPart, on: inView) {
+        let inView = Set(state.dots(of: id, part: part).filter { view.contains($0.center) }.map(\.dot))
+        let isMetLevel = editor.shapeContext.geometry(of: id)?.isMetLevel ?? false
+        let keepsTaken = state.keepsTakenDots(id)
+        for placed in state.liveDots(of: id, part: part, on: inView) {
             let dot = placed.dot, center = placed.center
             let point = CGPoint(x: center.x + offset.x, y: center.y + offset.y)
             let isLit = dot == hovered || dot == pressed
             // A row's dot at rest isn't drawn on a side where a connection ends at that row already (a key, whose mark is drawn
             // there): it would sit on the mark and read as one. Hovered or pressed, it shows, for a drag of another. The same for a
             // shape met level (a reference's pill), whose connections all end where its dots are.
-            if !isLit, dot.part != nil || isMetLevel, Self.isTaken(placed, of: PartAddress(host, part: dot.part), in: editor) { continue }
+            if !isLit, !keepsTaken, dot.part != nil || isMetLevel, Self.isTaken(placed, of: PartAddress(id, part: dot.part), in: editor) { continue }
             // Nor where it would sit on another shape's face (the edited table, painted above a class its widening overlaps,
             // has its dots over the class's words: UX walk 3 tables-new-1). Hovered or pressed, it shows.
-            if !isLit, Self.isOverOther(point, host: host, in: editor) { continue }
-            let color = state.color(of: dot)
+            if !isLit, Self.isOverOther(point, host: id, in: editor) { continue }
+            let color = fixed ?? state.color(of: dot)
             func circle(_ radius: CGFloat) -> CGRect {
                 CGRect(x: point.x - radius / zoom, y: point.y - radius / zoom, width: radius * 2 / zoom, height: radius * 2 / zoom)
             }
@@ -99,7 +114,7 @@ struct PortOverlay: CanvasOverlay {
                 cg.fillEllipse(in: circle(PortStyle.hitRadius))
             }
             let radius = isLit ? PortStyle.litRadius : PortStyle.radius
-            cg.setFillColor(color.withAlphaComponent(isLit ? 1 : PortStyle.restingOpacity).cgColor)
+            cg.setFillColor(color.withAlphaComponent(isLit || fixed != nil ? 1 : PortStyle.restingOpacity).cgColor)
             cg.fillEllipse(in: circle(radius))
             cg.setStrokeColor(PortStyle.ring.cgColor)
             cg.setLineWidth(PortStyle.ringWidth / zoom)

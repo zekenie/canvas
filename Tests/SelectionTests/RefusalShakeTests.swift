@@ -1,3 +1,5 @@
+import AppKit
+import Geometry
 @_spi(Host) import Canvas
 import CanvasTesting
 import CoreGraphics
@@ -35,6 +37,20 @@ import TestKit
         expectEqual(offsets.last, .zero, "done by 384 ms")
         expect(!shake.isShaking)
         h.release()
+    },
+    test("a shape's handles are drawn where it is drawn, as it glides to where it is") {
+        let size = CGSize(width: 700, height: 500), moved = CGPoint(x: 160, y: 90)
+        @MainActor func picture(at origin: CGPoint, gliding: CGPoint = .zero) throws -> NSBitmapImageRep {
+            let h = try frozenHarness([resizableBoxes()])
+            let box = h.add(Box(CGRect(origin: origin, size: CGSize(width: 120, height: 90))))
+            h.editor.selection = box
+            h.editor.glide([box: gliding])
+            return renderBitmap(h.editor, size: size)
+        }
+        // At its first frame a glide draws everything of the shape where it set out from.
+        let there = try picture(at: CGPoint(x: 100, y: 100))
+        let gliding = try picture(at: CGPoint(x: 100, y: 100) + moved, gliding: moved)
+        expectEqual(changedPixels(there, gliding, in: CGRect(origin: .zero, size: size)), 0)
     },
     test("the offset is the sine of three cycles over 360 ms, times what's left, and nothing at either end") {
         expectEqual(RefusalShake.offset(at: .zero), 0)

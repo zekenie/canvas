@@ -50,6 +50,8 @@ enum AdornmentStyle {
     /// `missingTextStrength` of it, as a mention's pill says it (Mentions); the name is the only
     /// record of what was there, so it reads, while the dashes and the italic say it's gone.
     static let missingStroke: CGFloat = 0.35
+    /// The same of one in a color of its own, which a faint line would lose.
+    static let missingInkStroke: CGFloat = 0.75
     static let missingStrokeWidth: CGFloat = 1
     static let missingDash: [CGFloat] = [2, 2]
     static let missingTextStrength: CGFloat = 0.65
@@ -97,8 +99,8 @@ enum AdornmentStyle {
         if label.isMissing { return isCorner ? cornerMissingText : missingText }
         if let tint = label.tint {
             var attributes = isCorner ? cornerText : rowText
-            let dimmed = tint.style == .light ? lightPlaceholderInk : solidPlaceholderInk
-            attributes[.foregroundColor] = label.isPlaceholder ? tint.ink.withAlphaComponent(dimmed) : tint.ink
+            let strength = tint.style == .light ? lightPlaceholderInk : solidPlaceholderInk
+            attributes[.foregroundColor] = label.isPlaceholder ? tint.ink.fading(to: strength) : tint.ink
             return attributes
         }
         return switch (isCorner, label.isPlaceholder) {
@@ -132,7 +134,7 @@ enum AdornmentStyle {
     private static func countText(of label: AdornmentLabel, in placement: AdornmentPlacement) -> NSAttributedString? {
         guard label.text != nil, let figure = label.note.map({ $0 == AdornmentLabel.dotNote ? $0 : noteMark + " " + $0 }) ?? label.count.map(String.init) else { return nil }
         var attributes = textAttributes(of: label, isCorner: placement == .onTopRightCorner)
-        if let ink = attributes[.foregroundColor] as? NSColor { attributes[.foregroundColor] = ink.withAlphaComponent(ink.alphaComponent * countStrength) }
+        if let ink = attributes[.foregroundColor] as? NSColor { attributes[.foregroundColor] = ink.dimmed(to: countStrength) }
         return NSAttributedString(string: figure, attributes: attributes)
     }
 
@@ -269,24 +271,25 @@ enum AdornmentStyle {
                      width: placement == .inLabelLead ? min(width, leadMaxWidth) : width, parts: nil)
     }
 
-    private static func resolvedMissing(_ text: NSAttributedString) -> NSAttributedString {
+    private static func resolvedMissing(_ text: NSAttributedString, ink: NSColor?) -> NSAttributedString {
         let resolved = NSMutableAttributedString(attributedString: text)
-        resolved.addAttribute(.foregroundColor, value: NSColor(cgColor: NSColor.labelColor.withAlphaComponent(missingTextStrength).cgColor) as Any,
+        let color = ink ?? NSColor.labelColor.withAlphaComponent(missingTextStrength)
+        resolved.addAttribute(.foregroundColor, value: NSColor(cgColor: color.cgColor) as Any,
                               range: NSRange(location: 0, length: resolved.length))
         return resolved
     }
 
     /// A chip that is missing: no fill (a faint one hovered or pressed), a dashed stroke, in the
     /// canvas's label color. `unit` is how many units of the context a point is.
-    private static func paintMissing(_ path: CGPath, unit: CGFloat, look: Look, in cg: CGContext) {
-        let ink = NSColor.labelColor
+    private static func paintMissing(_ path: CGPath, of label: AdornmentLabel, unit: CGFloat, look: Look, in cg: CGContext) {
+        let ink = label.missingInk ?? NSColor.labelColor
         if look != .normal {
             cg.addPath(path)
             cg.setFillColor(ink.withAlphaComponent(look == .hovered ? missingHoverFill : missingPressedFill).cgColor)
             cg.fillPath()
         }
         cg.addPath(path)
-        cg.setStrokeColor(ink.withAlphaComponent(missingStroke).cgColor)
+        cg.setStrokeColor(ink.withAlphaComponent(label.missingInk == nil ? missingStroke : missingInkStroke).cgColor)
         cg.setLineWidth(missingStrokeWidth * unit)
         cg.setLineDash(phase: 0, lengths: missingDash.map { $0 * unit })
         cg.strokePath()
@@ -418,7 +421,15 @@ enum AdornmentStyle {
     /// face drawn a quarter turn clockwise, reading downward.
     /// `parts`: how the label's parts are lit, and the one the pointer is on, where it has parts.
     static func draw(_ label: AdornmentLabel, in placement: AdornmentPlacement, face: Face, in frame: CGRect, from corner: CGPoint, scale: CGFloat, look: Look,
-                     isDark: Bool? = nil, turned: Bool = false, parts: PartsDrawing? = nil, in cg: CGContext) {
+                     isDark: Bool? = nil, turned: Bool = false, backed: Bool = false, parts: PartsDrawing? = nil, in cg: CGContext) {
+        if backed {
+            let box = CGRect(x: corner.x + frame.minX * scale, y: corner.y + frame.minY * scale, width: frame.width * scale, height: frame.height * scale)
+            cg.saveGState()
+            cg.setFillColor(NSColor.textBackgroundColor.cgColor)
+            cg.addPath(CGPath(roundedRect: box, cornerWidth: box.height / 2, cornerHeight: box.height / 2, transform: nil))
+            cg.fillPath()
+            cg.restoreGState()
+        }
         if turned {
             cg.saveGState()
             defer { cg.restoreGState() }
@@ -445,7 +456,7 @@ enum AdornmentStyle {
             if label.isMissing {
                 let disc = CGRect(x: corner.x + frame.minX * scale, y: corner.y + frame.minY * scale,
                                   width: frame.width * scale, height: frame.height * scale)
-                paintMissing(CGPath(ellipseIn: disc, transform: nil), unit: scale, look: look, in: cg)
+                paintMissing(CGPath(ellipseIn: disc, transform: nil), of: label, unit: scale, look: look, in: cg)
                 break
             }
             // In world units, the symbol's image sized to match: an image drawn into a scaled
@@ -464,7 +475,7 @@ enum AdornmentStyle {
             let box = CGRect(x: corner.x + frame.minX * scale, y: corner.y + frame.minY * scale, width: frame.width * scale, height: frame.height * scale)
             if label.mark == .ghost {
                 let radius = min(box.width, box.height) / 2
-                paintMissing(CGPath(roundedRect: box, cornerWidth: radius, cornerHeight: radius, transform: nil), unit: scale, look: look, in: cg)
+                paintMissing(CGPath(roundedRect: box, cornerWidth: radius, cornerHeight: radius, transform: nil), of: label, unit: scale, look: look, in: cg)
             } else {
                 // A dot has no letters to carry its tint: it is the color itself, strong, where a pill's capsule is faint.
                 if let tint = label.tint { cg.setFillColor(tint.color.withAlphaComponent(dotStrength[look.rawValue]).cgColor) }
@@ -484,14 +495,14 @@ enum AdornmentStyle {
         case .text(let laidOut, let size, let symbol, let count, _, let values):
             // A missing chip's ink is the canvas's label color, which the face was made before the
             // drawing's appearance was known: resolved now, as its dashes are.
-            let text = label.isMissing ? resolvedMissing(laidOut) : laidOut
+            let text = label.isMissing ? resolvedMissing(laidOut, ink: label.missingInk) : laidOut
             cg.translateBy(x: corner.x, y: corner.y)
             cg.scaleBy(x: scale, y: scale)
             // A tab's corners are a tab's; anything else is a capsule.
             let radius = placement == .onTopEdge ? AdornmentLayout.tabRadius : min(frame.width, frame.height) / 2
             let capsule = CGPath(roundedRect: frame, cornerWidth: radius, cornerHeight: radius, transform: nil)
             if label.isMissing {
-                paintMissing(capsule, unit: 1, look: look, in: cg)
+                paintMissing(capsule, of: label, unit: 1, look: look, in: cg)
             } else {
                 cg.addPath(capsule)
                 cg.fillPath()
@@ -651,7 +662,7 @@ struct AdornmentOverlay: CanvasOverlay {
                 }
                 AdornmentStyle.draw(label, in: adornment.id.placement, face: face, in: slot.frame,
                                     from: slot.lead == nil ? slot.corner(in: drawn) : placed.origin, scale: unit, look: look, isDark: isDark,
-                                    turned: slot.isTurned, parts: drawing, in: cg)
+                                    turned: slot.isTurned, backed: slot.isByTab, parts: drawing, in: cg)
             }
             if dimmed < 1 {
                 cg.endTransparencyLayer()
@@ -673,7 +684,7 @@ struct AdornmentOverlay: CanvasOverlay {
                     let (label, face) = laidOut.look(of: index, in: slot)
                     let from = slot.lead == nil ? slot.corner(in: anchor) : slot.worldRect(in: anchor, scale: scale).origin
                     AdornmentStyle.draw(label, in: laidOut.shown[index].id.placement, face: face, in: slot.frame, from: from, scale: slot.unit(scale),
-                                        look: .normal, isDark: isDark, turned: slot.isTurned, in: cg)
+                                        look: .normal, isDark: isDark, turned: slot.isTurned, backed: slot.isByTab, in: cg)
                 }
             }
         }

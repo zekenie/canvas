@@ -100,6 +100,10 @@ On a shape with a tab the row above is lifted `tabRowLift` (`spacing`, 4) to cle
 so a frame's type chips sit over its title's tab as a note's follow its pill; the row reaches `rowReach` (`rowGap` + `rowHeight` + `tabRowLift`, 31) above the
 edge, which `area(showing:scale:)` and `reach(ofClosed:)` go by, and the header says y −31 … 8 (−27 … 8 with no tab).
 A placeholder's isn't shown zoomed out (it names nothing).
+One whose type says `standsByTab` (what's said beside a name: a note's "used in …") stands on a flat tab's line instead, `spacing` after it,
+so a frame's reads as a note's does beside its pill. The tab's text is cut to leave it that room (`TabRequest.trailing`, `trailing(of:)`),
+and tabs on other shapes give way to the two together; where the edge has no room for both, or the tab is turned or left out, it's in the row.
+On the line it lies over the shape's edge, so it's drawn on paper (`Slot.isByTab`), and a light tint doesn't let the edge through.
 Tabs on different shapes give way to each other: `AdornmentLayout.tabs(_:)` (pure) places them in the order given,
 each slid along its edge past the tabs placed before it that it would come within `spacing` of, and left out where its edge has no room left;
 `AdornmentState.tabs(in:)` asks its two halves (`textTabs`, then `grown` by what each says after its text,
@@ -328,6 +332,8 @@ so a changed tint lays the row out again.
 `AdornmentLabel.missing()` is the look of a name that is gone: no fill, a dashed stroke (`AdornmentStyle.missingStroke`, `missingDash`,
 as Mentions' missing pills), text in italic (`missingText`) in the canvas's dynamic label colors, no symbol before the text (white),
 a dashed ring for a symbol alone, a faint fill hovered or pressed.
+`missing(in:)` is the same in a color of its own, its stroke stronger (`missingInkStroke`):
+a chip for what's still to be filled in, which was never there to be lost (a page's blanks).
 
 **Anchors.**
 `editor.adornmentAnchor(of:)` (public) is where a shape's adornment row is anchored, in world units at the zoom now,

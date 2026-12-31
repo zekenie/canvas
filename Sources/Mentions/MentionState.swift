@@ -714,6 +714,18 @@ public final class MentionState {
             found.append(Found(slot: slot, score: score, band: byPath && score < FuzzyRanking.substring ? .loose : .name))
             if score > FuzzyRanking.typo { tierFound += 1 }
         })
+        // A shape with a detail of its own is found by that too, where the whole query is in it; a name that matches as well wins.
+        for id in catalog.described {
+            guard let slot = catalog.slot(of: id), !(leavesOut && leftOut.contains(id)), listable(id), let detail = catalog.appearances[slot].ownDetail,
+                  let match = FuzzyMatcher.match(q, in: FuzzyMatcher.Label(detail)), match.score >= FuzzyRanking.substring else { continue }
+            let score = match.score - 1
+            if let at = found.firstIndex(where: { $0.slot == slot }) {
+                if found[at].band != .name || found[at].score < score { found[at] = Found(slot: slot, score: score, band: .name) }
+            } else {
+                found.append(Found(slot: slot, score: score, band: .name))
+                tierFound += 1
+            }
+        }
         let entries = catalog.entries
         if byPath {
             // The shapes the last word names, which a container's name or a skip of it may place the rest of the

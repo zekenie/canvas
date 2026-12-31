@@ -28,8 +28,8 @@ extension KeyboardShortcuts: KeyedExtensionPoint {
     public static func check(_ registry: Registry) throws(RegistryError) {
         let tools = Set(registry.tools.map(\.id))
         for shortcut in registry.shortcuts {
-            if shortcut.joins, !registry.shortcuts.contains(where: { !$0.joins && $0.chord == shortcut.chord && !$0.commands.isEmpty }) {
-                throw .invalid(point: "KeyboardShortcuts", reason: "\(shortcut.chord) joins a key that runs no command")
+            if shortcut.joins, !registry.shortcuts.contains(where: { !$0.joins && $0.chord == shortcut.chord && $0.takesJoining }) {
+                throw .invalid(point: "KeyboardShortcuts", reason: "\(shortcut.chord) joins no command's key and no key that does something when pressed")
             }
             if case .tool(let id) = shortcut.action, !tools.contains(id) {
                 throw .invalid(point: "KeyboardShortcuts", reason: "\(shortcut.chord) switches to tool \(id), which no plugin registers")
@@ -55,7 +55,7 @@ struct ChordKey: Hashable, CustomStringConvertible {
 public struct Shortcut {
     public let chord: KeyChord
     let effect: Effect
-    /// It joins the commands another plugin's key of the same chord runs, before them, rather than claiming the chord.
+    /// It joins another plugin's key of the same chord, its commands going before what that key does, rather than claiming the chord.
     let joins: Bool
 
     init(chord: KeyChord, effect: Effect, joins: Bool = false) {
@@ -72,6 +72,14 @@ public struct Shortcut {
         case custom(title: String, when: @MainActor (CanvasEditor) -> Bool, repeats: Bool, perform: @MainActor (CanvasEditor) -> Void)
         /// Down, `press`; up (or the canvas losing the keyboard), `release`.
         case held(title: String, press: @MainActor (CanvasEditor) -> Void, release: @MainActor (CanvasEditor) -> Void)
+    }
+
+    /// Whether commands may join it: a key that runs commands, or a custom one (⌘.'s Cancel); not a tool's or a held key.
+    var takesJoining: Bool {
+        switch effect {
+        case .commands, .custom: true
+        case .tool, .held: false
+        }
     }
 
     /// What it does, by name: for the report, tooltips and tests.
@@ -196,8 +204,8 @@ extension PluginRegistrar {
     }
 
     /// A key that another plugin's command key shares: `commands` run before the ones the key runs already, the first that can, and
-    /// when none can the key goes on to them (`=` zooms in, but adds a value while one shape that takes one is selected). The key
-    /// must run commands already, or the registry refuses it.
+    /// when none can the key goes on to them (`=` zooms in, but adds a value while one shape that takes one is selected), or to
+    /// what a custom key does (⌘.'s Cancel). The key must be a command's or a custom one already, or the registry refuses it.
     public mutating func shortcut(_ chord: KeyChord, _ title: String, joining commands: [CanvasCommand]) {
         precondition(!commands.isEmpty, "a key that runs commands names one")
         contribute(Shortcut(chord: chord, effect: .commands(commands, title: title, repeats: false), joins: true), to: KeyboardShortcuts.self)
@@ -371,8 +379,18 @@ final class KeyboardState {
         var byChord = Dictionary(all.filter { !$0.joins }.map { ($0.chord, $0) }, uniquingKeysWith: { first, _ in first })
         // Commands that join a key run before the key's own, the last plugin's first.
         for joining in all where joining.joins {
-            guard let key = byChord[joining.chord], case .commands(let own, let title, let repeats) = key.effect else { continue }
-            byChord[joining.chord] = Shortcut(chord: key.chord, effect: .commands(joining.commands + own, title: title, repeats: repeats))
+            guard let key = byChord[joining.chord] else { continue }
+            switch key.effect {
+            case .commands(let own, let title, let repeats):
+                byChord[joining.chord] = Shortcut(chord: key.chord, effect: .commands(joining.commands + own, title: title, repeats: repeats))
+            case .custom(let title, let when, let repeats, let perform):
+                // The first of the joined commands that can run takes the key; with none, it does what it did.
+                let commands = joining.commands
+                byChord[joining.chord] = Shortcut(chord: key.chord, effect: .custom(
+                    title: title, when: { commands.contains(where: $0.canPerform) || when($0) }, repeats: repeats,
+                    perform: { editor in if !commands.contains(where: editor.perform), when(editor) { perform(editor) } }))
+            case .tool, .held: continue
+            }
         }
         return byChord
     }

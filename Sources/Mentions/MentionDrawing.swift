@@ -15,13 +15,23 @@ public struct MentionTextPlacement {
     /// arrow's label, on the board's background, whose color follows the appearance): Find washes a
     /// hit in it, where on a surface it marks it as a highlighter does.
     public let overCanvas: Bool
+    /// What its pills say, one for each mention in order, where a kind calls them something else than their targets are called: text that says
+    /// what was said once. Nil, or short, for their targets' names.
+    public let names: [String]?
 
-    public init<S>(_ text: ScopedMentionText<S>, in box: CGRect, style: MentionTextStyle, lines: Int? = nil, overCanvas: Bool = false) {
+    public init<S>(_ text: ScopedMentionText<S>, in box: CGRect, style: MentionTextStyle, lines: Int? = nil, overCanvas: Bool = false, names: [String]? = nil) {
+        self.names = names
         self.text = MentionText(text)
         self.box = box
         self.style = style
         self.lines = lines
         self.overCanvas = overCanvas
+    }
+
+    /// What the mention at `place` among its mentions shows, given what its target does: by its own name where it has one for it.
+    func shown(_ resolution: MentionResolution, at place: Int) -> MentionResolution {
+        guard let names, names.indices.contains(place) else { return resolution.named(by: style.naming) }
+        return resolution.called(names[place])
     }
 
     /// The box the text is laid out in: as tall as `lines` lines, if that's less than the box.
@@ -148,9 +158,10 @@ extension RenderContext {
 }
 
 /// A pill's place on the canvas, in world units, where the shape is (not where a shake draws it):
-/// live, or naming a shape that isn't there or can't be mentioned. `target` is what it names: a shape, or one of its rows.
+/// live, or naming a shape that isn't there or can't be mentioned. `target` is what it names: a shape, or one of its rows; `label` what it reads.
 public struct MentionPillFrame: Hashable, Sendable {
     public let target: PartAddress
+    public let label: String
     /// Where it is on each line it's on, from its first: one, unless its name is too wide for a line. Never none.
     public let lines: [CGRect]
     public let isLive: Bool
@@ -158,11 +169,12 @@ public struct MentionPillFrame: Hashable, Sendable {
     /// Where it is on the line it begins on: all of it, for a pill on one.
     public var frame: CGRect { lines[0] }
 
-    public init(target: PartAddress, frame: CGRect, isLive: Bool) { self.init(target: target, lines: [frame], isLive: isLive) }
+    public init(target: PartAddress, label: String, frame: CGRect, isLive: Bool) { self.init(target: target, label: label, lines: [frame], isLive: isLive) }
 
     /// `lines` holds one at least.
-    init(target: PartAddress, lines: [CGRect], isLive: Bool) {
+    init(target: PartAddress, label: String, lines: [CGRect], isLive: Bool) {
         self.target = target
+        self.label = label
         self.lines = lines
         self.isLive = isLive
     }
@@ -170,10 +182,11 @@ public struct MentionPillFrame: Hashable, Sendable {
     /// Whether a point is on it, on any of its lines: never beside it, in what's between where it begins and ends.
     public func contains(_ point: CGPoint) -> Bool { lines.contains { $0.contains(point) } }
 
-    public static func == (a: Self, b: Self) -> Bool { a.target == b.target && a.lines == b.lines && a.isLive == b.isLive }
+    public static func == (a: Self, b: Self) -> Bool { a.target == b.target && a.label == b.label && a.lines == b.lines && a.isLive == b.isLive }
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(target)
+        hasher.combine(label)
         for line in lines {
             hasher.combine(line.origin.x)
             hasher.combine(line.origin.y)
@@ -199,7 +212,7 @@ extension CanvasEditor {
             let box = placement.laidOutBox
             let entry = MentionTextMemo.shared.entry(for: placement, resolver: &resolver)
             for pill in entry.pills(in: box.size, style: placement.style) {
-                frames.append(MentionPillFrame(target: pill.target, lines: pill.lines.map { $0.offsetBy(dx: box.minX, dy: box.minY) }, isLive: pill.isLive))
+                frames.append(MentionPillFrame(target: pill.target, label: pill.label, lines: pill.lines.map { $0.offsetBy(dx: box.minX, dy: box.minY) }, isLive: pill.isLive))
             }
         }
         return frames
@@ -396,7 +409,7 @@ final class MentionTextMemo {
     func entry(for placement: MentionTextPlacement, resolver: inout MentionResolver, drawing: Bool = false) -> Entry {
         var resolutions: [MentionResolution] = []
         for run in placement.text.runs {
-            if case .mention(let id, _) = run { resolutions.append(resolver.resolve(id)) }
+            if case .mention(let id, _) = run { resolutions.append(placement.shown(resolver.resolve(id), at: resolutions.count)) }
         }
         let style = placement.style
         let key = Key(stored: placement.text.stored, resolutions: resolutions, font: style.font, color: style.color,
@@ -524,6 +537,7 @@ public enum MentionDrawingCounts {
 enum MentionTextLayout {
     struct Pill {
         let target: PartAddress
+        let label: String
         /// Where it is on each line it's on, from its first: never none. From the box's top-left, flipped
         /// (down is +y), as the canvas is.
         var lines: [CGRect]
@@ -570,7 +584,7 @@ enum MentionTextLayout {
                     pills[pills.count - 1].lines.append(frame)
                 }
             } else {
-                pills.append(Pill(target: pill.target, lines: [frame], isLive: pill.resolution.isLive))
+                pills.append(Pill(target: pill.target, label: pill.shownLabel, lines: [frame], isLive: pill.resolution.isLive))
             }
             last = (pill, line)
         }

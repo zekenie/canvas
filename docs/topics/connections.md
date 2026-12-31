@@ -146,7 +146,8 @@ In the guide, `docs/plugin-system.md`: [Ports](../plugin-system.md#ports).
   (`mayConnect`, over the query's `shapes`, whatever its channel), and an arrow with a channel some installed plugin declares to shapes that take it at that end
   (the start as `.source`, the end as `.target`), re-aimed or moved; one without (`channel: none`'s), or with an undeclared channel,
   binds wherever an arrow can but there.
-  Shipped: notes have ports on `NoteLink` (`note-link`, a brown amber) on all four sides (`NoteLinks.swift`;
+  Shipped, besides the engineering kit's and `skill-try` (from a skill to a prompt, [prompts](prompts.md)):
+  notes have ports on `NoteLink` (`note-link`, a brown amber) on all four sides (`NoteLinks.swift`;
   the top dot is in the row above the shape where a titled shape's pill is, so a title long enough to reach the middle of the top edge runs under it:
   the dot draws above the pill and is pressed before it, as before a lock chip; but a value drawn there (a part of a chip, `editor.drawnPart(at:)`:
   the dot of a color a formula gave) has the place: a port's dot whose middle is on one doesn't show, and beside one it is pressed on its disc alone,
@@ -366,6 +367,12 @@ In the guide, `docs/plugin-system.md`: [Ports](../plugin-system.md#ports).
   after the channels any kind may start, which they don't), their `Connection.channels` empty; on a shape whose rows have dots,
   its left and right ones are at `ShapeGeometry.entries` (an API's server's ends) and give way to a row's while one shows,
   and `.joinsAnything(sides: [.top, .bottom])` leaves a table's sides to its rows.
+  `showsAtRest:` shows such a kind's dots with no pointer near, in the accent, while it is true of a shape: where dragging one out is something
+  to be told of (an answered prompt's).
+  `atParts:` puts the left and right dots at one of the shape's connectable parts (`PartFrame.isConnectable`): the one the pointer is on, else the last
+  (`KindPorts.joinsAtParts`, `restingPart(of:)`), and a connection from one leaves from that part (a prompt's answers, any of which is dragged out).
+  Such a dot stays where a connection already leaves (`PortState.keepsTakenDots`), as each drag from it is another of what's there, and no band is drawn
+  round the part.
   **Where it ends** is `editor.ending(of:at:point:)` → `ConnectionEnding(isAtPart:channel:)`, what the outlines (with no point), `canBind`,
   `bindsPart` and the hint go by: the first of its channels the shape takes, at the row at the point where it's taken on rows,
   but on the line the shape has of its own (`ShapeGeometry.line`: `ShapeContext.row(of:at:)` is nil there) plain, the shape as a whole; else plain,
@@ -532,6 +539,8 @@ In the guide, `docs/plugin-system.md`: [Ports](../plugin-system.md#ports).
   what is `made` (`.shape(Placement, at: PartID?)`, or `.row(PartID, of: ShapeID, adding:)`, a row put in a shape that's there, on any board) and `goesOn`,
   what has the keyboard next (a class's method; nil gives it back to where the list was opened from, the row whose next thing is typed after).
   Connections names no such kind.
+  A plugin may say it for a kind another registers (`PluginRegistrar.connectMakings(P.self)`, switched off with the saying plugin's kit),
+  and may make one from a menu of its own (`editor.make(_:from:)`, public): a prompt's answer kept as a note.
   **In the list** (`ConnectPicker.makings`, `Row.making`; 360 wide and its field with it where its source makes things, else 280,
   so a name of a person's own is read whole: `New class SubscriptionRenewalWorker`): in this order: what is called exactly what's typed (`isCalled`:
   for a call the rows of the shape called so that begin with the row typed, or are called so once it's finished; a name alone, the shape),
@@ -559,6 +568,8 @@ In the guide, `docs/plugin-system.md`: [Ports](../plugin-system.md#ports).
   a shape made lands with its near side there, its line level with the point, and Escape leaves the board as it was.
   Not within `ConnectionsStyle.letGoReach` (40 view points) of the dot it came from, nor on a shape it can't end on, nor on Escape: those are a drag given up,
   as every one from a kind with no makings is (a note's).
+  Where the one thing there is to make for it says so (`ConnectMaking(isMadeAtOnce: true)`), the drag makes and joins it there
+  with no list, as a pick of it would (`connectMakingTests`); with a second making the list opens as ever.
   A departure from data-canvas, where a drag let go on nothing draws nothing.
   CompositionTests' `classShippedTests` hold all of this with the kit's (`KitMakings`, [engineering](engineering.md)).
 - **How a connection looks** (`ConnectionLooks.swift`): `ConnectionLooks`, a list point (owner `.ports`, `registrar.connectionLook { query in … }`,

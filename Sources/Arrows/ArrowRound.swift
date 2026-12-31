@@ -59,6 +59,9 @@ extension ArrowConnections {
             guard let start = arrow.start.binding, let end = arrow.end.binding, start.shapeID != end.shapeID, start.part == nil, end.part == nil else { return nil }
             (self.arrow, self.id, self.shapes, ends) = (arrow, id, shapes, (start.shapeID, end.shapeID))
             connectables = Connectables(shapes: shapes)
+            // Nor one to a shape that keeps places for its lines (`ShapeGeometry.entriesFrom`): where it comes in is known only once it's there,
+            // and a bend worked out before would loop it.
+            guard connectables[start.shapeID]?.entriesFrom == nil, connectables[end.shapeID]?.entriesFrom == nil else { return nil }
             taken = beside.compactMap { other in
                 shapes.shape(other)?.typed(as: Arrow.self).map { ArrowDefinition().arrowGeometry(of: $0, in: shapes).middle }
             }

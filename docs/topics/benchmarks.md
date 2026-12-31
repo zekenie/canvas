@@ -609,7 +609,7 @@ Related: [drawing](drawing.md), [queries](queries.md), [find](find.md), [full pa
   on 1,000 shapes and on 10,000 alike, where the same board took 21 to 22 before Constraints, e7c62ce0; the judge works out each arrival's places on its own,
   some 8 ms here, left so since nobody feels it).
   Run alone: `BENCH_SUITE=33 ./build.sh bench` (its place in `main.swift`'s list).
-- A full page (`PageBenchmarks.swift`, the last suite, 46; `Budget.pageOpen`, 200 ms, `pageScroll`, 16, its slowest frame twice that, `pageStep`, 24,
+- A full page (`PageBenchmarks.swift`, suite 46; `Budget.pageOpen`, 200 ms, `pageScroll`, 16, its slowest frame twice that, `pageStep`, 24,
   `pageFilter`, 50, and `pageWrite`, 90; [full page](full-page.md)):
   an API of 200 endpoints and of 2,000 opened in a window of 1,200 by 800, the thread's CPU, the whole window drawn into a bitmap each time
   (some 7 ms of every figure, where the screen draws only what changed), release, 2026-12-27.
@@ -624,3 +624,16 @@ Related: [drawing](drawing.md), [queries](queries.md), [find](find.md), [full pa
   At 40% over a hundred are in view, whole: 29.6 ms, told and not held, nearly all of it each one's shadow and pill, as any titled kind's.
   It was four times that while a card's three marks were drawn as symbols, which AppKit works out again at every draw (`CardSymbols.draw` keeps them as pixels).
   A commit that moves a card costs what a note's does; one pull request changing on GitHub costs 5.2 ms, once, out of any frame.
+- The Prompt kit (`PromptBenchmarks.swift`, suite 48; `Budget.skillsOpen`, 150 ms, `skillsKey` and `skillsElsewhere`, a frame's 16; [prompts](prompts.md)):
+  30 skills of 10 files each and 50 prompts in a window of 1,440 by 900, the thread's CPU, release, 2026-12-28.
+  Its 303 KB file is decoded, put in place and drawn at 50% in 50 ms; a frame at 100% takes 9.9 ms, a key typed in a page with the frame after 10.6,
+  and a move of a shape away from every skill 10.1.
+  A prompt of 60 turns, each opened (20,160 points tall; `Budget.threadWord` and `threadKey`, a frame's 16), 2026-12-29: a word come to its last answer
+  7.2 ms and a letter of the reply 9.8, each with the frame after.
+  It's on a skill, with a note filled into every turn and each answer's message and reads kept, as a run leaves them.
+  A turn that was sent is worked out once, what has changed is kept while only the box is typed in, and a button that's off is drawn faint in a layer of
+  its own size: without a size the layer is the frame's, 10 ms of every word that came.
+  The same talk's full page in a window of 1,200 by 800 (`Budget.threadPageWord` and `threadPageKey`, three frames' 48): a word come to its last answer
+  and a letter of the reply each cost the page read again, one block laid out and the whole window drawn.
+  21 and 15 ms (2026-12-29, the card's two 7 and 8 in the same run).
+  On a busy machine, where the card's read 17 to 20 ms, they read 33 to 51, and laying the whole page for each, as before, 77 and 84.

@@ -85,8 +85,11 @@ public struct Outlines: Equatable {
     /// The board drawn quieter but for some shapes, nil for as it is: what a plugin that lights some shapes and wants the rest
     /// to recede asks for. Every plugin's are joined (`Dimming`), and a session that hides outlines hides it too.
     public var dim: Dimming?
+    /// Shapes that are drawn as they are whatever dims the board: what a plugin that lights a part of a shape by its own drawing asks for.
+    /// It dims nothing itself, so where no plugin does it changes nothing.
+    public var undimmed: [ShapeID]
     public init(shapes: [ShapeID] = [], rects: [CGRect] = [], faintShapes: [ShapeID] = [], faintMerged: [MergedShapes] = [],
-                tinted: [TintedOutlines] = [], outlinesSubject: Bool = false, color: NSColor? = nil, dim: Dimming? = nil) {
+                tinted: [TintedOutlines] = [], outlinesSubject: Bool = false, color: NSColor? = nil, dim: Dimming? = nil, undimmed: [ShapeID] = []) {
         self.shapes = shapes
         self.rects = rects
         self.faintShapes = faintShapes
@@ -95,6 +98,7 @@ public struct Outlines: Equatable {
         self.outlinesSubject = outlinesSubject
         self.color = color
         self.dim = dim
+        self.undimmed = undimmed
     }
 }
 

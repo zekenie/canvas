@@ -640,6 +640,10 @@ Words the app's plugins add, as this app has them. Without a plugin, its words a
 | `:drawn-by("…")` | `drawing-queries` | a drawing of that name made it (canvas apply, or canvas draw --drawing) |
 | `:changed("…")` | `drawing-queries` | the drawing of that name made it, and it differs from what that drawing last wrote: moved, resized, in another frame, or its attributes |
 | `:route("…")` | `engineering-agents` | an API with an endpoint of that method and whole path, or an endpoint taken out of one that is it; {id} stands for any parameter, and a path alone for any method |
+| `:running` | `prompt-agents` | a prompt with a run going |
+| `:finished` | `prompt-agents` | a prompt whose last run finished |
+| `:failed` | `prompt-agents` | a prompt whose last run failed, was declined or was cut off |
+| `:answered` | `prompt-agents` | a prompt with an answer kept; its row says it as `answer` |
 
 - `:mentions` and `:mentioned-by` follow mention edges: `:mentions(S)` is `:edge-to(S, only mention)`. A shape that mentions itself counts.
 - `:invalid` and `:warned` are what validation finds (a shape inside a frame or subboard that doesn't accept it is `:invalid`, its `problems` saying `Open bugs accepts only bugs.`; a real `canvas draw` says it in its warnings once the answers have come, a dry run can't, and this lists every one), on every board of the file, not only the one shown: an error outlines a shape in red, warnings alone in orange. `:invalid`'s rows say each error, in `problems`, a field's with where in it; `:warned`'s each warning (`class` `warning`), a type's rule in English that flags the shape by its sentence. A note with more than one relationship in a row an end marks Only one is `:invalid` for it, the row's name in `field`.
@@ -761,6 +765,7 @@ The edge types this app has. A type takes in those under it.
 | `calls` | `arrow` | something calls an endpoint, a class's method or a class: an arrow to its row, or to the class |
 | `writes` | `arrow` | an endpoint or a class's method writes a table: an arrow from its row, or from the class, to the table |
 | `reads` | `arrow` | an endpoint or a class's method reads a table: an arrow from its row, or from the class, to the table |
+| `skill-try` | `arrow` | an arrow from a skill to a prompt that tries it |
 
 `stands-for` is the app's own, from a shape that stands for others to each of them. A `reference` that names a shape stands for it while it's public, so an arrow into the reference is an arrow into that shape ([references.md](references.md) runs on a file that has one). `:as-drawn(…)` reads no `stands-for` edge: as drawn, nothing stands for anything.
 

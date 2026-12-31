@@ -195,8 +195,9 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   commit does) and letting go of a deleted shape (`ShapeReferencing`); a rule reads only the record; `TranslatingSession` leaves them out of what moves,
   `beginEditing` refuses them, and services hear each refusal once it's done, `EditorService.didRefuseChanges`, a drag's once past the drag threshold);
   drawing offsets (`editor.setDrawingOffset(_:for:)`, view points: the shape and its outlines draw there, overlays that decorate it (adornments,
-  the validation outline) follow with `context.worldDrawingOffset(of:)` (and may grow the rect they cull by with `context.worldDrawingReach`,
-  the farthest any shape is drawn from where it is, as adornments do), and nothing else moves: hit testing, handles, the minimap; and the core's glide,
+  its handles and dots, the validation outline) follow with `context.worldDrawingOffset(of:)`
+  (and may grow the rect they cull by with `context.worldDrawingReach`,
+  the farthest any shape is drawn from where it is, as adornments do), and nothing else moves: hit testing, the minimap; and the core's glide,
   `editor.glide(_:)`, shapes that just moved, by deltas in world units, eased there from where they were drawn over 250 ms, a little past and back,
   `Style.glideDuration` and `glideOvershoot`, on `editor.scheduler`, ended where it is by a new press, a session starting, a commit that touches the shape,
   or another board shown); skeletons (`docs/plugin-system.md`, "Skeletons": `editor.drawsSkeletons`, the camera's zoom under `skeletonZoom`, host SPI,
@@ -263,9 +264,10 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   The one insertion spot is `editor.insert(_ placement:, named:, beside:)` (public, returns the new shape's id; nil, nothing done, for shapes waiting,
   a press under way, nowhere to put it, or a board or container that takes nothing: `place(_:in:)` now returns the id too),
   which `insert(tool, beside:)` calls under "Add (tool's label)".
-  Insert beside (`CanvasCommand.insertBeside`, the core's, first in Insert, `.whenIdle`, `runs` `editor.insert(tool, beside:)` for `editor.toolBeside(shapes)`):
+  Insert beside (`CanvasCommand.insertBeside`, the core's, first in Insert, `.whenIdle`, `runs` `editor.insertBeside(shapes)`):
   the placing tool of the one kind the shapes are (`registry.placingTool(for:)`, the first tool that places it),
   if the file has it on and the board takes it (`canInsert`: a kind of a kit that is off here is passed over),
+  else what the kind gives without a tool (`placedWithoutTool`, [plugins and kinds](plugins-and-kinds.md); `toolBeside` answers nil for it),
   else the tool a plugin claimed (`registrar.insertsBesideByDefault(tool)`, `CorePoints.InsertBesideByDefault`, at most one claim, which must place a shape,
   the report's `insert beside by default tool`: StickyNotes' Note, so nothing selected, an arrow, which no tool places, or mixed kinds still make a note); nil,
   and the command dimmed and its key passing, with neither.
@@ -426,6 +428,13 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   A task a service starts holds it weakly and across no `await`: it checks it between them (`self != nil`, then `self?.…`),
   since a `guard let self` holds it across every wait after it, and it waits for what it handed off in no method of its own,
   since a call holds its `self` until it returns.
+  While a call waits, then, its service is there past its editor, and so are the service's own timers, whose `[weak self]` still finds it:
+  the wait is put in a closure that holds the editor weakly and the service not at all (`ReachState.asking`),
+  or each timer asks whether the editor is still there (`FormulaLooking.editorIfOpen`).
+  A `@Sendable` closure handed to what works off the main actor (a model's `events`) is `@MainActor` itself, `{ @MainActor [weak self] event in self?.… }`:
+  one that says `await self?.…` takes hold of the service on another thread, then waits for the main one, where the editor can go meanwhile.
+  A view can be there for a moment after its window closed (AppKit's autorelease pool has it), its waiting tasks with it, so what it reads its shape through
+  holds the editor weakly (`EditContext`, a full page's `FileSurface` and `RunSurface`), and it holds none of the editor's services strongly.
   Kept past its editor, a service reads the editor gone, as References' batch did while what Topology takes of its answers was worked out (ReferencesTests'
   ClosingTests, [references](references.md)).
   What a service keeps from one call to the next holds the editor `unowned` too, or is let go of before the window closes, as an open card is.
@@ -481,6 +490,26 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   What moves the view unasked goes by it ([highlights](highlights.md)).
   With no view, whether a shape is being edited.
   CanvasUITests' Pointer suite holds it.
+  `editor.fileURL` (public, observed) is where the editor's file is on disk: nil for a board not saved anywhere, while an earlier version of it is browsed,
+  and in an editor no host told (a picture, a rehearsal, a test).
+  `BoardDocument` says it (`editor.fileLocationDidChange(to:)`, host SPI) as NSDocument sets `fileURL`: a first save, Save As, a move or rename,
+  and an open, where the file is put in place (`replaceFile`) before the editor knows where it came from.
+  Services hear a change, and only a change (`EditorService.fileLocationDidChange(in:)`): one that keeps something beside the file reads `fileURL`
+  as it's made and again there, and writes in answer a turn later.
+  CanvasTests' "The file's location" and CompositionTests' board documents hold it.
+- Files dragged from the Finder onto the canvas are a plugin's to take (`registrar.fileDrop`, `Canvas/Plugins/FileDrops.swift`; the core knows nothing
+  of files).
+  An offer is asked with the files and the world point at every move of the drag and again at the release, so it reads no contents and changes nothing;
+  the first in plugin order that answers is the one, a kit's gone while the kit is off.
+  One that reads them anyway, to say what they'd become, keeps what it read for one drag (`editor.fileDrag`): the next may find other files at those paths.
+  It says what the canvas writes by the pointer (`caption`, drawn by the core), what lights (`shape`, `part`: the hint), the step's name and what does it.
+  Let go, what was being edited ends first and the offer is asked again, for the shape it named may have gone with it (a new note left empty).
+  `perform` runs in one group, so everything it commits is one undo step.
+  Nothing is asked on a read-only board, under a page, or during a press, and a read-only shape takes nothing.
+  `CanvasView` reads the file URLs off the drag's pasteboard and calls the editor (host SPI: `filesDragged(_:to:)`, `filesDragEnded()`, `dropFiles(_:at:)`);
+  the keyboard comes to the canvas before the drop is done, so what it does may take it on (editing what it made).
+  The drag is the pointer's way only: a plugin that offers one gives keys another (pasting copied files, `pasteReading`, or a command).
+  CanvasTests' "Files dragged in" and CanvasUITests' "Files dragged onto the view" hold it.
 - A view kept while the view settles (the core's, generic; `CanvasEditor+Camera.swift`, `KeptView`):
   the inspector comes in over the canvas as a shape is selected, covering its trailing edge,
   so for `Style.viewSettle` (600 ms) after the camera was asked to show something, a change of the view's clear part keeps it shown:

@@ -61,7 +61,7 @@ let discOverBCenter = CGRect(x: 500, y: 140, width: 120, height: 120)
         let arrow = board.addArrow(channel: Wire.id)
         board.h.add(Disc(discOverBCenter))
         board.h.editor.selection = arrow
-        board.h.move(to: boxB.center)
+        board.h.move(to: board.handle(of: arrow, anchoredAt: boxB.center))
         board.h.press()
         board.h.hold(.command)
         board.h.drag(to: CGPoint(x: 590, y: 200), speed: fast)

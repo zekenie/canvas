@@ -4,6 +4,7 @@ import CoreGraphics
 import Geometry
 import Find
 import GitHub
+import Mentions
 import TestKit
 
 /// A board with the kit and Find, its cards saying what `desk` says by hand.
@@ -20,6 +21,19 @@ import TestKit
 }
 
 @MainActor let cardFindTests = Suite("Words on the cards", [
+    test("@ finds a pull request by its title as well as its name, and lists the title beside it") {
+        let desk = CardDesk(), h = try desk.harness()
+        let card = h.add(PullRequestCard(frame: CGRect(x: 100, y: 100, width: 360, height: 121), pull: PullName("acme/shop#431"),
+                                         headline: "Keep the zoom when a board reopens"))
+        let mentions = try require(h.editor.mentions)
+        for query in ["the zoom", "acme/shop#431"] {
+            let found = mentions.candidates(matching: query, in: AnyMentionable.self, for: []).matches
+            expectEqual(found.map(\.id), [card], query)
+            expectEqual(found.first?.appearance.label, "acme/shop#431")
+            expectEqual(found.first?.appearance.detail, "Keep the zoom when a board reopens")
+        }
+        expectEqual(mentions.candidates(matching: "zmkp", in: AnyMentionable.self, for: []).matches.map(\.id), [], "loose letters of a title find nothing")
+    },
     test("a pull request's title, its lines and who and which are found and placed on their rows") {
         let desk = CardDesk(), h = try finding(desk)
         desk.faces[name("acme/shop#431")] = HandFaces.pushed

@@ -673,7 +673,7 @@ struct Drawing {
             }
             guard !edge.given.isEmpty else { return false }
             var settings: JSONObject = [:]
-            _ = try? write(edge.given, to: id, called: edge.name, holds: record.propertiesJSON ?? [:], before: record, written: edge.settings, into: &settings,
+            _ = try? write(edge.given, to: id, of: record.kind, called: edge.name, holds: record.propertiesJSON ?? [:], before: record, written: edge.settings, into: &settings,
                            edge.statement)
             return settings.contains { !Self.alreadyHas(record, $0.key, $0.value, in: registry) }
         }
@@ -873,7 +873,7 @@ struct Drawing {
                 throw DrawError(statement, .boardShown, "\(said) holds \(holds), so it can't be deleted",
                                 hint: "show a board above it first: \(program) show --root")
             }
-            if boards.contains(where: { file[$0].shapes.contains(where: registry.isReadOnlyWhole) }) {
+            if boards.contains(where: { file[$0].shapes.contains(where: registry.isKeptWhole) }) {
                 throw DrawError(statement, .readOnly, "\(said) holds a read-only shape (locked, say) on its board, so it can't be deleted",
                                 hint: "leave it out of the script, or ask the user to unlock what's on its board")
             }
@@ -1411,7 +1411,7 @@ struct Drawing {
         }
         if !partial.isEmpty {
             let item = items[index]
-            attributeWritings += try write(partial, to: item.record.id, called: subject, holds: item.record.propertiesJSON ?? [:], before: item.existing,
+            attributeWritings += try write(partial, to: item.record.id, of: item.record.kind, called: subject, holds: item.record.propertiesJSON ?? [:], before: item.existing,
                                            written: settings.merging(item.written) { _, written in written }, into: &settings, statement)
         }
         for name in shape.styles {
@@ -2028,7 +2028,7 @@ struct Drawing {
         }
         // What none of them could write on any arrow is refused here, with the script's other mistakes.
         var tried = settings
-        _ = try write(given, to: ShapeID(), called: written, holds: [:], before: nil, written: settings, into: &tried, statement)
+        _ = try write(given, to: ShapeID(), of: edgeKind, called: written, holds: [:], before: nil, written: settings, into: &tried, statement)
         let identity = identityKeys(connector).flatMap { EdgeIdentity(keys: $0, settings: settings) }
         let apart = EdgeApart(tellsApart: edging.tellsApart, attributes: attributes)
         if let implied, let replaced = implied.replacesType, let fromPart, case .here = fromFound {

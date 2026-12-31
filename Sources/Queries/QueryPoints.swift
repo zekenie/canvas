@@ -612,16 +612,16 @@ extension QueryAskFacts: KeyedExtensionPoint {
 // MARK: Text formats
 
 /// How strings whose schema says `contentMediaType: mediaType` read in queries and rows: `read`
-/// makes the stored text what a person reads (anywhere), with what `prepare` took on the main
-/// actor; `describes` says so in the vocabulary ("mentions read as @Name"). Only the sugar makes
-/// one (`registrar.queryTextFormat`).
+/// makes the stored text what a person reads (anywhere), told whose text it is, with what `prepare`
+/// took on the main actor; `describes` says so in the vocabulary ("mentions read as @Name"). Only
+/// the sugar makes one (`registrar.queryTextFormat`).
 public struct QueryTextFormatting: Sendable {
     let mediaType: String
     let describes: String
     /// What it reads: the file, or the editor too.
     let reads: QueryReads
     let prepare: @MainActor (QueryPreparation) -> any Sendable
-    let read: @Sendable (String, any Sendable) -> String
+    let read: @Sendable (String, ShapeID, any Sendable) -> String
 }
 
 /// How text of each media type reads in queries: one plugin per media type.
@@ -940,7 +940,7 @@ extension PluginRegistrar {
         prepare: @escaping @MainActor (QueryPreparation) -> Prepared,
         read: @escaping @Sendable (String, Prepared) -> String
     ) {
-        contributeTextFormat(mediaType: mediaType, describes: describes, reads: .editor, prepare: { prepare($0) }, read: read)
+        contributeTextFormat(mediaType: mediaType, describes: describes, reads: .editor, prepare: { prepare($0) }) { text, _, prepared in read(text, prepared) }
     }
 
     /// As above, for a format that reads only the file (`reads: .file`): `prepare` is given the file
@@ -950,16 +950,26 @@ extension PluginRegistrar {
         prepare: @escaping @MainActor (QueryFilePreparation) -> Prepared,
         read: @escaping @Sendable (String, Prepared) -> String
     ) {
-        contributeTextFormat(mediaType: mediaType, describes: describes, reads: .file, prepare: { prepare($0.file) }, read: read)
+        queryTextFormat(mediaType: mediaType, describes: describes, reads: .file, prepare: prepare, readOf: { text, _, prepared in read(text, prepared) })
+    }
+
+    /// As above, for text that reads by whose it is, what stands in it being kept for each shape:
+    /// `readOf` is given the shape that holds it too.
+    public mutating func queryTextFormat<Prepared: Sendable>(
+        mediaType: String, describes: String, reads _: QueryFileReads,
+        prepare: @escaping @MainActor (QueryFilePreparation) -> Prepared,
+        readOf: @escaping @Sendable (String, ShapeID, Prepared) -> String
+    ) {
+        contributeTextFormat(mediaType: mediaType, describes: describes, reads: .file, prepare: { prepare($0.file) }, read: readOf)
     }
 
     private mutating func contributeTextFormat<Prepared: Sendable>(
         mediaType: String, describes: String, reads: QueryReads,
         prepare: @escaping @MainActor (QueryPreparation) -> Prepared,
-        read: @escaping @Sendable (String, Prepared) -> String
+        read: @escaping @Sendable (String, ShapeID, Prepared) -> String
     ) {
         let erasedPrepare: @MainActor (QueryPreparation) -> any Sendable = { prepare($0) }
-        let erasedRead: @Sendable (String, any Sendable) -> String = { text, prepared in read(text, prepared as! Prepared) }
+        let erasedRead: @Sendable (String, ShapeID, any Sendable) -> String = { text, shape, prepared in read(text, shape, prepared as! Prepared) }
         contribute(QueryTextFormatting(mediaType: mediaType, describes: describes, reads: reads, prepare: erasedPrepare, read: erasedRead),
                    to: QueryTextFormats.self)
     }

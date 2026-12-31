@@ -31,6 +31,19 @@ extension NSColor {
         NSColor(name: nil) { appearance in NSColor.resolved(in: appearance) { self.withAlphaComponent(strength) } }
     }
 
+    /// This color at `share` of its own opacity, still following the appearance it's drawn in, as `fading(to:)` does where
+    /// the alpha is replaced: for a faded color that's kept past one draw (a pill's fill, its symbol's ink).
+    public func dimmed(to share: CGFloat) -> NSColor {
+        // Only a catalog color (the system's, or one made to follow the appearance) is another color in another appearance.
+        guard type == .catalog else { return withAlphaComponent(alphaComponent * share) }
+        return NSColor(name: nil) { appearance in
+            NSColor.resolved(in: appearance) {
+                guard let own = self.usingColorSpace(.sRGB) else { return self }
+                return own.withAlphaComponent(own.alphaComponent * share)
+            }
+        }
+    }
+
     /// A color made as it is in `appearance`: the system's colors change with it.
     public static func resolved(in appearance: NSAppearance, _ make: () -> NSColor) -> NSColor {
         var color = NSColor.clear

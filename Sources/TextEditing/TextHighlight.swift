@@ -25,9 +25,13 @@ public struct TextHighlight: Equatable {
     /// method chip, 6 either side of its word); nil: a pill's (`TextEditingStyle.highlightPadding`). The view must leave that
     /// room before a range at its text's start (a text container inset), or it is cut there.
     public var padding: CGFloat?
+    /// Whether it's a name, not words (a `{{name}}`, a `/name`): never marked as misspelled, nor corrected, and its mark ends at its last letter.
+    public var isName: Bool
+    /// How far under its line's middle it's centered, where the owner's mark at rest is: one round braces, which hang lower than letters.
+    public var drop: CGFloat
 
     public init(range: NSRange, fill: NSColor, symbol: String? = nil, stroke: NSColor? = nil, isDashed: Bool = false,
-                height: CGFloat? = nil, cornerRadius: CGFloat? = nil, padding: CGFloat? = nil) {
+                height: CGFloat? = nil, cornerRadius: CGFloat? = nil, padding: CGFloat? = nil, isName: Bool = false, drop: CGFloat = 0) {
         self.range = range
         self.fill = fill
         self.symbol = symbol
@@ -36,6 +40,8 @@ public struct TextHighlight: Equatable {
         self.height = height
         self.cornerRadius = cornerRadius
         self.padding = padding
+        self.isName = isName
+        self.drop = drop
     }
 }
 
@@ -58,7 +64,7 @@ extension EditingTextView {
         var frames: [CGRect] = []
         layout.enumerateTextSegments(in: range, type: .standard, options: []) { _, segment, _, _ in
             let height = highlight.height ?? min(segment.height, highlightHeight)
-            let frame = CGRect(x: segment.minX - padding + origin.x, y: segment.midY - height / 2 + origin.y,
+            let frame = CGRect(x: segment.minX - padding + origin.x, y: segment.midY - height / 2 + highlight.drop + origin.y,
                                width: segment.width + 2 * padding, height: height)
             // A line can come in more than one segment (a wrapped line's trailing space, a run of other
             // attributes): one rect a line, or two translucent fills would overlap in a darker seam.
@@ -68,6 +74,13 @@ extension EditingTextView {
                 frames.append(frame)
             }
             return true
+        }
+        // Room its owner keeps after a name's last letter (a kern) is the gap's, not the mark's: TextKit 2 gives that letter half of it.
+        // Any other mark takes its half: a chip's room in a line is the chip's.
+        let last = NSMaxRange(highlight.range) - 1
+        if highlight.isName, let kern = storage.attribute(.kern, at: last, effectiveRange: nil) as? CGFloat,
+           storage.attribute(Self.symbolRoomKey, at: last, effectiveRange: nil) == nil, !frames.isEmpty {
+            frames[frames.count - 1].size.width -= kern / 2
         }
         return frames
     }

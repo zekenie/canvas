@@ -31,6 +31,7 @@ Details: [docs/topics/undo.md](../../docs/topics/undo.md), 15k characters. Searc
 
 - Undo records every commit into steps, tldraw's model, not `NSUndoManager`'s (`editor.undoHistory`).
 - A held arrow key's nudges are one step; `undoHistory.group("Name")` makes several one, and nested, the outermost counts.
+- A file value with `isUndone` false is no step's: a commit of those alone opens none and keeps redo; restores leave it (`keepingValuesOutsideUndo`).
 - A step of file values alone names no shape and reaches no board; it is still made on the board shown (or `transact(on:)`'s).
 - Change counts are synchronous (no run-loop spin for `isDocumentEdited`).
 - What `editor.fromOutside { }` writes is no step: every step, and every kept `FileState` (`editor.takingIn`), takes it in, part by part.

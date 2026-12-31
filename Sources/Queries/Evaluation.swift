@@ -1687,7 +1687,7 @@ final class Evaluation {
             }
             let json = properties(of: entry)
             if kind.readable.contains(where: { attribute in
-                json[attribute.name].map { formatted($0, shape: attribute.shape).containsString(where: holds) } ?? false
+                json[attribute.name].map { formatted($0, of: id, shape: attribute.shape).containsString(where: holds) } ?? false
             }) {
                 found.insert(id)
                 continue
@@ -1776,7 +1776,7 @@ final class Evaluation {
 
     /// A property's value as it reads, its text (or its items') through its media type's format.
     private func value(_ attribute: String, of entry: Entry, shape: KindSchema.PropertyShape) -> JSONValue? {
-        properties(of: entry)[attribute].map { formatted($0, shape: shape) }
+        properties(of: entry)[attribute].map { formatted($0, of: entry.record.id, shape: shape) }
     }
 
     /// Whether shapes show more members of an attribute than they hold, which a path into it reads (`readShown` first).
@@ -1792,29 +1792,29 @@ final class Evaluation {
             value = .object((value?.objectValue ?? [:]).filter { $0.value != .null }.merging(more) { typed, _ in typed })
         } else if value == nil, let shown = vocabulary.shown, vocabulary.shownProperties[attribute] != nil, let prepared = snapshot.shownValues {
             // A property a shape holds none of, and shows: what a plugin worked out.
-            value = shown.property(entry.record, prepared, attribute).map { formatted($0, shape: shape) }
+            value = shown.property(entry.record, prepared, attribute).map { formatted($0, of: id, shape: shape) }
         }
         passOver(entry, for: attribute)
         return value
     }
 
-    private func formatted(_ value: JSONValue, shape: KindSchema.PropertyShape) -> JSONValue {
+    private func formatted(_ value: JSONValue, of id: ShapeID, shape: KindSchema.PropertyShape) -> JSONValue {
         switch shape {
         case .string(_, let mediaType?, _):
-            guard let text = value.stringValue, let read = reader(mediaType) else { return value }
+            guard let text = value.stringValue, let read = reader(mediaType, of: id) else { return value }
             return .string(read(text))
         case .array(.string(_, let mediaType?, _)):
-            guard case .array(let items) = value, let read = reader(mediaType) else { return value }
+            guard case .array(let items) = value, let read = reader(mediaType, of: id) else { return value }
             return .array(items.map { item in item.stringValue.map { .string(read($0)) } ?? item })
         default:
             return value
         }
     }
 
-    /// How text of a media type reads, with what its format took; nil for text read as stored.
-    private func reader(_ mediaType: String) -> ((String) -> String)? {
+    /// How a shape's text of a media type reads, with what its format took; nil for text read as stored.
+    private func reader(_ mediaType: String, of id: ShapeID) -> ((String) -> String)? {
         guard let format = vocabulary.textFormats[mediaType], let prepared = snapshot.formats[mediaType] else { return nil }
-        return { format.read($0, prepared) }
+        return { format.read($0, id, prepared) }
     }
 
     // MARK: Containment
@@ -2566,7 +2566,7 @@ final class Evaluation {
             if case .only(let fields) = wanted, !fields.contains(attribute.name) { continue }
             passOver(entry, for: attribute.name)
             guard let raw = json[attribute.name] else { continue }
-            var value = formatted(raw, shape: attribute.shape)
+            var value = formatted(raw, of: entry.record.id, shape: attribute.shape)
             if case .all = wanted {
                 let shortened = value.cut(at: QueryBudget.cut)
                 value = shortened.value

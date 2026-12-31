@@ -936,7 +936,7 @@ import Topology
         for (index, line) in ["Checkout.pay -> V2.charge calls", "orders API.POST /orders -> V2.charge calls"].enumerated() {
             let arrow = arrowsAtV1[index], before = editor.document
             editor.selection = arrow.id
-            let head = try require(editor.arrowGeometry(of: arrow.id)).endHandle
+            let head = try require(editor.arrowGeometry(of: arrow.id)).visiblePoint(at: .end)
             let target = try w.rowRect(0, of: v2)
             w.move(to: CGPoint(x: target.midX, y: target.midY))
             w.move(to: editor.camera.toView(head))
@@ -951,7 +951,7 @@ import Topology
         // The tail of an endpoint's arrow, to the class's method.
         let endpointArrow = arrowsAtV1[1], endpointBefore = editor.document
         editor.selection = endpointArrow.id
-        let endpointTail = try require(editor.arrowGeometry(of: endpointArrow.id)).startHandle
+        let endpointTail = try require(editor.arrowGeometry(of: endpointArrow.id)).visiblePoint(at: .start)
         let aim = try w.rowRect(0, of: v2)
         w.move(to: editor.camera.toView(endpointTail))
         w.mouseDrag(from: endpointTail, to: CGPoint(x: aim.midX, y: aim.midY))
@@ -962,7 +962,7 @@ import Topology
         // The tail of the class's arrow, to the other class's method.
         let arrow = arrowsAtV1[0]
         editor.selection = arrow.id
-        let tail = try require(editor.arrowGeometry(of: arrow.id)).startHandle
+        let tail = try require(editor.arrowGeometry(of: arrow.id)).visiblePoint(at: .start)
         let target = try w.rowRect(0, of: v2)
         w.move(to: editor.camera.toView(tail))
         w.mouseDrag(from: tail, to: CGPoint(x: target.midX, y: target.midY))

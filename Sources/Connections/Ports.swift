@@ -179,6 +179,10 @@ public struct PortContribution {
     var onParts = false
     /// Its shapes join any other with a plain connection where the pair shares no channel, from a dot on each of `sides`.
     var joinsAnything = false
+    /// Whether those dots are its parts' (`PartFrame.isConnectable`), level with each, where it has any.
+    var joinsAtParts = false
+    /// Whether a shape's dots show now with no pointer near, in the accent: where dragging from one is something to be told of.
+    var showsAtRest: (@MainActor (ShapeID, CanvasEditor) -> Bool)?
 }
 
 /// Which kinds have ports, on which channels, where. One contribution per kind and channel, its rows and the shape as a whole said
@@ -408,8 +412,13 @@ extension PluginRegistrar {
     }
 
     /// Lets a kind another plugin registers be joined to anything, as `joinsAnything` on a kind's own registrar.
-    public mutating func joinsAnything<K: ShapeProps>(_ kind: K.Type, sides: [PortSide] = PortSide.allCases) {
-        contribute(PortContribution(channel: nil, sides: sides, role: .both, joinsAnything: true), to: ShapePorts.self, for: .kind(K.kind))
+    /// `atParts`: a shape with parts that can be joined to (`PartFrame.isConnectable`) has its left and right dots at one of them, not at
+    /// its middle: the one the pointer is on, else its last (a prompt's answers: what's dragged out is one of them).
+    /// While `showsAtRest` is true of one of its shapes, its dots show there with no pointer near, in the accent.
+    public mutating func joinsAnything<K: ShapeProps>(_ kind: K.Type, sides: [PortSide] = PortSide.allCases, atParts: Bool = false,
+                                                      showsAtRest: (@MainActor (ShapeID, CanvasEditor) -> Bool)? = nil) {
+        contribute(PortContribution(channel: nil, sides: sides, role: .both, joinsAnything: true, joinsAtParts: atParts, showsAtRest: showsAtRest), to: ShapePorts.self,
+                   for: .kind(K.kind))
     }
 
     /// `K` is what connections are, and this plugin draws them: a drag from a port calls `begin` with
