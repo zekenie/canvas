@@ -833,9 +833,7 @@ extension CanvasEditor {
     /// the board is asked as it would be shown there, and nothing is kept for it; 0 for one with none, or
     /// without a size, or where no plugin places adornments.
     public func adornmentExtent(of record: AnyShapeRecord) -> CGFloat {
-        guard let state = adornmentState, let box = record.box,
-              let laidOut = state.laidOut(record, keeping: false) else { return 0 }
-        return AdornmentLayout.extent(of: laidOut.items, in: box.width, height: box.height)
+        adornmentState?.extent(of: record) ?? 0
     }
 
     /// How wide a shape must be, in world units at 100% zoom, for every adornment it would show to show whole (its title's pill
@@ -848,11 +846,12 @@ extension CanvasEditor {
 
     /// What these shapes' adornments show changed other than through the document (an open lock
     /// fading): they're made again, the canvas redraws, and the select tool looks for a button
-    /// under a still pointer (`canvasButtonsDidChange`).
+    /// under a still pointer (`canvasButtonsDidChange`). A line one stands in has its room over it kept again (`roomOverDidChange`).
     public func adornmentsDidChange(for ids: Set<ShapeID>) {
         guard let state = adornmentState else { return }
         state.forget(ids)
         state.leadsMayHaveChanged(ids)
+        roomOverDidChange(for: ids)
         setNeedsDisplay()
         canvasButtonsDidChange()
     }
@@ -886,6 +885,8 @@ public struct AdornmentsPlugin: ListedPlugin {
         registrar.layoutInput(AdornmentLead.faces) { record, reading in
             reading.service(AdornmentState.self)?.leadFaces(of: record, recording: reading.isCommitted)
         }
+        // A container that stands what it holds in a line leaves room for the row over each.
+        registrar.roomOver { shape, context in context.service(AdornmentState.self)?.extent(of: shape) ?? 0 }
         registrar.overlay(AdornmentOverlay())
         // A clickable adornment is a canvas button: the select tool clicks it before anything else.
         registrar.canvasButtons(at: { editor, point in editor.adornmentState?.button(atViewPoint: point) },

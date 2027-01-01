@@ -15,6 +15,7 @@ extension CanvasEditor {
         warmIndexes.modifyAll { $0.layoutDidChange(ids) }
         shownBoards.layoutDidChange(ids)
         setNeedsDisplay()
+        restandLines(holding: ids)
         // Then services, for what is laid out from these shapes' frames on another board (a mirror, as big as its original).
         tellShapesDidChangeLayout(ids)
     }

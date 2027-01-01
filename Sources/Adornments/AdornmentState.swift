@@ -95,6 +95,12 @@ final class AdornmentState {
 
     // MARK: What a shape shows
 
+    /// How far above its top edge a shape's adornments reach at 100% (`CanvasEditor.adornmentExtent(of:)`).
+    func extent(of record: AnyShapeRecord) -> CGFloat {
+        guard let box = record.box, let laidOut = laidOut(record, keeping: false) else { return 0 }
+        return AdornmentLayout.extent(of: laidOut.items, in: box.width, height: box.height)
+    }
+
     /// The adornments a shape shows, in claim order (its kind's candidates whose labels say
     /// something: text that isn't blank, or a symbol), each with its face; nil for none, and on a
     /// shape kept aside. Callers go by `editor.drawsSkeleton(of:)` first: a skeleton shows only its tab

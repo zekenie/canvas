@@ -171,6 +171,8 @@ In the guide, `docs/plugin-system.md`: [Skeletons](../plugin-system.md#skeletons
   and arrows in the preview stop at that edge, as one laid out larger is (the preview asks no provider, 2 ms a frame); the minimap's silhouettes,
   the board's bounds (Zoom to Fit, a first visit, the minimap's fit) and a Quick Look picture's size follow the laid-out frame through the kept extent:
   [editor](editor.md).
+- The container that would take what's dragged (`RenderContext.isTaking`): true as the hinted shape draws, while a drag would drop into it,
+  for a kind that shows it in its own look (an [inbox](inboxes.md)'s well and lip turn the accent); the core's outline is drawn over it either way.
 - The hinted part (`editor.hintedPart`, set after `hintedShapeID`, which clears it whenever the hint changes):
   the hinted shape's part (a row a connection would end on, T3's lit row) is stroked in the hint's color,
   its rect from the shape's kept geometry (`ShapeGeometry.parts`), as the hint outlines the shape (`Style.hintedPart…` constants,

@@ -53,6 +53,7 @@ extension CanvasEditor {
         let dashed = Set(asked.tinted.lazy.filter(\.dashed).flatMap(\.shapes))
         // What plugins paint on shapes (`ShapePaint`), each drawn with its shape.
         let painted = PaintedShapes(self)
+        let taking = lifted.isEmpty ? nil : hintedShapeID
         /// A shape as the frame draws it: its skeleton zoomed out (but the one being edited), else its render; and what is painted on it.
         /// `raised`: the context of a part of the frame that is for shapes raised off the board, for the board's when nil.
         func drawShape(_ record: AnyShapeRecord, in shapes: ShapeContext, raised: OverlayContext? = nil) {
@@ -62,6 +63,7 @@ extension CanvasEditor {
                     context.translateBy(x: offset.x / zoom, y: offset.y / zoom)
                 }
                 let render = RenderContext(cg: context, shapes: shapes, isEditing: record.id == editing, isEditedThrough: record.id == standIn,
+                                           isTaking: record.id == taking,
                                            shapeCount: shownFrame.shapeCount, preview: preview, fileShape: shownFrame.fileShape,
                                            lend: shownFrame.lend, shadows: shapeShadows, skeleton: ink, raisedShapes: raisedEnds, shown: shown)
                 let isSkeleton = skeletons && record.id != editing && record.id != standIn

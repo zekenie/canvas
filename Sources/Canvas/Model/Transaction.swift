@@ -121,6 +121,15 @@ public struct Transaction {
         widenedToFit.insert(id)
     }
 
+    /// The shapes this step gives a size (`givesSize(_:)`), which no line they come into changes.
+    var sizesGiven: Set<ShapeID> = []
+
+    /// States that this step gives `id` its size, as written (a script's `size:`): a line it comes into leaves it that size, where its
+    /// kind would have been another there (`FitsLines`). A size a shape had before needs no saying: its kind tells one somebody chose.
+    public mutating func givesSize(_ id: ShapeID) {
+        sizesGiven.insert(id)
+    }
+
     /// Widens `id`, a shape of the file on any board, to read whole what it holds (`ReadsWhole`) where it's narrower, in this step,
     /// and says it did so (`widenedByWords(_:)`), so room is made beside it: what every write of a shape's rows does that may change
     /// how wide they read. No wider than `most` says of the box (by default, no limit). Whether it widened.
@@ -136,10 +145,15 @@ public struct Transaction {
     /// fold let go as rows are dropped in: a view the layout reads live, so the step's two readings would both see it unfolded):
     /// `makeRoom()` then measures its growth from that frame, and pushes what's below for all it shows now (review R9). Also as the
     /// gesture that wrote `id` in steps of its own making no room (`makesRoom`) is let go, from its frame as the gesture began: room is
-    /// made once, for where it ends, though this transaction writes nothing of it.
+    /// made once, for where it ends, though this transaction writes nothing of it. Of a container that keeps a line, which those steps
+    /// made bigger with what it holds, the same.
     public mutating func restedAs(_ frame: CGRect, for id: ShapeID) {
-        guard let origin = document[id]?.box?.origin else { return }
-        roomBaselines[id] = (origin, frame)
+        guard let record = document[id], let box = record.box else { return }
+        if registry.contentLine(of: record) != nil {
+            grownToHold[id] = Growth(was: frame, now: box, keep: roomKept(belowGrown: record.kind), widens: true)
+            return
+        }
+        roomBaselines[id] = (box.origin, frame)
         roomStated.insert(id)
     }
     /// Grows the container `id` down and to the right, never up or left, until `rect` (world units) is in it with `inset` to spare,
@@ -175,6 +189,17 @@ public struct Transaction {
             restedAs(frame, for: id)
         }
     }
+    /// The containers whose line is to be stood up again as the step finishes, though nothing in them may have changed (what was let
+    /// go in one back where it was): `makeRoom()` takes them, with those it finds this transaction touched (LiningUp.swift).
+    var unlined: Set<ShapeID> = []
+    /// What a press is carrying (`CanvasEditor.lifted`), which no line moves.
+    var lifted: Set<ShapeID> = []
+
+    /// States that a press is about to carry these (the copies a drag with ⌥ takes along): where one goes in a line it has its place there,
+    /// and stays where it is put, under the pointer, as what a press carries does.
+    public mutating func willCarry(_ ids: some Sequence<ShapeID>) { lifted.formUnion(ids) }
+    /// What standing lines up moved so far, by how far (world units), what it carried included: what glides once this commits.
+    var linedUp: [ShapeID: CGPoint] = [:]
     /// What `grow(_:toHold:inset:)` and `grew(_:on:)` said grew, that `makeRoom()` has yet to make room for.
     var grownToHold: [ShapeID: Growth] = [:]
     /// The shapes `restedAs` said a frame of, that `makeRoom()` measures whether or not this transaction wrote them.
@@ -591,7 +616,7 @@ public struct Transaction {
     /// be as `new` (nil: deleted, or moved in the stack, which leaves it as read-only as it was), or in a
     /// read-only container, or on a read-only board, either of which holds it whatever the change.
     /// `deleting`: by a rule that keeps it from being deleted too.
-    private mutating func refuses(_ old: AnyShapeRecord, becoming new: AnyShapeRecord? = nil, deleting: Bool = false) -> Bool {
+    mutating func refuses(_ old: AnyShapeRecord, becoming new: AnyShapeRecord? = nil, deleting: Bool = false) -> Bool {
         guard !isCascading, registry.hasReadOnlyRules, !isOwn(old.id),
               isBoardReadOnly || isHeldByRule(old, deleting: deleting) && (new.map { isHeldByRule($0) } ?? true)
                 || registry.isInsideReadOnlyContainer(old, in: document)
@@ -805,7 +830,8 @@ public struct Transaction {
     /// it and isn't moving too, nor held in it (a container's contents go with it); past a shape it
     /// doesn't overlap, a move would change nothing to see. The topmost shape moves first, so the
     /// shapes keep their order among themselves. A shape with nothing to pass stays, as does a
-    /// read-only one. Shapes painted by anchor (`PaintOrderAnchored`) don't count.
+    /// read-only one. Shapes painted by anchor (`PaintOrderAnchored`) don't count. In a container that keeps a line it's one place
+    /// toward its first (`stepInLine`).
     public mutating func bringForward(_ ids: [ShapeID]) { step(ids, forward: true) }
 
     /// tldraw's Send Backward: each shape moves just below the nearest shape under it that overlaps
@@ -856,7 +882,10 @@ public struct Transaction {
     /// Each shape steps in turn, the topmost first going forward and the lowest going back, over a
     /// replay of the stack (`StackReplay`), changed once at the end.
     private mutating func step(_ ids: [ShapeID], forward: Bool) {
-        let ordered = backToFront(ids)
+        // In a line, forward is toward the first: a place at a time, as nothing in it overlaps.
+        let inLines = registry.liningKinds.isEmpty ? [] : stepInLine(Set(ids), towardFirst: forward)
+        let ordered = backToFront(ids.filter { !inLines.contains($0) })
+        guard !ordered.isEmpty else { return }
         var replay = StackReplay(document.shapes)
         do {
             var search = StepSearch(stack: replay.stack, context: shapes, registry: registry, moving: Set(ids), forward: forward)
@@ -1991,6 +2020,8 @@ public struct Transaction {
         takeRefusals(of: there)
         takeFileValues(of: there)
         guard moved else { return false }
+        // The lines they stood in there close up, as a step on that board would have them.
+        there.makeRoom()
         rode.formUnion(there.rode)
         if there.didChange { stage(there.document, on: source) }
         for (staged, document) in there.stagedBoards {
@@ -2246,6 +2277,7 @@ public struct Transaction {
         there.placedElsewhere = placedElsewhere
         there.continuing = continuing
         there.widenedToFit = widenedToFit
+        there.sizesGiven = sizesGiven
         there.makesRoom = makesRoom
         there.mayReachBoardShown = mayReachBoardShown
         there.boardShown = boardShown

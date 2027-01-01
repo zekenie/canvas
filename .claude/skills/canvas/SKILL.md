@@ -144,6 +144,7 @@ subboard "Payments" below "API" description: "Taking money, and giving it back"
 - **`in "Sprint 3"`** puts a shape in a frame, 40 from its edges, listed down unless you place it. Draw a frame and what goes in it in one script.
 - **A frame doesn't grow**, so give it a `size:` with room: a note is 260 by 200, and each needs its gap. One that's full is `no_room`. Nothing sits across its edge. What's in it moves with it.
 - **`in "Payments"`** draws on the board inside a subboard, without opening it. Draw the subboard first, then what's in it in a run of its own: **a run draws on one board**. Deleting a subboard deletes everything on its board.
+- **An `inbox` is for what isn't placed yet**, when things come in faster than you can place them. `in "Unsorted"` puts a shape on top of its one column, which grows to hold it; sort it later ([language.md](reference/language.md#inboxes)).
 
 ```draw
 sticky-note "Refund policy" in "Payments" text: "Within 30 days, to the card that paid"

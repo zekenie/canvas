@@ -42,7 +42,7 @@ struct Drop {
     /// place; a place that goes with them (in one of them, beside one, or on a board one of them, or
     /// a shape in one, owns: `goesWith`); a board the editor can't show, or that's read-only (a locked
     /// subboard's, at any depth); a container that's read-only or too small for the box around them
-    /// (moving in from elsewhere); a place a plugin refuses them (`editor.admits(_:on:into:)`). Cheap: the
+    /// (moving in from elsewhere; one that keeps a line grows with it); a place a plugin refuses them (`editor.admits(_:on:into:)`). Cheap: the
     /// table of contents asks it as a drag moves over its rows, and it lays nothing out.
     ///
     /// `loose`: shapes with no box dragged with them (`Block`), which go onto another board with them, or alone, and in no
@@ -66,7 +66,7 @@ struct Drop {
             if source == place.board, let first = movers.first, let left = Self.outermostLeft(first.id, for: container, in: here, kinds: kinds) {
                 way = .beside(left, within: container)
             } else {
-                guard block.box.width <= room.width, block.box.height <= room.height else { return nil }
+                guard !registry.isRegion(holder) || block.box.width <= room.width && block.box.height <= room.height else { return nil }
                 if let card, there.containers(of: card, containingKinds: kinds).contains(container) {
                     way = .outOf(Self.outermostLeft(card, for: container, in: there, kinds: kinds) ?? card, within: container)
                 } else {
@@ -104,8 +104,11 @@ struct Drop {
         switch way {
         case .into(let container): landing = surroundings.inside(container)
         case .onto: landing = surroundings.next(clearOf: editor.boardArea(of: place.board))
-        case .beside(let left, within: let holder): landing = surroundings.near(left, within: holder)
-        case .outOf(let card, within: let holder): landing = surroundings.near(card, within: holder, clearOf: editor.boardArea(of: place.board))
+        case .beside(let left, within: let holder):
+            landing = holder.flatMap { surroundings.inLine(LineSpot(in: $0, after: left)) } ?? surroundings.near(left, within: holder)
+        case .outOf(let card, within: let holder):
+            landing = holder.flatMap { surroundings.inLine(LineSpot(in: $0, after: card)) }
+                ?? surroundings.near(card, within: holder, clearOf: editor.boardArea(of: place.board))
         }
         guard let landing else { return false }
         let place = place, dropped = dropped, moved = block.ids, kinds = editor.registry.containingKinds

@@ -106,6 +106,7 @@ extension Drawing {
         let order = applyOrder()
         for index in order {
             let item = items[index]
+            if item.shape.size != nil { transaction.givesSize(item.record.id) }
             if let existing = item.existing {
                 // Raised while it can be: before a change that locks it, or after one that unlocks
                 // it. One read-only before and after is as it was (placing refused any real change
@@ -245,7 +246,10 @@ extension Drawing {
             }
             let people = options.exactly?.others(in: transaction.document, registry: registry) ?? []
             let company = people.isEmpty ? [] : options.exactly?.company(in: transaction.document, registry: registry) ?? []
-            for index in order.filter({ !registry.isContainer(items[$0].record) }) + holding {
+            // Those in a line stand there first, so what goes in one of them goes in it where it stands.
+            try standUp(in: &transaction)
+            var lastStood: [ShapeID: ShapeID] = [:]
+            for index in order.filter({ !registry.isContainer(items[$0].record) }) + holding where items[index].slot == nil {
                 let item = items[index]
                 if let existing = item.existing, !item.moves, item.record.box?.size == existing.box?.size { continue }
                 // One that grew where it is (a table given columns) is left to making room, which grows the container
@@ -265,15 +269,26 @@ extension Drawing {
                     // One that takes it no more (locked, or a place that judges what it takes) leaves it to the put-down
                     // below, which refuses in its words.
                     let isLocked = container != transaction.document[id]?.container && container.flatMap { transaction.document[$0] }.map(transaction.isReadOnly) == true
-                    if !isLocked { transaction.setContainer(id, to: container) }
+                    if !isLocked, container != transaction.document[id]?.container {
+                        // In a line, after the last it put there, as they are written; one that's there stays where it stands.
+                        if let container { transaction.stand([id], at: LineSpot(in: container, after: lastStood[container])) } else { transaction.setContainer(id, to: nil) }
+                    }
+                    if let container { lastStood[container] = id }
                     if !isLocked, transaction.document[id]?.container == container {
                         if registry.isContainer(item.record) {
-                            for (shape, delta) in transaction.settle(container: id, leaving: exactly.drawn.union(company)) {
+                            // In a line it covers nothing where it will stand, whatever lies where it was written.
+                            let isInLine = container.flatMap { transaction.document[$0] }.map { registry.contentLine(of: $0) != nil } == true
+                            for (shape, delta) in transaction.settle(container: id, leaving: exactly.drawn.union(company), takingIn: !isInLine) {
                                 nudges[shape] = (nudges[shape] ?? .zero) + delta
                             }
                         }
                         continue
                     }
+                }
+                // One made another size in the line it stands in keeps its place there: put down once the line stands right again.
+                if item.existing != nil, !item.moves, transaction.shapes.lineHolder(of: item.record.id) != nil {
+                    grownInPlace.append(item)
+                    continue
                 }
                 var column: [ShapeItem] = []
                 if item.implied, options.exactly == nil || item.exact == nil, let members = columns[ColumnKey(item)], members.count > 1 {
@@ -523,23 +538,7 @@ extension Drawing {
         let said = transaction.refusalNotes.count, settled = Set([id] + column.map(\.record.id))
         switch transaction.settle(settled) {
         case .refused(let refusing):
-            // The container that refused (a read-only one is the one shape named), the lowest named if several.
-            let container = refusing.compactMap { transaction.document.index(of: $0) }.min().map { transaction.document.shapes[$0] }
-            let named = container.map { self.named($0) } ?? "a container"
-            // A stand-in put beside an end has no placement of its own to change: where it goes is the side of what it's
-            // beside. One its edge places is placed clear as a shape is.
-            let clear = !item.implied ? "place it clear of \(named)"
-                : "name another side for it with \(EdgeKey.from.rawValue): or \(EdgeKey.to.rawValue): to put it clear of \(named)"
-            if let container, transaction.isReadOnly(container) {
-                throw DrawError(item.statement, .readOnly, "\(subject(of: item)) would go in \(named), which is read-only (locked, say)",
-                                hint: "\(clear), or ask the user to unlock it")
-            }
-            // Not a lock: a place that judges what it takes (`registrar.admission`) refused it, in its own words.
-            let words = transaction.refusalNotes.dropFirst(said).joined(separator: " ")
-            let place = container.flatMap { settled.contains($0.id) ? nil : self.named($0) }
-            throw DrawError(item.statement, .cannotContain,
-                            "\(subject(of: item)) isn't taken where it would go\(place.map { ", in \($0)" } ?? "")\(words.isEmpty ? "" : ": \(words)")",
-                            hint: place.map { "place it clear of \($0)" } ?? "place it elsewhere")
+            throw refusal(of: item, by: refusing, settling: settled, since: said, in: transaction)
         case .settled(let moved):
             for (shape, delta) in moved { nudges[shape] = (nudges[shape] ?? .zero) + delta }
             let own = moved[id] ?? .zero
@@ -559,6 +558,28 @@ extension Drawing {
                 warnings.append(DrawWarning(line: item.statement.line, "\(subject(of: item)) was over \(over), so it was nudged \(way)"))
             }
         }
+    }
+
+    /// Why the run is refused, when a container refuses `item` (or the column it's put down with, `settled`) as it's put down.
+    /// `said` is how many refusals the transaction had noted by then.
+    func refusal(of item: ShapeItem, by refusing: Set<ShapeID>, settling settled: Set<ShapeID>, since said: Int, in transaction: Transaction) -> DrawError {
+        // The container that refused (a read-only one is the one shape named), the lowest named if several.
+        let container = refusing.compactMap { transaction.document.index(of: $0) }.min().map { transaction.document.shapes[$0] }
+        let named = container.map { self.named($0) } ?? "a container"
+        // A stand-in put beside an end has no placement of its own to change: where it goes is the side of what it's
+        // beside. One its edge places is placed clear as a shape is.
+        let clear = !item.implied ? "place it clear of \(named)"
+            : "name another side for it with \(EdgeKey.from.rawValue): or \(EdgeKey.to.rawValue): to put it clear of \(named)"
+        if let container, transaction.isReadOnly(container) {
+            return DrawError(item.statement, .readOnly, "\(subject(of: item)) would go in \(named), which is read-only (locked, say)",
+                             hint: "\(clear), or ask the user to unlock it")
+        }
+        // Not a lock: a place that judges what it takes (`registrar.admission`) refused it, in its own words.
+        let words = transaction.refusalNotes.dropFirst(said).joined(separator: " ")
+        let place = container.flatMap { settled.contains($0.id) ? nil : self.named($0) }
+        return DrawError(item.statement, .cannotContain,
+                         "\(subject(of: item)) isn't taken where it would go\(place.map { ", in \($0)" } ?? "")\(words.isEmpty ? "" : ": \(words)")",
+                         hint: place.map { "place it clear of \($0)" } ?? "place it elsewhere")
     }
 
     /// An edge as drawn: the connection, what was done to it, the shapes it joins as the edge is written

@@ -109,6 +109,12 @@ enum CorePoints {
         static var owner: PluginID { .core }
     }
 
+    /// How far above a shape's box something of its own is drawn (`registrar.roomOver`).
+    enum RoomsOver: ExtensionPoint {
+        typealias Contribution = @MainActor (AnyShapeRecord, ShapeContext) -> CGFloat
+        static var owner: PluginID { .core }
+    }
+
     enum OutlineSources: ExtensionPoint {
         typealias Contribution = @MainActor (CanvasEditor) -> Outlines
         static var owner: PluginID { .core }
@@ -418,7 +424,7 @@ struct ServiceRegistration {
 }
 
 /// Installed ahead of every plugin list: the Hand, undo and redo (Edit › Undo and Redo, AppKit's own
-/// items, which text answers first), Insert's first item, a shape of the selection's kind beside it (`.insertBeside`), and
+/// items, which text answers first), Insert's first items, a shape of the selection's kind beside it (`.insertBeside`) and one in it (`.insertInside`), and
 /// zooming, in View (their keys Keyboard gives). Zoom In and
 /// Zoom Out are dimmed at the last stop, Actual Size at 100%, and Zoom to Fit with nothing to fit.
 /// Paging, the commands of Page Up, Page Down, Home and End (Keyboard's keys too), have no menu
@@ -435,6 +441,12 @@ struct CorePlugin: CanvasPlugin {
                           menuTitle: { editor in editor.insertBesideTitle(editor.commandSubject.shapes) },
                           isEnabled: { $0.editor.canInsertBeside($0.shapes) }) { subject in
             subject.editor.insertBeside(subject.shapes)
+        }
+        // And one in the container it is, or is in, where that keeps a line (⌘↩, Keyboard's).
+        registrar.command(.insertInside, title: "New Shape Inside", in: InsertMenu.Shapes.self, placed: .after(.insertBeside), runs: .whenIdle,
+                          menuTitle: { editor in editor.insertInsideTitle(editor.commandSubject.shapes) },
+                          isEnabled: { $0.editor.canInsertInside($0.shapes) }) { subject in
+            subject.editor.insertInside(subject.shapes, at: subject.point)
         }
         registrar.command(.zoomIn, title: "Zoom In", in: ViewMenu.Zoom.self, isEnabled: { $0.editor.zoomInStop != nil }) { subject in
             if let stop = subject.editor.zoomInStop { subject.editor.zoom(toPercent: stop) }

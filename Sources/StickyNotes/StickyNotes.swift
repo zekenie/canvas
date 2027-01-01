@@ -58,6 +58,14 @@ public struct StickyNote: BoxShapeProps {
     public static let minimumSize = CGSize(width: 80, height: 52)
     /// The least it's as tall as, whatever its words: the height it was given, else a new note's.
     var leastHeight: CGFloat { givenHeight ?? Self.defaultSize.height }
+    /// Whether nobody chose its size: a new note's, as a program makes one or a person puts one down, but as much taller as its words need.
+    var isSizeItWasMade: Bool {
+        switch givenHeight {
+        case nil: frame.width == Self.defaultSize.width
+        case Self.placedSize.height: frame.width == Self.placedSize.width
+        default: false
+        }
+    }
 }
 
 extension StickyNote {
@@ -229,6 +237,17 @@ extension StickyNoteDefinition: DerivedProps {
     }
 }
 
+/// In a line (an inbox) a note is as wide as the line and as tall as its words, a line of them at the least, whatever it holds; one
+/// somebody made another size stays that size.
+extension StickyNoteDefinition: FitsLines {
+    func fit(_ note: inout ShapeRecord<StickyNote>, to line: ContentLine) {
+        guard note.props.isSizeItWasMade else { return }
+        note.props.givenHeight = StickyNote.minimumSize.height
+        note.props.frame.size = CGSize(width: line.width, height: StickyNote.minimumSize.height)
+        derive(&note.props)
+    }
+}
+
 /// A note an agent gives words (`canvas draw`) grows with them and makes room below it as it does, as a table given rows does; typing
 /// in one pushes nothing.
 extension StickyNoteDefinition: MakesRoomWhenWritten {}
@@ -258,6 +277,12 @@ extension StickyNoteDefinition: Editable {
     /// The paper as it is laid out; a relationship type's, the capsule.
     func editingFrame(of shape: ShapeRecord<StickyNote>, in context: ShapeContext) -> CGRect? {
         context.frame(of: shape)
+    }
+
+    /// Put down in a container's line (an inbox) and left with no words, no name and no values, it goes: put there with a key, one after
+    /// another, the last is always empty. One that was there before stays, empty or not, and so does one anywhere else.
+    func discardsWhenEditingEnds(_ shape: ShapeRecord<StickyNote>, isNew: Bool, in context: ShapeContext) -> Bool {
+        isNew && shape.isPaper && shape.props.text.isBlank && shape[TitleProperty.self] == nil && context.lineHolder(of: shape.id) != nil
     }
 
     func makeEditingView(for shape: ShapeRecord<StickyNote>, context: EditContext<StickyNote>) -> EditingView {

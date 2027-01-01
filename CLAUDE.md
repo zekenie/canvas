@@ -143,6 +143,7 @@ Each name is a card's, `.claude/rules/NAME.md`, and its text's, `docs/topics/NAM
 - arrows: tldraw's arc arrows, their labels and binding rules
 - subboards: a card that owns a board, its description
 - frames: a region that holds shapes, the Frame tool, and Create Frame
+- inboxes: a column things are put in to be sorted later
 - engineering: the engineering kit
 - github: the GitHub kit, pull requests, stacks, repositories and searches as cards
 - calendars: the Calendar kit, a file for a day, a week or a sprint with its meetings on it

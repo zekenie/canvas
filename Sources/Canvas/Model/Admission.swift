@@ -312,17 +312,36 @@ extension Transaction {
     /// it takes in what it lands on only in the second, once it's fitted, so what it takes in comes into
     /// it as it will be (as `enclose` fits one before it holds anything); with nothing fitted and no
     /// container among it, there's no second. A refusal of either is the answer, the first changing
-    /// nothing. With no plugin that fits, it's `settle(_:)`.
-    mutating func settlePlaced(_ ids: [ShapeID], kindIsOpen: Bool, spot: PlacementSpot? = nil) -> Settlement {
-        guard registry.fitsPlacements else { return settle(ids) }
+    /// nothing. With no plugin that fits, it's `settle(_:)`. With `isDrawn` (put down where it was drawn, not carried there by the
+    /// pointer), a container that goes in a line takes in what it was drawn round there, as it does on the board.
+    mutating func settlePlaced(_ ids: [ShapeID], kindIsOpen: Bool, spot: PlacementSpot? = nil, isDrawn: Bool = false) -> Settlement {
+        guard registry.fitsPlacements else { return takingIn(ids, drawn: isDrawn, after: settle(ids)) }
         let first = settle(ids, takingIn: false)
         guard case .settled(var nudges) = first else { return first }
         let fitted = fit(ids, kindIsOpen: kindIsOpen, spot: spot)
         guard fitted || ids.contains(where: { id in document[id].map { registry.isContainer($0) } ?? false }) else { return first }
-        let again = settle(ids)
+        let again = takingIn(ids, drawn: isDrawn, after: settle(ids))
         guard case .settled(let more) = again else { return again }
         nudges.merge(more) { $0 + $1 }
         return .settled(nudges: nudges)
+    }
+
+    /// What `settlement` came to, once those of `ids` drawn in a line (`isDrawn`) that hold shapes took in what they lie on.
+    private mutating func takingIn(_ ids: [ShapeID], drawn isDrawn: Bool, after settlement: Settlement) -> Settlement {
+        guard isDrawn, !registry.liningKinds.isEmpty, case .settled(var nudges) = settlement else { return settlement }
+        for id in ids where document[id].map({ registry.isContainer($0) }) == true {
+            guard let holder = document[id]?.container.flatMap({ document[$0] }), registry.contentLine(of: holder) != nil else { continue }
+            nudges.merge(settle(container: id)) { $0 + $1 }
+        }
+        return .settled(nudges: nudges)
+    }
+
+    /// `settlePlaced`, at a place in a line (`stand(_:at:)`) in place of where it lies.
+    mutating func standPlaced(_ ids: [ShapeID], at spot: LineSpot, kindIsOpen: Bool) -> Settlement {
+        let settlement = stand(ids, at: spot)
+        guard case .settled = settlement else { return settlement }
+        _ = fit(ids, kindIsOpen: kindIsOpen)
+        return .settled(nudges: [:])
     }
 }
 

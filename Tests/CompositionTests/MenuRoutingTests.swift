@@ -66,7 +66,7 @@ import TestKit
         expect(editor.session == nil)
 
         click(.leftMouseDown, .leftMouseUp, at: CGPoint(x: 190, y: 500), .control)
-        expectEqual(opened.outlines.last, ["New Note", "New Subboard", "New Frame", "New Reference", "—", "Select All"], "on empty canvas, the canvas's own items")
+        expectEqual(opened.outlines.last, ["New Note", "New Subboard", "New Frame", "New Inbox", "New Reference", "—", "Select All"], "on empty canvas, the canvas's own items")
         expectEqual(editor.selectedShapeIDs, [subboard], "shown, the menu took the Control-click: nothing deselected it")
 
         click(.rightMouseDown, .rightMouseUp, at: CGPoint(x: 520, y: 140), [])

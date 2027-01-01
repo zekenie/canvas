@@ -82,6 +82,8 @@ struct ShapeItem {
     /// What `in "F"` names, when F holds shapes on its own board (a frame), as the run starts: the
     /// shape goes within it, and in it.
     var holder: AnyShapeRecord?
+    /// Where it stands, for one that goes in a container's line (`Drawing.layOutLines`): the line places it, not its placements.
+    var slot: LineSlot?
     /// What it stands for, as a message names it (a title in quotes, or an id as written), when it's a stand-in the run
     /// makes for an edge's end that's on another board (`Drawing.addStandIn`): the shape has no title or statement of its own,
     /// so its messages say what it's for.
@@ -256,6 +258,8 @@ struct Drawing {
     private var rowDeleteLines: [PartAddress: Int] = [:]
     /// The shapes `delete "X"` removes (their connections aside).
     private(set) var deletedShapes: Set<ShapeID> = []
+    /// Where the containers whose lines the script changes, and what it doesn't move in them, end up: those that stay where they are.
+    var lined: [ShapeID: CGRect] = [:]
     /// The boards the deleted shapes own, worked out once for the shapes deleted so far (a name asks it once each).
     let takenBoards = TakenBoards()
     /// Everything the deletes remove.
@@ -505,14 +509,18 @@ struct Drawing {
         let base = namesBeyond?.shapeContext ?? target.shapes
         let connections = provisionalConnections()
         let context = base.layingOut(with: items.map { withoutRowsDeleted($0.record) } + losingRows() + connections, removing: deleted)
-        for index in items.indices {
-            var sized = withoutRowsDeleted(items[index].record)
-            sized.box = CGRect(origin: items[index].existing?.box?.origin ?? .zero, size: items[index].size)
-            let frame = context.frame(of: sized)
-            items[index].room = frame?.size ?? items[index].size
-            items[index].roomOffset = frame.map { CGPoint(x: $0.minX - sized.box!.minX, y: $0.minY - sized.box!.minY) } ?? .zero
-        }
+        for index in items.indices { giveRoom(index, reading: context) }
         showCards()
+        layOutLines(reading: context)
+    }
+
+    /// The room one shape takes, laid out at the size it is (`ShapeItem.room`, `roomOffset`).
+    mutating func giveRoom(_ index: Int, reading context: ShapeContext) {
+        var sized = withoutRowsDeleted(items[index].record)
+        sized.box = CGRect(origin: items[index].existing?.box?.origin ?? .zero, size: items[index].size)
+        let frame = context.frame(of: sized)
+        items[index].room = frame?.size ?? items[index].size
+        items[index].roomOffset = frame.map { CGPoint(x: $0.minX - sized.box!.minX, y: $0.minY - sized.box!.minY) } ?? .zero
     }
 
     /// The shapes the run only deletes rows of (no statement writes them), as it leaves them.

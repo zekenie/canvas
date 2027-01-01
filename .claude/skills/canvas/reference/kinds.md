@@ -138,6 +138,29 @@ Called Search, placed by the Search tool
 
 **via**: `reference` (needs `public`) can stand for it
 
+## `inbox`
+
+Called Inbox, placed by the Inbox tool
+
+- **size**: `300x110`
+- **smallest**: `300x110`; a `size:` under it is refused
+- **holds**: `shapes`; `in "X"` names it
+- **named**: `named`
+
+| attribute | takes |
+|---|---|
+| `asks` | text |
+| `color` | text (a color's name or #RRGGBB) |
+| `fieldValues` | JSON {…} |
+| `formulas` | JSON {…} (a formula for each value; on a type, for every shape of it) |
+| `is` | JSON [text] (<Title> of a type or shape) |
+| `locked` | true\|false |
+| `private` | true\|false |
+
+**edges**: none
+
+**via**: `reference` (needs `public`) can stand for it
+
 ## `prompt-card`
 
 Called Prompt, placed by the Prompt tool

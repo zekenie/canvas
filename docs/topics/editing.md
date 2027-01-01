@@ -50,7 +50,9 @@ In the guide, `docs/plugin-system.md`: [Capabilities](../plugin-system.md#capabi
   Where its kind says it's read there (`Editable.opensToRead(_:at:in:)`, false by default; `editor.opensToRead(_:at:)`) it opens all the same, by the same
   clicks, no try to change it, and stays open as the board changes: its view is one that writes nothing, for words to be selected and copied (an answer
   on a locked prompt: [prompts](prompts.md#an-answer-typed-in)).
-  Two `Editable` hooks shape the end of a session: `discardsWhenEditingEnds(_:)` (default false),
+  Two `Editable` hooks shape the end of a session: `discardsWhenEditingEnds(_:)` (default false; `discardsWhenEditingEnds(_:isNew:in:)` where it goes by what is
+  round the shape and whether it was put down in the step the session is of, `UndoHistory.isMaking(_:)`: a note put down in a container that keeps a line and
+  left with no words, no name and no values goes, and one that was there before, or is on open ground, stays),
   asked by `endEditing` after the view has saved and before the step closes, deletes the shape inside the open editing step so a shape placed and left empty
   nets to nothing (no step), and is not asked when an undo, redo, command, draw (`endEditing(discarding: false)`),
   board switch or file put in place ends the session, nor while any action is under way (`UndoHistory.isInAction`): that action owns the step;
@@ -142,6 +144,7 @@ In the guide, `docs/plugin-system.md`: [Capabilities](../plugin-system.md#capabi
   Its corners are crisp (`PaperStyle.cornerRadius`, 1.5, the outline's too), its foot lifts off the board, and a faint light falls on it from the top.
   Its words are in the biggest of six set sizes that fits the box, none broken across lines (`NoteLetters.fitting`: 30, 26, 22, 19 and 17 points, medium,
   the three biggest only while they fill at most 0.8 of the height, then a card's 16): a few steps and not any size, so a board of notes stays calm.
+  An empty note's are the biggest a line of fits, so its caret is as tall as its first letter's: in a note a line tall (an inbox's), a card's 16.
   What is held whole is what a line can't break in, so a word's own comma or exclamation mark never goes to the next line alone.
   How big they are is only drawn: a note's height is worked out at 16 points (`fittedHeight`), so no stored value says it and no note grows for it.
   The fit reads the names its mentions show now, so the note says `mentionLayout { $0.props.text }` and a rename fits it again;
@@ -187,6 +190,10 @@ In the guide, `docs/plugin-system.md`: [Capabilities](../plugin-system.md#capabi
   With pills, each pill's frame in the editor (TextKit 2's frame for its attachment) equals the canvas's (`editor.mentionPills(of:)`),
   and every pixel off the pills is held to anti-aliasing; at a whole number of pixels to a point the lines start alike and the pills' pixels are within a
   quarter, while at 60% string drawing draws a pill part way into a pixel and TextKit 2 on the nearest, a pixel apart.
+  A note that comes into a container that keeps a line (`FitsLines`: an [inbox](inboxes.md)), put down, dragged, pasted or drawn there,
+  is the line's width and as tall as its words, one line of them at the least (52, `StickyNote.minimumSize`), and grows as it's typed in.
+  Only one that is a size it was made at, which nobody chose (`StickyNote.isSizeItWasMade`: 260 wide and given no height, or 220 wide and given 220,
+  however tall its words made it): one resized by hand, or by `size:`, stays as it is. Taken out, a note keeps the size it had in the line.
 - StickyNotesTests' `coloredNoteTests` (`PaperTests.swift`): a plain note the built-in yellow's paper (equal to `NoteStyle.color`),
   a named color and a hex value their paper in full, at 30% and in the dark, `setColor(nil)` and its undo,
   a type's note white whatever its color and its color's paper again after Remove Type, the editing view over the paper, a name the file lacks yellow,

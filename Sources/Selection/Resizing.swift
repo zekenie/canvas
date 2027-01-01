@@ -255,6 +255,9 @@ final class ResizingSession {
     private let adjuster: (any ResizeAdjuster)?
     /// The ways its kind gives it a size (`CustomSizing.resizedAxes`).
     private let axes: SizeAxes
+    /// The containers that grow with it as it's dragged, each keeping a line, out from the one it stands in, and their boxes as the
+    /// drag began.
+    private let growing: [(id: ShapeID, box: CGRect)]
     /// The last drag event's pointer, to resize again from when held keys change.
     private var last: Pointer?
 
@@ -270,15 +273,18 @@ final class ResizingSession {
         start = box
         before = record
         axes = editor.registry.resizedAxes(of: record)
+        let context = editor.shapeContext
+        growing = sequence(first: shapeID) { context.lineHolder(of: $0) }.dropFirst().compactMap { id in editor.document[id]?.box.map { (id, $0) } }
         self.minimum = minimum
         self.room = room
         adjuster = editor.resizeAdjuster(for: ResizeStart(id: shapeID, box: box, minimum: minimum, room: room))
     }
 
     /// Where a box may reach as it's resized, for a shape in a container: inside its container's edge, or as far as
-    /// `box` already does. Nil on its board directly.
+    /// `box` already does. Nil on its board directly, and in a container that keeps a line, which is as big as what's in it.
     static func room(for record: AnyShapeRecord, box: CGRect, in editor: CanvasEditor) -> CGRect? {
         let gap = Settlement.gap
+        guard editor.shapeContext.lineHolder(of: record.id) == nil else { return nil }
         return editor.registry.container(of: record, in: editor.document).flatMap { editor.document[$0] }.flatMap(editor.registry.contentRoom)
             .map { $0.insetBy(dx: gap, dy: gap).union(box) }
     }
@@ -325,11 +331,12 @@ extension ResizingSession: Session {
     /// The release: the box takes the size the pointer gives it there (as the adjuster puts it), and
     /// then, for a container, what it now reaches or lets go of settles in or out of it and glides
     /// there, the last of the press's step. A shape that makes room as it grows and is taller for it (a table made narrower,
-    /// its rules on more lines) makes it now, once, for how it was as the drag began.
+    /// its rules on more lines) makes it now, once, for how it was as the drag began, and so does a container that grew with it.
     func end(_ pointer: Pointer, in editor: CanvasEditor) {
         resize(to: pointer, in: editor)
         editor.glide(editor.transact("Resize") {
             $0.restedAs(start, for: shapeID)
+            for (id, box) in growing { $0.restedAs(box, for: id) }
             return $0.settle(container: shapeID)
         })
     }

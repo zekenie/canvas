@@ -243,6 +243,24 @@ let hub = ("Hub", rect(0, 0, 200, 100))
             expectEqual(error.hint, #"place it against "Z", or against a shape in it"#)
         }
     },
+    test("a shape that holds others in a line (isRegion false) is no zone, though it holds what a box is placed against; and one for what goes in something it holds") {
+        // Z holds A and the frame F, which holds B; N is as big as A.
+        let z = rect(0, 0, 1000, 1000), a = rect(100, 100, 200, 100), f = rect(100, 300, 700, 600), b = rect(140, 340, 200, 100)
+        let placed = { (target: Int, isRegion: Bool, holder: LayoutProblem.Holder?) in
+            let obstacles = [z, f, a, b].enumerated().map { LayoutProblem.Obstacle(id: $0.offset, rect: $0.element, isRegion: isRegion || $0.offset != 0) }
+            return try LayoutProblem(free: [LayoutProblem.Free(line: 1, name: "\"N\"", size: CGSize(width: 200, height: 100),
+                                                               clauses: [LayoutProblem.ResolvedClause(shape(#"card right of "A""#).clauses[0], refs: [.fixed(target)])],
+                                                               holder: holder)],
+                                     fixed: [z, f, a, b].enumerated().map { LayoutProblem.Fixed(rect: $0.element, obstacle: $0.offset) },
+                                     obstacles: { area in obstacles.filter { $0.rect.intersects(area) } }, name: { _ in "" }).solve()
+        }
+        expectRect(try placed(2, true, nil).rects[0], rect(380, 100, 200, 100))
+        let clear = try placed(2, false, nil)
+        expect(clear.rects[0].minX > 1000, "past its edge: \(clear.rects[0])")
+        expectEqual(clear.zones[0], [])
+        let within = try placed(3, false, LayoutProblem.Holder(.fixed(1), written: #"in "F""#))
+        expectRect(within.rects[0], rect(420, 340, 200, 100))
+    },
     test("held (in), a box that crosses its holder's edge only on the axis a lone direction centers it on slides along it, keeping its side, and says so; one that does not fit, or has another say on that axis, is no_room") {
         // F (0, 0, 800 × 600) holds N; B is in it, at its top-left inset, 100 × 100: N right of B is centered on B's middle (y 90).
         let f = rect(0, 0, 800, 600), b = rect(40, 40, 100, 100), c = rect(300, 400, 100, 40)

@@ -297,6 +297,7 @@ In the guide: [the Prompt kit](../plugin-system.md#the-prompt-kit).
   a pick closes the braces and puts the note in the row.
   A name just closed that two notes are as near by keeps the list open with those two, and the pick keeps the name as it was typed.
   ⌘↩ runs from the editor; leaving it never does (`commitsOnLeaving` false), and ⌘↩ with no words stays in them.
+  On the canvas ⌘↩ is one shortcut with the core's New (kind) Inside: a prompt or a skill selected runs, in an [inbox](inboxes.md) too.
 - **A row** opens a list of cards (`PromptPickView`, `@`'s candidates) or a menu; each pick is a step.
   `@` on an empty row of cards opens its list. A card with a detail of its own (a pull request's title) is called by it in the row and found by it.
   The list is one panel, its field over its rows (`CaretListPane`), under the whole of its row and as wide as the card is shown (260 points at the least),

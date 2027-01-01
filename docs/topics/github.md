@@ -257,6 +257,7 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
 - The chip on its corner says "2 more", and a press adds them; the panel's row says what it asks and stops it.
 - **One add** (`GitHubGroups.add`) is behind the chip, the group's menu and `canvas github add`: ten at most, in one step, in the first hole that fits with
   the cards' own spacing (`GroupLayout`), else below, the group growing.
+  In a container that keeps a line (an inbox) they stand first, in the order asked for (`transaction.stand(_:at:)`).
   What the file has already is left where it is and told.
   A pull request asked for with the stack that holds it is that one card, and so is a stack asked for by two of its rows.
 - **What's taken off is remembered** (`github-removed`, a file value, in the deleting step), so no group asks for it again and an agent reads it as

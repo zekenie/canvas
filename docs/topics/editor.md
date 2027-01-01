@@ -271,6 +271,10 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   else the tool a plugin claimed (`registrar.insertsBesideByDefault(tool)`, `CorePoints.InsertBesideByDefault`, at most one claim, which must place a shape,
   the report's `insert beside by default tool`: StickyNotes' Note, so nothing selected, an arrow, which no tool places, or mixed kinds still make a note); nil,
   and the command dimmed and its key passing, with neither.
+  Insert inside (`CanvasCommand.insertInside`, the core's, after it, `.whenIdle`, `editor.insertInside(shapes)`): the claimed tool's shape, a note,
+  first in the container the shapes all are, or are in, that keeps a line ([containers](containers.md)); dimmed, its key passing, for any others.
+  It is `insert(tool, at: LineSpot(in: container))`, which puts a tool's shape at any place of a line, as `insert(tool, at: point)` does at a point.
+  Titled for what it will do (`insertInsideTitle(_:)`: "New Note in Inbox", "New Shape Inside" where there is none).
   A plugin that makes shapes that belong together, and has no region of its own for them, puts one round them with the tool a plugin claimed
   (`registrar.enclosesByDefault(tool)`, `CorePoints.EncloseByDefault`, at most one claim, which must place a kind that holds shapes,
   the report's `enclose by default tool`: Frames' Frame; read with `registry.enclosesByDefault` and `placement(forTool:)`,
@@ -653,7 +657,8 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   as where that spot is out of the container the shape is in, which it is fitted to.
   A shape any answer changed is settled again, since it may be laid out another size, the nudges of both glided (`Transaction.settlePlaced`, internal: settle,
   `fit`, settle; a refusal of either is the answer); a container placed takes in what it lands on only in the second settle (`settle(_:takingIn:)`),
-  once fitted, so what it takes in is judged against it as fitted (the Frame tool's drag, Insert and a double-click agree with Create Frame).
+  once fitted, so what it takes in is judged against it as fitted (the Frame tool's drag, Insert and a double-click agree with Create Frame);
+  one drawn with a tool (`isDrawn`) takes in what it was drawn round in a container that keeps a line too.
   The paths: `place(_:at:)` and `place(_:in:)` with no press (in their `transactWhole`, so a refusal still gives the placement up),
   a press's release (`PlacingSession.end`, its shapes new there, `Transaction.placing`, as admission is told), `placeAtKeyboard`, Insert (`insert(_:beside:)`,
   its `mapping` keeping the flag), shapes placed later by a press or Return (`putPending`, always closed), and `place(_:around:)`'s new container,

@@ -505,6 +505,9 @@ public struct KeyboardPlugin: ListedPlugin {
         // ⇧↩ puts a shape of the selection's kind down beside it (the core's Insert › New (kind) Beside), whichever
         // kind that is; a plugin claims the tool for a selection that is no one kind (StickyNotes' Note).
         registrar.shortcut(KeyChord(KeyChord.return.key, .shift), forCommand: .insertBeside)
+        // ⌘↩ puts one in the container it is, or is in, that keeps a line (an inbox). A kind that does something of its own on ⌘↩ (a prompt
+        // runs) joins the key, and comes first.
+        registrar.shortcut(KeyChord(KeyChord.return.key, .command), forCommand: .insertInside)
         registrar.shortcut(KeyChord("=", .command), forCommand: .zoomIn, repeats: true)
         registrar.shortcut(KeyChord("-", .command), forCommand: .zoomOut, repeats: true)
         registrar.shortcut("=", forCommand: .zoomIn, repeats: true)

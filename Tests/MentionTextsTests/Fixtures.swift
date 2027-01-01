@@ -43,14 +43,14 @@ extension FolderDefinition: ShapeDefinition {
 
 /// A folder's rows, the same in every folder: two trays, and a route that stands alone (as an endpoint's row does).
 enum FolderRows {
-    static let inbox = PartID(UUID(uuidString: "00000000-0000-4000-9000-0000000F0001")!)
+    static let mailbox = PartID(UUID(uuidString: "00000000-0000-4000-9000-0000000F0001")!)
     static let outTray = PartID(UUID(uuidString: "00000000-0000-4000-9000-0000000F0002")!)
     static let route = PartID(UUID(uuidString: "00000000-0000-4000-9000-0000000F0003")!)
 }
 
 extension FolderDefinition: PartedShape {
     func parts(of shape: ShapeRecord<Folder>) -> [PartName] {
-        [PartName(id: FolderRows.inbox, name: "inbox", kindWord: "Tray"), PartName(id: FolderRows.outTray, name: "out tray", kindWord: "Tray"),
+        [PartName(id: FolderRows.mailbox, name: "mailbox", kindWord: "Tray"), PartName(id: FolderRows.outTray, name: "out tray", kindWord: "Tray"),
          PartName(id: FolderRows.route, name: "POST /mail", kindWord: "Route", standsAlone: true)]
     }
 }

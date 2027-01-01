@@ -671,6 +671,9 @@ public final class UndoHistory {
         actionEnded()
     }
 
+    /// Whether the action under way put `id` on the board, so editing it now is part of making it.
+    func isMaking(_ id: ShapeID) -> Bool { depth > 0 && open?.builder.adds(id) == true }
+
     func editingBegan(stepName: String? = nil) {
         isEditing = true
         editingName = stepName

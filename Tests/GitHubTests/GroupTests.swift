@@ -298,6 +298,19 @@ private func expectOneStep(_ board: EditorHarness, _ name: String, before: Canva
         expectEqual(added.made.map { board.frame(of: $0.card).origin },
                     [CGPoint(x: 20, y: 41), CGPoint(x: 394, y: 41), CGPoint(x: 20, y: 41 + 121 + 14 + 27)])
     },
+    test("cards added together to a container that keeps a line stand first in it, in the order asked for, and nothing under it is pushed further than it grew") {
+        let desk = GroupDesk()
+        desk.there(desk.asked("acme/shop#1", days: 3), desk.asked("acme/shop#2", days: 2), desk.asked("acme/shop#3", days: 1))
+        desk.plate(asked: ["acme/shop#1", "acme/shop#2", "acme/shop#3"])
+        let board = try desk.open(), column = board.put(Ladder(at: CGPoint(x: 100, y: 100))), old = board.put(Box(CGRect(x: 900, y: 900, width: 100, height: 40)))
+        board.editor.put([old], in: column)
+        let foot = board.frame(of: column).maxY, below = board.put(Box(CGRect(x: 100, y: foot + 40, width: 100, height: 40)))
+        desk.pass()
+        let added = try board.groups.add(["acme/shop#1", "acme/shop#2", "acme/shop#3"].map { .pull(name($0)) }, to: column)
+        expectEqual(board.editor.shapeContext.line(in: column)?.ids, added.made.map(\.card) + [old])
+        expectEqual(board.frame(of: below).minY, board.frame(of: column).maxY + 40)
+        expectEqual(board.editor.undoHistory.undoName, "Add from GitHub")
+    },
     test("the question is kept to what it can be, and clearing it in the panel's step is one undo") {
         let desk = GroupDesk()
         let board = try desk.open()

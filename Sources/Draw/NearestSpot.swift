@@ -102,7 +102,7 @@ private struct NearestSpots {
             let rect = holder.rect, inner = registry.contentRoom(of: shapes[holder.id]) ?? rect
             let margin = min(target.minX - inner.minX, target.minY - inner.minY, inner.maxX - target.maxX, inner.maxY - target.maxY)
             let inset = min(Self.across, max(Surroundings.leastInset, margin)), room = inner.insetBy(dx: inset, dy: inset)
-            return Holder(id: holder.id, shape: shapes[holder.id].id, rect: rect, room: room.isNull || reading.isReadOnly(shapes[holder.id]) ? nil : room)
+            return Holder(id: holder.id, shape: shapes[holder.id].id, rect: rect, room: room.isNull || !holder.isRegion || reading.isReadOnly(shapes[holder.id]) ? nil : room)
         }
     }
 

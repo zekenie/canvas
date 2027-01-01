@@ -84,6 +84,9 @@ In the guide, `docs/plugin-system.md`: [Adornments](../plugin-system.md#adornmen
   pure: 27 view points for the row, 31 for it over a tab, 8 for the corner, 0 for none, text left out for want of room counting for nothing),
   asked of any record, on a board or not, and keeping nothing for it (`AdornmentState.laidOut(_:keeping:)`):
   `canvas measure`'s `above` ([command line](command-line.md)).
+  The same number is what Adornments gives a container that keeps a line (`registrar.roomOver`, [containers](containers.md)),
+  so a title's pill is clear of what stands over it there.
+  `adornmentsDidChange(for:)` has that room looked at again (`roomOverDidChange`), as a constraint's funnel is known only once its step is committed.
   Debug builds count the shapes whose labels are kept (`adornmentsKept`, those with none too), those that show something,
   their faces made (`adornmentFacesKept`), and the faces made (`adornmentFacesMade`).
 

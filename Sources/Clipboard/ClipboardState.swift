@@ -206,11 +206,11 @@ final class ClipboardState {
     /// Puts copies of the copyable shapes of `ids` on the board as a paste puts them, without the
     /// pasteboard (it is not touched), selected, `offset` from where they are, in one step,
     /// "Duplicate". Returns the copies, back to front (those not in another copy's container); none
-    /// for nothing that can be copied, or a container that takes nothing.
+    /// for nothing that can be copied, or a container that takes nothing. `carried`: a drag takes them from there.
     @discardableResult
-    func duplicate(_ ids: [ShapeID], offset: CGPoint) -> [ShapeID] {
+    func duplicate(_ ids: [ShapeID], offset: CGPoint, carried: Bool) -> [ShapeID] {
         guard let gathered = gather(ids) else { return [] }
-        return place(gathered.file, source: .copied, named: "Duplicate", at: nil, offsetBy: offset)
+        return place(gathered.file, source: .copied, named: "Duplicate", at: nil, offsetBy: offset, carried: carried)
     }
 
     /// Puts copies of the copyable shapes of `ids` on the pasteboard, in place of what was there.
@@ -510,10 +510,11 @@ final class ClipboardState {
 
     /// Puts `file`'s shapes down, as `paste` describes: centered on `point`, else where they were copied from
     /// if in view, else centered in the view; or, with `fixed` (a duplicate's), settled where they are and then
-    /// moved by it.
+    /// moved by it; `carried`, a drag is about to take them, so in a line they stay where they are put (`Transaction.willCarry`).
     /// Returns the selected copies.
     @discardableResult
-    private func place(_ file: CanvasFile, source: PasteSource, named name: String, at point: CGPoint?, offsetBy fixed: CGPoint?) -> [ShapeID] {
+    private func place(_ file: CanvasFile, source: PasteSource, named name: String, at point: CGPoint?, offsetBy fixed: CGPoint?,
+                       carried isCarried: Bool = false) -> [ShapeID] {
         let shapes = Array(file.root.shapes)
         guard !shapes.isEmpty else { return [] }
         editor.endEditing()
@@ -533,7 +534,9 @@ final class ClipboardState {
                 transaction.insert(pasted(record, as: ids[record.id]!, renaming: ids, groups: groups, copy: source != .read),
                                    contents: pastedBoards(under: record.id, in: file, renaming: ids, copies: source != .read))
             }
+            for record in shapes where stoodInLine(record, in: file) { transaction.givesSize(ids[record.id]!) }
             let placed = shapes.compactMap { ids[$0.id] }.filter { transaction.document[$0] != nil }
+            if isCarried { transaction.willCarry(placed) }
             let centered = point.flatMap { point in transaction.shapes.bounds(of: placed).map { point - $0.center } }
             // A paste moves what it puts down before it settles it; a duplicate settles it where it is (a
             // container's copy lies over its original and doesn't take it in, the copies go in the
@@ -552,6 +555,13 @@ final class ClipboardState {
         editor.selectedShapeIDs = pasting.selected
         editor.glide(pasting.nudges)
         return pasting.selected
+    }
+
+    /// Whether a shape on its way down was in a container's line, one that came with it in `file` or the one its original stands in: it
+    /// is the size it was there, so the line it goes in, as it comes, has none to give it (`FitsLines`).
+    private func stoodInLine(_ record: AnyShapeRecord, in file: CanvasFile) -> Bool {
+        if let holder = record.container.flatMap({ file.root[$0] }) { return editor.registry.contentLine(of: holder) != nil }
+        return editor.shapeContext.lineHolder(of: record.id) != nil
     }
 
     /// `record` under `id`: under its own, the shape itself, moved; under a new one, a copy, naming
@@ -666,11 +676,11 @@ extension CanvasEditor {
 
     /// Copies the shapes of `ids` that can be copied on the board, selected, `offset` (world units) from
     /// where they are, in one step, "Duplicate", and returns the copies. The pasteboard is not touched.
-    /// Allowed mid-gesture, for a drag with ⌥ that carries copies; none for a board that takes nothing.
+    /// Allowed mid-gesture, for a drag with ⌥ that carries copies (`carried`); none for a board that takes nothing.
     @discardableResult
-    public func duplicate(_ ids: [ShapeID], offsetBy offset: CGPoint = .zero) -> [ShapeID] {
+    public func duplicate(_ ids: [ShapeID], offsetBy offset: CGPoint = .zero, carried: Bool = false) -> [ShapeID] {
         guard !isBoardReadOnly else { return [] }
-        return clipboard?.duplicate(ids, offset: offset) ?? []
+        return clipboard?.duplicate(ids, offset: offset, carried: carried) ?? []
     }
 
     /// ⌘C: puts copies of the selected shapes that can be copied on the pasteboard.

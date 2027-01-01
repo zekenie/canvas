@@ -609,7 +609,7 @@ struct NotePill: Hashable, Sendable {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), pasteboard: pasteboard, model: ScriptedLanguageModel())
         let (window, canvas) = windowed(editor)
         let arrow = CGPoint(x: 190, y: 300), card = CGPoint(x: 520, y: 140), empty = CGPoint(x: 190, y: 500)
-        let new = ["New Note", "New Subboard", "New Frame", "New Reference"]
+        let new = ["New Note", "New Subboard", "New Frame", "New Inbox", "New Reference"]
         expectEqual(try require(canvas.menu(for: window.mouse(.rightMouseDown, at: empty, time: 0.5))).outline, new, "an empty board")
         editor.add(Arrow(start: .free(CGPoint(x: 40, y: 300)), end: .free(CGPoint(x: 340, y: 300))))
         let subboard = editor.add(Subboard(frame: CGRect(x: 400, y: 40, width: 240, height: 160)), title: "Ship")

@@ -505,7 +505,9 @@ final class ShapeMenu: NSMenu, NSMenuDelegate {
 
 /// The menu bar: as any, but an item whose key is an arrow key (Go › Enclosing Board, ⌘↑, and Open
 /// Selection, ⌘↓) leaves that key to the key window while it's disabled, as it is while text has the keyboard,
-/// so the text moves its caret with it. (AppKit's menus take a disabled item's key, and beep.) And
+/// so the text moves its caret with it. (AppKit's menus take a disabled item's key, and beep.)
+/// ⌘↩ (Insert › New Note in Inbox) it never takes: the canvas, asked first, answers it where it does
+/// something, and wherever else the keyboard is (text, a list, a box of the panel) ⌘↩ finishes. And
 /// an item whose key types (View › Zoom to Fit, ⇧1, and Zoom to Selection, ⇧2; Arrange › Bring to Front,
 /// `]`, and the rest: no ⌘, so ⇧, ⌥ or nothing held with the key, ⌃ too) never takes it from text,
 /// where it types ("!" on a US keyboard, a quote for ⌥]), and from a control of the panel (a checkbox), whose key it
@@ -520,6 +522,8 @@ final class ShapeMenu: NSMenu, NSMenuDelegate {
 /// not Find's ⌘F).
 final class MenuBar: NSMenu {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.type == .keyDown, event.modifierFlags.intersection(Self.keyModifiers) == .command,
+           ["\r", "\u{3}"].contains(event.charactersIgnoringModifiers) { return false }
         if event.type == .keyDown, let item = arrowItem(for: event, in: self) {
             item.menu?.update()
             if !item.isEnabled { return false }

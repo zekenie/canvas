@@ -168,7 +168,7 @@ public struct ClipboardPlugin: OutwardPlugin {
                           isEnabled: { $0.editor.canPasteAsNote }) { $0.editor.pasteAsNote() }
         registrar.command(.duplicate, title: "Duplicate", in: EditMenu.CutCopyPaste.self, placed: .after(.pasteAsNote), shortcut: KeyChord("d", .command), runs: .whenIdle,
                           isEnabled: { !$0.editor.isBoardReadOnly && $0.editor.canCopy($0.shapes) }) { $0.editor.duplicateBeside($0.shapes) }
-        registrar.copiesOnDrag { editor, ids in editor.duplicate(ids) }
+        registrar.copiesOnDrag { editor, ids in editor.duplicate(ids, carried: true) }
         // In every context menu, on shapes and on empty canvas, while the command can act on the menu's
         // shapes (and its click, for Paste); the selection's menu leaves them out, as the menu bar has them.
         registrar.contextMenuForCanvas {

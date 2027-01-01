@@ -70,11 +70,11 @@ private let discTool = ToolID(placing: Disc.kind)
 private let cardTool = ToolID(placing: Card.kind)
 
 @MainActor let insertTests = Suite("Insert", [
-    test("every tool that places a shape has an item in Insert, titled as the tool, in plugin order, after the core's New Shape Beside; a tool that places nothing has none") {
+    test("every tool that places a shape has an item in Insert, titled as the tool, in plugin order, after the core's New Shape Beside and Inside; a tool that places nothing has none") {
         let h = try harness()
         let items = h.editor.registry.menuBarCommands.filter { $0.menu == "Insert" }
-        expectEqual(items.map(\.command), [.insertBeside, .insert(cardTool), .insert(discTool)])
-        expectEqual(items.map(\.title), ["New Shape Beside", "Card", "Disc"])
+        expectEqual(items.map(\.command), [.insertBeside, .insertInside, .insert(cardTool), .insert(discTool)])
+        expectEqual(items.map(\.title), ["New Shape Beside", "New Shape Inside", "Card", "Disc"])
         expect(!h.editor.registry.claims(.insert(.hand)), "the Hand places nothing")
         expect(h.editor.registry.report.contains("command insert:disc in InsertMenu.Shapes"), h.editor.registry.report)
         expect(h.editor.registry.report.contains("made beside → disc"), h.editor.registry.report)

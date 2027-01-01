@@ -81,7 +81,7 @@ final class GroupDesk {
     func plugins() -> [any CanvasPlugin] {
         [KeyboardPlugin(), SelectionPlugin(), TopologyPlugin(), QueriesPlugin(), FixturesPlugin(), DrawPlugin(), DrawingsPlugin(), AdornmentsPlugin(), DetailPanelPlugin(),
          AutomationPlugin(), ContextMenusPlugin(), ClipboardPlugin(pasteboard: pasteboard), SlashCommandsPlugin(), TableOfContentsPlugin(), TitlesPlugin(), TitleNamesPlugin(),
-         MentionsPlugin(), PortsPlugin(), BoardsPlugin(), LinksPlugin(), JotsPlugin(), CorralsPlugin(), TilesPlugin(),
+         MentionsPlugin(), PortsPlugin(), BoardsPlugin(), LinksPlugin(), JotsPlugin(), CorralsPlugin(), LaddersPlugin(), TilesPlugin(),
          SchedulingPlugin(), GitHubPullRequestsPlugin(), GitHubStacksPlugin(), GitHubRepositoriesPlugin(), GitHubSearchesPlugin(),
          GitHubPlugin(hub: hub, open: { _ in }), GitHubValuesPlugin(), FreezingPlugin(log: RefusalLog())]
     }

@@ -17,6 +17,8 @@ final class ObstacleIndex {
         /// Its place in the document: what the layout calls it.
         let id: Int
         let rect: CGRect
+        /// Whether a shape may be put down on it (`Registry.isRegion`).
+        let isRegion: Bool
     }
 
     /// In paint order: each one's place here is its place in `grid.obstacles`.
@@ -30,10 +32,10 @@ final class ObstacleIndex {
         var entries: [Entry] = []
         for record in shapes where !excluded.contains(record.id) {
             guard let rect = resized[record.id] ?? context.solidBounds(of: record.id), let id = document.index(of: record.id) else { continue }
-            entries.append(Entry(record: record, id: id, rect: rect))
+            entries.append(Entry(record: record, id: id, rect: rect, isRegion: context.registry.isRegion(record)))
         }
         self.entries = entries
-        grid = ObstacleGrid(entries.map { LayoutProblem.Obstacle(id: $0.id, rect: $0.rect) })
+        grid = ObstacleGrid(entries.map { LayoutProblem.Obstacle(id: $0.id, rect: $0.rect, isRegion: $0.isRegion) })
     }
 
     /// All of them together; nil with none.

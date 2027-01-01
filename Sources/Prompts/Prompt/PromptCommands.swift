@@ -84,10 +84,12 @@ extension PluginRegistrar {
     /// What a prompt that's on a board does, the kit on or off.
     mutating func promptKeys() {
         // Over a turn, the menu's is that turn's.
-        command(.runPrompts, title: PromptCommandStyle.run, shortcut: KeyChord(KeyChord.return.key, .command), runs: .whenIdle,
+        command(.runPrompts, title: PromptCommandStyle.run, runs: .whenIdle,
                 isEnabled: { subject in !subject.prompts.isEmpty && subject.turn == nil }) { subject in
             subject.editor.promptParts?.runs?.run(subject.prompts)
         }
+        // ⌘↩ is the core's New Shape Inside: on a prompt, whatever it's in, it runs it.
+        shortcut(KeyChord(KeyChord.return.key, .command), PromptCommandStyle.run, joining: [.runPrompts])
         // Tab goes on from a row to the next, and past the last to the next shape; ⇧Tab before the first goes back into the words.
         for (command, chord, step, title) in [(CanvasCommand.nextPromptRow, KeyChord.tab, 1, "Next Row"),
                                               (.previousPromptRow, KeyChord(KeyChord.tab.key, .shift), -1, "Previous Row")] {

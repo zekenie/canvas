@@ -1,4 +1,4 @@
-import CoreGraphics
+import AppKit
 import Geometry
 
 /// Every shape in `ids` follows the pointer from where it was when the drag began, in one
@@ -74,6 +74,9 @@ public final class TranslatingSession {
     private var sites: [ShapeID]?
     /// The container outlined as the hint (`editor.hintedShapeID`).
     private var hinted: ShapeID?
+    /// Where in the hinted container's line what's dragged would stand (`ShapeContaining.contentLine`), as the mark drawn there: its
+    /// ends, in world units. Nil where that keeps no line.
+    @_spi(Host) public private(set) var mark: (from: CGPoint, to: CGPoint)?
     /// Whether what moves is a placement's, new to the file (`PlacingSession`): it leaves no place, as
     /// what judges what a place takes is told.
     private let arePlaced: Bool
@@ -120,6 +123,7 @@ public final class TranslatingSession {
         let moving = Set(before.map(\.id))
         var frames: [(id: ShapeID, start: CGPoint, grabOffset: CGPoint)] = []
         var custom: Set<ShapeID> = []
+        editor.lifted = moving
         // Every begin in one transaction, committed before the first move. For boxes alone
         // nothing changes, so nothing commits.
         let moves = editor.transact("Move") { tx in
@@ -230,6 +234,7 @@ extension TranslatingSession: Session {
     public func end(_ pointer: Pointer, in editor: CanvasEditor) {
         clearHint(in: editor)
         editor.lookForDropTarget = nil
+        editor.lifted = []
         // Asked again: what was lit may have gone, or changed, since the pointer last moved.
         if isPastThreshold, let drop = offer(pointer, in: editor) {
             editor.dropTargetID = nil
@@ -253,9 +258,15 @@ extension TranslatingSession: Session {
             editor.makesOnDrop = false
             return
         }
-        guard isPastThreshold, !roots.isEmpty, !editor.registry.containingKinds.isEmpty else { return }
+        guard !roots.isEmpty, !editor.registry.containingKinds.isEmpty else { return }
         let roots = roots
-        let settlement = editor.transact("Move") { $0.settle(roots) }
+        // A click may have moved it a hair: in a line it stands where it did. What changed meanwhile in a line it carried is put right too.
+        guard isPastThreshold else { return editor.standLinesUp(holding: before.map(\.id)) }
+        let settlement = editor.transact("Move") { transaction in
+            let settlement = transaction.settle(roots)
+            if case .settled = settlement { transaction.standLinesUp(holding: carried, on: editor.board) }
+            return settlement
+        }
         switch settlement {
         case .settled(let nudges):
             editor.glide(nudges)
@@ -314,16 +325,30 @@ extension TranslatingSession: Session {
     /// what else changed while it moved stays (a plugin writing the shape meanwhile, as a schema
     /// card's sync does); a kind moved by its own rules, its whole record from before
     /// `beginTranslation`, which may change more than where it is (an arrow's precise ends).
+    /// It's let go first, so a line it came from or carried is stood up as it goes back, for what changed in it meanwhile.
     public func cancel(in editor: CanvasEditor) -> Bool {
         clearHint(in: editor)
-        (editor.dropTargetID, editor.lookForDropTarget, editor.makesOnDrop) = (nil, nil, false)
+        (editor.dropTargetID, editor.lookForDropTarget, editor.makesOnDrop, editor.lifted) = (nil, nil, false, [])
         putBack(in: editor)
         return true
     }
 
-    /// No guides over what would take what's dragged: let go there it goes back, so where it lines up says nothing.
+    /// No guides over what would take what's dragged, as let go there it goes back, nor over a line, which says where it stands: where it
+    /// lines up says nothing.
     public func draw(in context: OverlayContext) {
+        if let mark { return Self.draw(mark, in: context) }
         if context.editor.makesOnDrop { maker?.draw(in: context) } else if !isOverDrop, context.editor.dropTargetID == nil { adjuster?.draw(in: context) }
+    }
+
+    /// The mark in a line: a ring where it starts and a line across from it, as a list on the Mac marks where a row would go.
+    private static func draw(_ mark: (from: CGPoint, to: CGPoint), in context: OverlayContext) {
+        let unit = 1 / context.zoom, radius = Style.lineMarkRing * unit
+        context.cg.setStrokeColor(Style.accent.cgColor)
+        context.cg.setLineWidth(Style.lineMarkWidth * unit)
+        context.cg.strokeEllipse(in: CGRect(center: CGPoint(x: mark.from.x + radius, y: mark.from.y), size: CGSize(width: radius * 2, height: radius * 2)))
+        context.cg.move(to: CGPoint(x: mark.from.x + radius * 2, y: mark.from.y))
+        context.cg.addLine(to: mark.to)
+        context.cg.strokePath()
     }
 
     /// What the drag moved, back where it was before it (Escape's, and a refused drop's).
@@ -371,7 +396,7 @@ extension TranslatingSession: Session {
             guard let record = document[id], let box = context.frame(of: record) else { continue }
             groups[document.container(of: record, containingKinds: kinds), default: []].append(box)
         }
-        let found = ContainerRule.sites(sites, excluding: [], in: document, of: editor.registry, lettingGo: true)
+        let found = ContainerRule.sites(sites, excluding: [], in: document, of: editor.registry, lettingGo: roots.compactMap { document[$0] })
         let targets = groups.values.reduce(into: Set<ShapeID?>()) { $0.formUnion(ContainerRule.targets(of: $1, among: found)) }
         var target = targets.count == 1 ? targets.first! : nil, refuses = targets.contains { $0.map { editor.isReadOnly($0) } ?? false }
         if let id = target, editor.isReadOnly(id) { target = nil }
@@ -380,8 +405,18 @@ extension TranslatingSession: Session {
             if judged?.admits == false { (target, refuses) = (nil, true) }
         }
         editor.refusesDrop = refuses
+        setMark(in: target, for: roots.compactMap(context.frame(of:)), reading: context, in: editor)
         guard target != hinted else { return }
         hint(target, in: editor)
+    }
+
+    /// Marks where in `target`'s line shapes with these frames would stand, as the release puts them (`Transaction.stand`).
+    private func setMark(in target: ShapeID?, for frames: [CGRect], reading context: ShapeContext, in editor: CanvasEditor) {
+        let was = mark
+        mark = target.flatMap { editor.document[$0] }.flatMap { StandingLine(in: $0, leaving: Set(roots), reading: context) }.map { line in
+            line.mark(at: line.place(ofMiddle: frames.reduce(CGRect.null) { $0.union($1) }.midY))
+        }
+        if was?.from != mark?.from || was?.to != mark?.to { editor.setNeedsDisplay() }
     }
 
     /// Lights what would take what's dragged, and has what lies behind it drawn over it, or it would go out of sight just where it's let go.
@@ -395,6 +430,7 @@ extension TranslatingSession: Session {
     /// Takes the hint down: the drag is over (and a placement's that ends it its own way).
     func clearHint(in editor: CanvasEditor) {
         editor.refusesDrop = false
+        mark = nil
         guard hinted != nil else { return }
         if editor.hintedShapeID == hinted { editor.hintedShapeID = nil }
         hinted = nil
@@ -442,6 +478,7 @@ extension PlacingSession: Session {
 
     func end(_ pointer: Pointer, in editor: CanvasEditor) {
         move.clearHint(in: editor)
+        editor.lifted = []
         let ids = ids, kindIsOpen = kindIsOpen, registry = editor.registry
         // Settled, new as they were put down, and fitted to where they land (`registrar.placementFit`).
         let settlement = registry.containingKinds.isEmpty && !registry.fitsPlacements ? Settlement.settled(nudges: [:]) : editor.transact { transaction in

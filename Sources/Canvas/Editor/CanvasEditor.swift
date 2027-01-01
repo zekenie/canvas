@@ -354,6 +354,12 @@ public final class CanvasEditor {
         didSet { if refusesDrop != oldValue { setNeedsDisplay() } }
     }
 
+    /// What the press under way carries (`TranslatingSession`), from its start until it's let go: no line it stands in moves it
+    /// meanwhile, whoever commits (LiningUp.swift).
+    @ObservationIgnored var lifted: Set<ShapeID> = []
+    /// Shapes in lines a commit had laid out again without writing them, whose lines the open step ends by standing up (`restandLines`).
+    @ObservationIgnored var restanding: Set<ShapeID> = []
+
     /// A part of the hinted shape lit as the target (a row a connection would end on: `PartedShape`), its rect from the shape's
     /// kept geometry (`ShapeGeometry.parts`) drawn in the hint's color. Set after `hintedShapeID`, which clears it whenever it
     /// changes; nil with no hint, and drawn only while the hinted shape's geometry lists the part.
@@ -407,6 +413,9 @@ public final class CanvasEditor {
     @ObservationIgnored private var isOnlyRead = false
     /// The kind of the shape edited through a stand-in, as editing began: a commit that turns it into another ends editing.
     @ObservationIgnored var editingThroughKind: ShapeKind?
+    /// Whether the shape being edited was put down in the step its editing goes on with: new, and thrown away if nothing comes of it
+    /// (`Editable.discardsWhenEditingEnds`).
+    @ObservationIgnored private var editingIsNew = false
     /// The stand-in's frame as editing through it began, at rest: what it is lifted beyond while the shape shown in it is laid
     /// out larger (`liftedWhileEdited`).
     @ObservationIgnored var editingStandInRest: CGRect?
@@ -425,7 +434,7 @@ public final class CanvasEditor {
         set {
             runningSession = newValue
             // The drag it was lit for is over, however it ended.
-            if newValue == nil { (dropTargetID, lookForDropTarget, makesOnDrop, refusesDrop) = (nil, nil, false, false) }
+            if newValue == nil { (dropTargetID, lookForDropTarget, makesOnDrop, refusesDrop, lifted) = (nil, nil, false, false, []) }
             // A press's drag goes by where shapes are: a glide under way ends there.
             if newValue != nil { endGlides() }
             if (newValue != nil) != isPressing { isPressing = newValue != nil }
@@ -946,6 +955,7 @@ public final class CanvasEditor {
         var transaction = Transaction(document: document, board: board, isBoardReadOnly: isBoardReadOnly, registry: registry, camera: camera,
                                       keys: stackingKeys, file: fileAccess, layout: layoutSource)
         transaction.comes(fromOutside: isFromOutside)
+        transaction.lifted = lifted
         let result: T
         do {
             defer { isTransacting = false }
@@ -974,6 +984,7 @@ public final class CanvasEditor {
             // Only values Undo leaves alone: no step opens or is added to, and what there is to redo stays.
             commit(transaction)
         }
+        glideLines(transaction.linedUp, from: transaction.startDocument)
         if !transaction.refused.isEmpty { refuseChanges(to: transaction.refused, saying: transaction.refusalNotes) }
         return result
     }
@@ -1011,6 +1022,7 @@ public final class CanvasEditor {
         transaction.mayReachBoardShown = false
         transaction.boardShown = board
         transaction.comes(fromOutside: isFromOutside)
+        transaction.lifted = lifted
         let result: T
         do {
             defer { isTransacting = false }
@@ -1709,7 +1721,13 @@ public final class CanvasEditor {
     /// placement whose kind is open, `Placement.kindIsOpen`) and settled again, in the same step; the
     /// shape an editing placement edits is the fitted one.
     /// The insert names its undo step "Add" and the placing tool's label ("Add Note"), which VoiceOver hears.
+    /// In a container that keeps a line (`ShapeContaining.contentLine`) where it goes is known from the press, so it stands there at once,
+    /// the size it is there, and nothing follows the pointer.
     public func place(_ placement: Placement, at point: CGPoint) {
+        if let line = lineSpot(at: point) {
+            place(placement, at: line)
+            return
+        }
         put(placement.shape(at: point), placing: placement, from: undoHistory.isPressHeld && session == nil ? point : nil)
     }
 
@@ -1750,6 +1768,16 @@ public final class CanvasEditor {
     public func place(_ placement: Placement, in frame: CGRect, spot: PlacementSpot? = nil) -> ShapeID? {
         let record = placement.make(frame)
         put(record, placing: placement, from: nil, spot: spot)
+        return document[record.id] != nil ? record.id : nil
+    }
+
+    /// `place(_:in:)`, at a place in a container's line (`ShapeContaining.contentLine`), which gives it where it is; nil too where
+    /// the container keeps none.
+    @discardableResult
+    func place(_ placement: Placement, at line: LineSpot) -> ShapeID? {
+        guard let middle = shapeContext.line(in: line.container)?.middle(after: line.after) else { return nil }
+        let record = placement.make(CGRect(center: middle, size: placement.size))
+        put(record, placing: placement, from: nil, line: line)
         return document[record.id] != nil ? record.id : nil
     }
 
@@ -1919,7 +1947,7 @@ public final class CanvasEditor {
 
     /// `record`, `placement`'s, put down; following the pointer from `point` (world units, the press)
     /// while the press lasts, or with no point, settled at once.
-    private func put(_ record: AnyShapeRecord, placing placement: Placement, from point: CGPoint?, spot: PlacementSpot? = nil) {
+    private func put(_ record: AnyShapeRecord, placing placement: Placement, from point: CGPoint?, spot: PlacementSpot? = nil, line: LineSpot? = nil) {
         // A read-only board takes nothing, as its transaction would refuse the insert: said so, and
         // nothing more done.
         guard !isBoardReadOnly else {
@@ -1939,7 +1967,8 @@ public final class CanvasEditor {
             // fitted to where it lands (`registrar.placementFit`) and settled again, in the same step.
             guard let landed = transactWhole("Add \(label ?? "Shape")", { transaction in
                 transaction.insert(record)
-                let settled = transaction.settlePlaced([record.id], kindIsOpen: placement.kindIsOpen, spot: spot)
+                let settled = line.map { transaction.standPlaced([record.id], at: $0, kindIsOpen: placement.kindIsOpen) }
+                    ?? transaction.settlePlaced([record.id], kindIsOpen: placement.kindIsOpen, spot: spot, isDrawn: true)
                 if placement.kindIsOpen { transaction.nameStepForLanding(of: record.id, putDownAs: record.kind, tools: registry.tools) }
                 return settled
             }) else { return }
@@ -2047,12 +2076,15 @@ public final class CanvasEditor {
         }
         isOnlyRead = isReadOnly
         letWaitingShapesGo()
+        // Its editing view is laid out where it is.
+        endGlides([id])
         editingStartPoint = point
         editingStartClickCount = point == nil ? 1 : clickCount
         editingShapeID = id
         // Laid out afresh as editing begins and again as it ends, before its view is made: what lays a shape out may read
         // whether it's the one edited (a typed note keeps a line for its words then, so the caret sits above its rows).
         shapesDidChangeLayout([id])
+        editingIsNew = undoHistory.isMaking(id)
         undoHistory.editingBegan(stepName: (registry.definition(for: record.kind) as? any Editable)?.editingStepName)
         dismissPopover()
         closeCard(.editing)
@@ -2126,7 +2158,8 @@ public final class CanvasEditor {
         closeCard(.editing)
         // A shape edited through a stand-in is never discarded from there: it's another board's, whole without it.
         let standIn = editingStandIn
-        let mayDiscard = discarding && !undoHistory.isInAction && standIn == nil
+        let mayDiscard = discarding && !undoHistory.isInAction && standIn == nil, isNew = editingIsNew
+        editingIsNew = false
         editingShapeID = nil
         editingPart = nil
         editingStandIn = nil
@@ -2140,7 +2173,7 @@ public final class CanvasEditor {
         delegate?.editorEditingDidChange(self)
         setNeedsDisplay()
         if mayDiscard, let record = document[id], !record.isOpaque,
-           takingBack && holdsNothing(id) || (registry.definition(for: record.kind) as? any Editable)?.erasedDiscardsWhenEditingEnds(record) == true {
+           takingBack && holdsNothing(id) || (registry.definition(for: record.kind) as? any Editable)?.erasedDiscardsWhenEditingEnds(record, isNew: isNew, in: shapeContext) == true {
             transact(nil, coalescing: nil, origin: .editing) { $0.delete([id]) }
         }
         undoHistory.editingEnded()

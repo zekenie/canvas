@@ -41,8 +41,8 @@ extension Editable {
                                                           startClickCount: editor.editingStartClickCount, editor: editor))
         }
     }
-    func erasedDiscardsWhenEditingEnds(_ record: AnyShapeRecord) -> Bool {
-        record.typed(as: Props.self).map { discardsWhenEditingEnds($0.props) } ?? false
+    func erasedDiscardsWhenEditingEnds(_ record: AnyShapeRecord, isNew: Bool, in context: ShapeContext) -> Bool {
+        record.typed(as: Props.self).map { discardsWhenEditingEnds($0, isNew: isNew, in: context) } ?? false
     }
     func erasedOpensToRead(_ record: AnyShapeRecord, at point: CGPoint?, in context: ShapeContext) -> Bool {
         record.typed(as: Props.self).map { opensToRead($0, at: point, in: context) } ?? false
@@ -132,6 +132,14 @@ extension DerivedProps {
     func erasedDerive(_ record: inout AnyShapeRecord) {
         guard var shape = record.typed(as: Props.self) else { return }
         derive(&shape.props)
+        record.props = shape.props
+    }
+}
+
+extension FitsLines {
+    func erasedFit(_ record: inout AnyShapeRecord, to line: ContentLine) {
+        guard var shape = record.typed(as: Props.self) else { return }
+        fit(&shape, to: line)
         record.props = shape.props
     }
 }

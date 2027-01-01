@@ -12,7 +12,7 @@ extension Transaction {
     /// around them and, among `ids`, what's bound to some of them and to nothing else (an arrow between
     /// two of them), grown by `padding` (and by what the container keeps its contents out of), kept
     /// `Style.containerGap` inside the innermost container they're all in, which it goes in, unless
-    /// what it holds reaches nearer that one's edge, then grown to `minimumSize` about its middle, as far
+    /// what it holds reaches nearer that one's edge (or it keeps a line, and grows), then grown to `minimumSize` about its middle, as far
     /// as that room allows; it holds each of them whole as `CGRect.contains` reads it, though a side be
     /// flush with one. In the stack it goes just below the lowest of them, so they keep their places, and
     /// what was under them all is under it. What it lands on there is settled as what a container's drawn
@@ -115,7 +115,8 @@ extension Transaction {
                 if let bounds = context.bounds(of: [record.id]) { around = around.union(bounds) }
             }
         }
-        let padding = max(0, padding), edge = parent.flatMap { document[$0] }.flatMap(registry.contentRoom)
+        // One that keeps a line grows to hold it, so keeps it to nothing.
+        let padding = max(0, padding), edge = parent.flatMap { document[$0] }.flatMap { registry.isRegion($0) ? registry.contentRoom(of: $0) : nil }
         let x = Self.span(around.minX - padding - insets.left, around.maxX + padding + insets.right, holding: union.minX, union.maxX,
                           within: edge.map { ($0.minX, $0.maxX) }, minimum: minimumSize.width)
         let y = Self.span(around.minY - padding - insets.top, around.maxY + padding + insets.bottom, holding: union.minY, union.maxY,

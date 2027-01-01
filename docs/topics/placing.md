@@ -46,6 +46,9 @@ In the guide, `docs/plugin-system.md`: [Moving](../plugin-system.md#moving).
   so a tall box beside a shape at a frame's top inset lands right of it, slid down, where it was once passed over; the slide is the solver's, so Insert,
   ⇧↩ beside, the table of contents' drops and Types' landings inside a frame all have it); none placed, right of X at 80, centered, over what's there;
   X with no finite bounds, nothing.
+  Into a container that keeps a line ([containers](containers.md)): first in it, whatever its size (`inLine(_:)`, at any place by `LineSpot`;
+  `Landing.line` says so, and who commits it stands the shapes there, `transaction.stand(_:at:on:)`, in place of a translate and a settle).
+  No other landing goes in one: it is an obstacle, never a region (`registry.isRegion(_:)`).
   Into frame F (`inside`): draw's `in "F"`, `.inside` F `top-left` with F the holder, 40 in (`tight`), pushed clear of what's in F and kept within it,
   held directly (`Holder.direct`: nothing in F is a zone of it, so a frame in F is in its way like any shape there); no room that way (it throws: `no_room`),
   from F's top-right, bottom-left and bottom-right in turn (`PlacingStyle.corners`, each pushed its own ways); none,

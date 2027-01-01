@@ -52,7 +52,8 @@ In the guide, `docs/plugin-system.md`: [Frames](../plugin-system.md#frames).
   and what's typed as its name joins it) through the core's `editor.place(_:around:padding:minimumSize:editing:)` ([containers](containers.md)):
   holding them where they are, `FrameStyle.padding` (32 world units, as the model is: tldraw's is 25 view points,
   which zoomed out would reach over the neighbors) past them and an arrow between two of them,
-  never under its placement's `minimumSize` where the frame they're all in has room, in that frame,
+  never under its placement's `minimumSize` where the frame they're all in has room, in that frame
+  (in an [inbox](inboxes.md), which grows, with its padding whole),
   just below the lowest of them in the stack (tldraw's goes on top: an intended deviation, so it covers nothing beside them that was above them,
   and shows on a big shape under them), what it lands on beside them settled (mostly inside comes in, mostly outside is nudged out, gliding), selected,
   one step named as the item, "Create Frame"; all or nothing, as Turn into is (tldraw frames the rest around a locked one): a locked shape among them,

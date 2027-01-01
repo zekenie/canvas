@@ -31,7 +31,7 @@ public struct LayoutProblem {
         /// a zone that holds them is one it already sits in. Nil for a new shape.
         public var current: CGRect?
         /// What holds it (`in "F"`, F a shape that holds others on its board): it's kept within that
-        /// box, the tight gap in from each side, as `inside` keeps a box, or it's `no_room`; and it
+        /// box, its `inset` in from each side (the tight gap, as `inside` keeps a box), or it's `no_room`; and it
         /// may overlap it. Its placements say where in it. Nil for none.
         public var holder: Holder?
         /// The obstacles (by id) that go wherever it goes: what it holds, as a container does. It's
@@ -82,12 +82,15 @@ public struct LayoutProblem {
         public var direct: Bool
         /// How a script restates the holder to give it a size, up to the size: `frame "Ours" size:`. Nil for none.
         public var restating: String?
+        /// How far in from each side it keeps the box.
+        public var inset: CGFloat
 
-        public init(_ ref: Ref, written: String, direct: Bool = false, restating: String? = nil) {
+        public init(_ ref: Ref, written: String, direct: Bool = false, restating: String? = nil, inset: CGFloat = LayoutProblem.insideGap) {
             self.ref = ref
             self.written = written
             self.direct = direct
             self.restating = restating
+            self.inset = inset
         }
     }
 
@@ -119,10 +122,14 @@ public struct LayoutProblem {
         /// the order the solver scans them in.
         public var id: Int
         public var rect: CGRect
+        /// Whether it can be a zone, a region a box sits on: false for one that holds others and takes none wherever there is room (an
+        /// inbox, whose contents stand in a line), which is in the way of every box but those in something it holds.
+        public var isRegion: Bool
 
-        public init(id: Int, rect: CGRect) {
+        public init(id: Int, rect: CGRect, isRegion: Bool = true) {
             self.id = id
             self.rect = rect
+            self.isRegion = isRegion
         }
     }
 

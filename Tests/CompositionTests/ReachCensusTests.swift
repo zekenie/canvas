@@ -13,6 +13,7 @@ import Frames
 import FullPage
 import Geometry
 import GitHub
+import Inboxes
 import Keyboard
 import Locking
 import Mentions
@@ -86,6 +87,9 @@ final class CensusBoard {
         frame[ConstraintsProperty.self] = ConstraintList([Constraint(says: "no subboards", query: ":not(subboard)")])
         var tucked = ShapeRecord(Subboard(frame: CGRect(x: 1120, y: 900, width: 240, height: 160)))
         tucked[TitleProperty.self] = "Tucked"
+        var inbox = ShapeRecord(Inbox(frame: CGRect(origin: CGPoint(x: 2100, y: 1160), size: Inbox.emptySize)))
+        inbox[TitleProperty.self] = "Triage"
+        let dumped = ShapeRecord(StickyNote(frame: CGRect(x: 2120, y: 1200, width: 260, height: 90), text: "Look into the slow query", givenHeight: 90))
         var subboard = ShapeRecord(Subboard(frame: CGRect(x: 1600, y: 900, width: 240, height: 160)))
         subboard[TitleProperty.self] = "Ship"
         var table = ShapeRecord(DatabaseTable(frame: CGRect(x: 2000, y: 900, width: 260, height: 92), columns: [
@@ -146,6 +150,8 @@ final class CensusBoard {
             t.insert(frame)
             t.insert(subboard)
             t.insert(tucked)
+            t.insert(inbox)
+            t.insert(dumped)
             t.insert(table)
             t.insert(database)
             t.insert(api)
@@ -168,6 +174,7 @@ final class CensusBoard {
             t.insert(prompt)
         }
         editor.put([tucked.id], in: frame.id)
+        editor.put([dumped.id], in: inbox.id)
         editor.put([pull.id], in: reviews.id)
         editor.put([page.id], in: skill.id)
         // Kept as a drawing of its own, as canvas-pr's is.

@@ -209,8 +209,10 @@ extension CanvasEditor {
         }
     }
 
-    /// What holds a shape and takes others.
-    private func openHolder(of shape: ShapeID) -> ShapeID? { shapeContext.container(of: shape).flatMap { isReadOnly($0) ? nil : $0 } }
+    /// What holds a shape and takes others wherever there is room.
+    private func openHolder(of shape: ShapeID) -> ShapeID? {
+        shapeContext.container(of: shape).flatMap { holder in document[holder].map { registry.isRegion($0) && !isReadOnly(holder) } == true ? holder : nil }
+    }
 
     /// Grows `holder` to hold `rect` as far in from its edges as the shape `near` in it is.
     private func grow(_ holder: ShapeID, toHold rect: CGRect, asFarInAs near: ShapeID) {

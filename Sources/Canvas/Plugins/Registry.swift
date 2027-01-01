@@ -41,6 +41,8 @@ public struct Registry {
     /// Kinds whose shapes contain shapes on their own board (`ShapeContaining`: a frame). Without
     /// one, nothing is in a container, and the core does nothing of containment (Containment.swift).
     public let containingKinds: Set<ShapeKind>
+    /// Of those, the ones that keep what they hold in a line (`ShapeContaining.contentLine`).
+    let liningKinds: Set<ShapeKind>
     /// Kinds whose shapes make room below them as they grow (`MakesRoomAsItGrows`): what `Transaction.makeRoom()`
     /// looks for among what a step changed. Without one, it does nothing.
     public let roomMakingKinds: Set<ShapeKind>
@@ -74,6 +76,8 @@ public struct Registry {
     let pointedDefinitions: [ShapeKind: any PointedShape]
     /// Kinds whose shapes take a frame they're given their own way (`CustomSizing`), found once.
     let customSizings: [ShapeKind: any CustomSizing]
+    /// Kinds whose shapes are another size in a line (`FitsLines`), found once.
+    let lineFitters: [ShapeKind: any FitsLines]
     /// What provides each layout input (`registrar.layoutInput`), by the key's name, found once: a
     /// shape laid out asks for its inputs.
     let layoutProviders: [String: LayoutProvider]
@@ -89,6 +93,8 @@ public struct Registry {
     /// Every plugin's fit of a placed shape to its place (`registrar.placementFit`), found once, in
     /// plugin order: each placement asks them.
     let placementFits: [CorePoints.PlacementFits.Contribution]
+    /// How far above a shape something of its own is drawn (`registrar.roomOver`), in plugin order.
+    let roomsOver: [CorePoints.RoomsOver.Contribution]
     /// Each kind's own fit (`ShapeRegistrar.placementFit`), asked of its placed shapes after those.
     let kindPlacementFits: [ShapeKind: [CorePoints.PlacementFits.Contribution]]
     /// Every plugin's tint for a shape of its own (`registrar.shapeTints`), found once, in plugin
@@ -156,6 +162,7 @@ public struct Registry {
         takingBoundKinds = Set(definitions.filter { $0.value is any TakesBoundShapes }.keys)
         boardOwningKinds = Set(definitions.filter { $0.value is any BoardOwning }.keys)
         containingKinds = Set(definitions.filter { $0.value is any ShapeContaining }.keys)
+        liningKinds = Set(definitions.filter { ($0.value as? any ShapeContaining)?.contentLine != nil }.keys)
         roomMakingKinds = Set(definitions.filter { $0.value is any MakesRoomAsItGrows }.keys)
         writtenRoomMakingKinds = roomMakingKinds.union(definitions.filter { $0.value is any MakesRoomWhenWritten }.keys)
         laidOutBoxes = definitions.compactMapValues { $0 as? any LaidOutBox }
@@ -166,6 +173,7 @@ public struct Registry {
             throw .invalid(point: "Shapes", reason: "\(kind) holds shapes, so it can't be laid out past its box")
         }
         customSizings = definitions.compactMapValues { $0 as? any CustomSizing }
+        lineFitters = definitions.compactMapValues { $0 as? any FitsLines }
         customSkeletons = definitions.compactMapValues { $0 as? any CustomSkeleton }
         skeletonOutlines = definitions.compactMapValues { $0 as? any CustomSkeletonOutline }
         strokedShapes = definitions.compactMapValues { $0 as? any StrokedShape }
@@ -178,6 +186,7 @@ public struct Registry {
         closingRules = readOnlyRules.filter { !$0.leavesBoardsOpen }
         shapeTintRules = (byPoint[ObjectIdentifier(CorePoints.ShapeTints.self)] ?? []).map { $0.value as! CorePoints.ShapeTints.Contribution }
         admissionRules = (byPoint[ObjectIdentifier(CorePoints.Admissions.self)] ?? []).map { $0.value as! CorePoints.Admissions.Contribution }
+        roomsOver = (byPoint[ObjectIdentifier(CorePoints.RoomsOver.self)] ?? []).map { $0.value as! CorePoints.RoomsOver.Contribution }
         var fits: [CorePoints.PlacementFits.Contribution] = [], kindFits: [ShapeKind: [CorePoints.PlacementFits.Contribution]] = [:]
         for contribution in byPoint[ObjectIdentifier(CorePoints.PlacementFits.self)] ?? [] {
             let fit = contribution.value as! CorePoints.PlacementFits.Contribution
@@ -861,6 +870,7 @@ struct RawContribution {
             case is CorePoints.PlacementFits.Type: "placement fit" + (target == .any ? "" : " → \(target)")
             case is CorePoints.ShapeTints.Type: "shape tints"
             case is CorePoints.BoardAreas.Type: "board area"
+            case is CorePoints.RoomsOver.Type: "room over"
             case is CorePoints.OutlineSources.Type: "outlines"
             case is CorePoints.DefaultTool.Type: "default tool \(value)"
             case is CorePoints.InsertBesideByDefault.Type: "insert beside by default \(value)"

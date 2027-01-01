@@ -179,7 +179,8 @@ extension ConstraintIndex {
     // MARK: Actions
 
     /// Moves a shape out of the place whose constraint it breaks, to the level that place is on, beside it: out of a
-    /// frame into what holds the frame, off a subboard's board onto the board the subboard is on. One step, "Move Out",
+    /// frame into what holds the frame (right under it, where that keeps a line), off a subboard's board onto the board the subboard is
+    /// on. One step, "Move Out",
     /// refused like any move where the level it lands on refuses it too (nothing changes, what refused shakes).
     /// Whether it moved.
     @discardableResult
@@ -193,7 +194,8 @@ extension ConstraintIndex {
         let frame = editor.frame(inFile: id) ?? box
         let within = file[target].container(of: holding, containingKinds: containingKinds)
         guard let surroundings = Surroundings(on: target, moving: frame.size, carrying: source == target ? [id] : [], held: carried, in: editor),
-              let landing = surroundings.near(holder, within: within) else { return false }
+              let landing = surroundings.reading.shapes.lineHolder(of: holder).map({ surroundings.inLine(LineSpot(in: $0, after: holder)) })
+                ?? surroundings.near(holder, within: within) else { return false }
         let delta = CGPoint(x: landing.rect.minX - frame.minX, y: landing.rect.minY - frame.minY)
         let shown = editor.board, revision = editor.revision
         let moved = editor.transactWhole(ConstraintsStyle.moveOut) { transaction -> Bool in
@@ -203,7 +205,8 @@ extension ConstraintIndex {
             }
             transaction.translate(Set([id]).union(transaction.rodeAlong), by: delta, on: target)
             guard transaction.refusedShapes.isEmpty else { throw Transaction.Refused() }
-            guard case .settled = transaction.settle([id], on: target) else { throw Transaction.Refused() }
+            let settlement = landing.line.map { transaction.stand([id], at: $0, on: target) } ?? transaction.settle([id], on: target)
+            guard case .settled = settlement else { throw Transaction.Refused() }
             return true
         }
         return moved == true && editor.revision != revision

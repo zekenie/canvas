@@ -147,6 +147,8 @@ In the guide, `docs/plugin-system.md`: [The clipboard](../plugin-system.md#the-c
   `registrar.copiesOnDrag` (Selection's `DragCopies` point) is Clipboard's claim for ⌥-drag:
   the select tool's `translationSession` asks it when a drag of the selection begins with ⌥ held (a lone box pressed with ⌥ waits for the drag threshold,
   as a copy is made past it), and drags the copies (`CopyDraggingSession`; Escape deletes them, what a copied container holds too, and reselects the originals).
+  They stay over their originals until it is let go, in a container that keeps a line too (`duplicate(_:offsetBy:carried:)`, `transaction.willCarry(_:)`).
+  A copy of what stood in such a line is the size it was there (`stoodInLine`, `transaction.givesSize(_:)`), with its container or alone.
   What a copy keeps is the paste's: a typed shape keeps its `is` (names kept, or renamed when the type is copied with it: [types](types.md)).
   Copies that shared a group are a group of their own (Clipboard builds on Grouping: `copiedGroups`, by board, `BoardGroups.copied`,
   a new id for each group two or more copies share, none for one only one is in; a shape that keeps its id, a cut's, keeps its groups), so a paste,

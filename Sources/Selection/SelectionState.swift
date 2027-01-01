@@ -1006,13 +1006,15 @@ extension CanvasEditor {
     /// (`revealIfOffscreen`: what a key acts on shows, P7). Read-only shapes stay, refused (a locked
     /// one shakes), and the rest move. As the step it's in closes (a held key let go, its repeats the
     /// same step), what the nudges moved settles in or out of containers, gliding there, as a drag's
-    /// release settles what it drops (`settleNudge`); never between repeats. Does nothing unless it `canNudge`.
+    /// release settles what it drops (`settleNudge`); never between repeats. In a container that keeps a line they step along it
+    /// instead (`stepInLines`). Does nothing unless it `canNudge`.
     public func nudgeSelection(by delta: CGPoint) {
         guard canNudge else { return }
         revealIfOffscreen(selectedShapeIDs)
         let kinds = registry.containingKinds
         undoHistory.group {
-            let ids = Set(selectedShapeIDs).subtracting(arrowStepped(ArrowStep(delta: delta, edge: nil), on: selectedShapeIDs))
+            var ids = Set(selectedShapeIDs).subtracting(arrowStepped(ArrowStep(delta: delta, edge: nil), on: selectedShapeIDs))
+            ids.subtract(stepInLines(ids, by: delta))
             guard !ids.isEmpty else { return }
             guard let state = selectionState, !kinds.isEmpty else { return transact("Move") { $0.translate(ids, by: delta) } }
             // What an earlier step's nudges left unsettled (closed where nothing could commit) is not this step's.
@@ -1025,6 +1027,17 @@ extension CanvasEditor {
             state.nudged = nudged
             if !undoHistory.finishing(NudgeSettle(), { [weak state] in state?.settleNudge() }) { state.nudged = nil }
         }
+    }
+
+    /// A nudge of those of `ids` that stand in a container's line (`ShapeContaining.contentLine`), which have no place but their order: ↑ and
+    /// ↓ move them a place up or down it, ten with ⇧, and ← and → do nothing. Not one its container carries, selected too. Which they are.
+    private func stepInLines(_ ids: Set<ShapeID>, by delta: CGPoint) -> Set<ShapeID> {
+        guard !registry.containingKinds.isEmpty else { return [] }
+        let context = shapeContext
+        let standing = ids.filter { id in context.lineHolder(of: id).map { !ids.contains($0) } ?? false }
+        guard !standing.isEmpty, delta.y != 0 else { return standing }
+        transact("Move") { transaction in for _ in 0..<Int(abs(delta.y).rounded(.up)) { transaction.stepInLine(standing, towardFirst: delta.y < 0) } }
+        return standing
     }
 
     /// Edits the only selected shape if its kind is editable, whatever else opening it would do
@@ -1166,7 +1179,8 @@ extension SelectionState {
 
     /// How much further the nudged shapes go, the way they went, to finish crossing a container's edge they're
     /// partway across: the edge ahead of the container they were in, to `Settlement.gap` outside it; else the near
-    /// edge of a container they've come partway into (the innermost), to the gap inside it, if they fit there. Zero
+    /// edge of a container they've come partway into (the innermost), to the gap inside it, if they fit there (as anything does in one
+    /// that keeps a line, which then stands them in it). Zero
     /// when they cross none, or came from different containers (the drop's rule judges them). They are measured by
     /// the frames they are laid out in (a note grown by its type is as big as it looks), as `Transaction.settle`
     /// judges them, and the containers by their boxes.
@@ -1194,7 +1208,8 @@ extension SelectionState {
         for root in roots { moved.formUnion(document.descendants(of: root, containingKinds: kinds)) }
         let entered = document.shapes.filter { record in
             guard kinds.contains(record.kind), !moved.contains(record.id), record.id != from, let edge = record.box, let room = editor.registry.contentRoom(of: record),
-                  edge.intersects(box), !edge.contains(box), room.width >= box.width + 2 * gap, room.height >= box.height + 2 * gap else { return false }
+                  edge.intersects(box), !edge.contains(box),
+                  !editor.registry.isRegion(record) || room.width >= box.width + 2 * gap && room.height >= box.height + 2 * gap else { return false }
             let side = span(edge)
             return forward > 0 ? moving.low < side.low && moving.high > side.low : moving.high > side.high && moving.low < side.high
         }.min { ($0.box?.width ?? 0) * ($0.box?.height ?? 0) < ($1.box?.width ?? 0) * ($1.box?.height ?? 0) }

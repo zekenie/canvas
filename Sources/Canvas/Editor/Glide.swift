@@ -29,6 +29,19 @@ extension CanvasEditor {
         if glideFrame == nil { scheduleGlideFrame() }
     }
 
+    /// Glides what a step's lines moved to stand up again (`Transaction.linedUp`), but a shape being edited, whose editing view is
+    /// laid out where it is, and one the line only put back where it was as the step began (`before`): resized by its left side, it
+    /// was never drawn anywhere else. Nor one the step put on the board, which nobody saw where it was put.
+    func glideLines(_ moves: [ShapeID: CGPoint], from before: CanvasDocument) {
+        guard !moves.isEmpty else { return }
+        glide(moves.filter { id, _ in
+            guard id != editingShapeID else { return false }
+            guard let old = before[id] else { return false }
+            guard let was = old.box?.origin, let now = document[id]?.box?.origin else { return true }
+            return was.distance(to: now) > Transaction.roomEpsilon
+        })
+    }
+
     /// Whether a shape is gliding now.
     public func isGliding(_ id: ShapeID) -> Bool { glides[id] != nil }
 

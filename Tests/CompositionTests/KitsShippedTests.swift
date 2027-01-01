@@ -41,7 +41,7 @@ import Validation
         expect(!editor.isOn(EngineeringKit.self))
         expect(tools.allSatisfy { !editor.isToolEnabled($0) && !editor.claims(.insert($0)) })
         BoardMenus.showCommands(of: editor, in: menus.main, registry: registry)
-        expectEqual(insert.items.filter { !$0.isHidden }.map(\.title), ["New Shape Beside", "Note", "Subboard", "Frame", "Reference", "", "Connect"],
+        expectEqual(insert.items.filter { !$0.isHidden }.map(\.title), ["New Shape Beside", "New Shape Inside", "Note", "Subboard", "Frame", "Inbox", "Reference", "", "Connect"],
                     "no Insert ▸ Engineering")
         let first = table(100)
         expect(!listed([first]).contains("table") && !listed([first]).contains("database"))
@@ -53,7 +53,7 @@ import Validation
         expectEqual(editor.undoHistory.undoName, "Turn On Engineering")
         expect(tools.allSatisfy { editor.isToolEnabled($0) && editor.claims(.insert($0)) })
         BoardMenus.showCommands(of: editor, in: menus.main, registry: registry)
-        expectEqual(insert.items.filter { !$0.isHidden }.map(\.title), ["New Shape Beside", "Note", "Subboard", "Frame", "Reference", "Engineering", "", "Connect"])
+        expectEqual(insert.items.filter { !$0.isHidden }.map(\.title), ["New Shape Beside", "New Shape Inside", "Note", "Subboard", "Frame", "Inbox", "Reference", "Engineering", "", "Connect"])
         expectEqual(try require(insert.item(withTitle: "Engineering")?.submenu).items.map(\.title), ["Table", "API", "Class", "State", "Database", "Type"])
         expect(listed([first]).contains("table") && listed([first]).contains("database"))
         expect(menu(at: first).contains("Create Database"))

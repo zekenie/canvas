@@ -30,12 +30,13 @@ struct Move {
         Drop(ids, to: place, in: editor)?.commit()
     }
 
-    /// `/move-near`: beside the shape the line names, on its board.
+    /// `/move-near`: beside the shape the line names, on its board; right under it in the line it stands in, if it stands in one.
     func near(_ target: ShapeID) {
         guard admitsNear(target, for: ids, in: editor), let board = editor.file.board(containing: target),
               let surroundings = Surroundings(on: board, moving: block, in: editor),
               let found = surroundings.reading.document[target], !found.isOpaque,
-              let landing = surroundings.near(target) else { return }
+              let landing = surroundings.reading.shapes.lineHolder(of: target).flatMap({ surroundings.inLine(LineSpot(in: $0, after: target)) })
+                ?? surroundings.near(target) else { return }
         block.commit(landing)
     }
 }
@@ -86,6 +87,12 @@ struct Block {
 
     var ids: Set<ShapeID> { Set(shapes.map(\.id)) }
 
+    /// As they read where they lie, down then across: the order they stand in where they land in a line.
+    private var readingOrder: [ShapeID] {
+        shapes.map { (id: $0.id, box: editor.frame(inFile: $0.id) ?? $0.box ?? .zero) }
+            .sorted { ($0.box.midY, $0.box.minX) < ($1.box.midY, $1.box.minX) }.map(\.id)
+    }
+
     /// What is done once they've moved.
     enum After: Equatable {
         /// The editor goes where they went (`follow`).
@@ -98,7 +105,7 @@ struct Block {
     /// with the core's tools as draw's commit uses them, each by where the box around them lands less
     /// where it is. Landing on their own board: `translate` (on it, `translate(_:by:on:)`, if it isn't the
     /// board shown), raised above what they're put over that paints above them (`move(_:above:on:)`), and
-    /// put down by the in-or-out rule (`settle(_:on:)`). Landing on another board: moved there first
+    /// put down by the in-or-out rule (`settle(_:on:)`), or, landing in a line, stood in its place there (`stand(_:at:on:)`). Landing on another board: moved there first
     /// (`move(_:to:)`, or `move(_:from:to:)` off a board that isn't shown), so what's bound to them across
     /// the edge lets go where it's drawn, then moved as far there and put down there. `finish` runs last,
     /// in the same transaction (the table of contents' restack), and throws to drop it all. All or nothing: a read-only shape in the
@@ -117,7 +124,7 @@ struct Block {
     func commit(_ landing: Landing, then: After = .follows, finish: (inout Transaction) throws -> Void = { _ in }) -> Bool {
         let ids = ids, all = self.ids.union(loose), editor = editor, source = board, target = landing.board, shown = editor.board, kinds = editor.registry.containingKinds
         let delta = CGPoint(x: landing.rect.minX - box.minX, y: landing.rect.minY - box.minY)
-        let order = shapes.map(\.id)
+        let order = shapes.map(\.id), reading = readingOrder
         // Where the person is and what they have selected before the move: what going after the shapes is a step back to.
         let start = editor.navigationStart, selected = editor.selectedShapeIDs, revision = editor.revision
         // The arrows that would cross the edge, kept through reference pills: an arrow goes where its start goes (planned from
@@ -142,7 +149,7 @@ struct Block {
             // What the move took along (an arrow bound only to them) goes as far as they do.
             transaction.translate(all.union(transaction.rodeAlong), by: delta, on: target)
             guard transaction.refusedShapes.isEmpty else { throw Transaction.Refused() }
-            if target == source {
+            if target == source, landing.line == nil {
                 // Raised over what they're put on that paints above any of them, together, in their order.
                 for above in landing.above {
                     let there = transaction.contents(of: target)
@@ -156,7 +163,8 @@ struct Block {
             }
             // The shapes are put down alone, so the pills they bring do not weigh in the verdict on where they belong; the new pills
             // are where they land, put down after them, not moved with them.
-            guard case .settled(var nudges) = transaction.settle(ids, on: target) else { throw Transaction.Refused() }
+            let settlement = landing.line.map { transaction.stand(reading, at: $0, on: target) } ?? transaction.settle(ids, on: target)
+            guard case .settled(var nudges) = settlement else { throw Transaction.Refused() }
             if !placed.isEmpty {
                 guard case .settled(let pillNudges) = transaction.settle(placed, on: target) else { throw Transaction.Refused() }
                 nudges.merge(pillNudges) { first, _ in first }

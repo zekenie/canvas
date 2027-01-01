@@ -105,6 +105,10 @@ public enum Style {
     static let hintedPartRadius: CGFloat = 5
     static let hintedPartWidth: CGFloat = 2
     static let hintedPartFillOpacity: CGFloat = 0.16
+    /// The mark in a container's line (`ShapeContaining.contentLine`) where what's dragged would stand: a ring this far across its
+    /// middle and a line this wide, in view points, in the hint's color.
+    static let lineMarkRing: CGFloat = 3
+    static let lineMarkWidth: CGFloat = 2
     /// How much shows of a shape dragged over one it's painted behind, which would take it.
     static let carriedOpacity: CGFloat = 0.5
     /// The light on the shape that would take what's dragged (`editor.dropTargetID`), over it and what's dragged: its outline

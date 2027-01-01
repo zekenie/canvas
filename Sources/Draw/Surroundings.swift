@@ -17,11 +17,15 @@ public struct Landing: Equatable {
     public let board: BoardID
     public let rect: CGRect
     public var above: [ShapeID] = []
+    /// The place in a line they take, in a container that keeps one (`ShapeContaining.contentLine`): what puts them down stands them
+    /// there (`Transaction.stand(_:at:on:)`), and the line says where that is. Nil anywhere else.
+    public var line: LineSpot?
 
-    public init(board: BoardID, rect: CGRect, above: [ShapeID] = []) {
+    public init(board: BoardID, rect: CGRect, above: [ShapeID] = [], line: LineSpot? = nil) {
         self.board = board
         self.rect = rect
         self.above = above
+        self.line = line
     }
 }
 
@@ -200,7 +204,7 @@ public struct Surroundings {
         var obstacles: [LayoutProblem.Obstacle] = []
         for record in reading.paintOrder() where !(own && moving.contains(record.id)) {
             guard let rect = shapes.solidBounds(of: record.id), let index = document.index(of: record.id) else { continue }
-            obstacles.append(LayoutProblem.Obstacle(id: index, rect: rect))
+            obstacles.append(LayoutProblem.Obstacle(id: index, rect: rect, isRegion: shapes.registry.isRegion(record)))
         }
         grid = ObstacleGrid(obstacles)
         carries = own ? Set(held.compactMap { document.index(of: $0) }) : []
@@ -414,8 +418,9 @@ public struct Surroundings {
     /// no room from any corner, at its top-left all the same, as far in (less, where it's barely bigger
     /// than the shape: half the room it has), over what's there. It's raised above the zones it sits on
     /// and the frame, as draw raises a shape over what it's drawn inside. Nil for a frame with nothing
-    /// drawn.
+    /// drawn. In a container that keeps a line, first in it (`inLine(_:)`).
     public func inside(_ container: ShapeID) -> Landing? {
+        if let first = inLine(LineSpot(in: container)) { return first }
         guard let bounds = room(in: container), !bounds.isNull, bounds.isFinite else { return nil }
         let fixed = LayoutProblem.Fixed(rect: bounds, obstacle: obstacle(container))
         let written = "in \(Self.target)"
@@ -430,6 +435,12 @@ public struct Surroundings {
         let inset = CGSize(width: min(gap, max(0, (bounds.width - size.width) / 2)), height: min(gap, max(0, (bounds.height - size.height) / 2)))
         return Landing(board: reading.board, rect: CGRect(origin: CGPoint(x: bounds.minX + inset.width, y: bounds.minY + inset.height), size: size),
                        above: [container])
+    }
+
+    /// At a place in a container's line, whatever its size: the line makes way. Nil for a container on this board that keeps none.
+    public func inLine(_ spot: LineSpot) -> Landing? {
+        guard let middle = reading.shapes.line(in: spot.container)?.middle(after: spot.after) else { return nil }
+        return Landing(board: reading.board, rect: CGRect(center: middle, size: size), above: [spot.container], line: spot)
     }
 
     /// Whether a box landed at `rect` shows in the clear part of the view as `put` asks (with its row above, in from the edges):
@@ -569,7 +580,7 @@ public struct Surroundings {
             .map { holder -> (id: Int, rect: CGRect, room: CGRect?) in
                 let rect = holder.rect, inner = shapes.indices.contains(holder.id) ? reading.shapes.registry.contentRoom(of: shapes[holder.id]) ?? rect : rect
                 let margin = min(bounds.minX - inner.minX, bounds.minY - inner.minY, inner.maxX - bounds.maxX, inner.maxY - bounds.maxY)
-                let isOpen = !shapes.indices.contains(holder.id) || !reading.isReadOnly(shapes[holder.id])
+                let isOpen = !shapes.indices.contains(holder.id) || holder.isRegion && !reading.isReadOnly(shapes[holder.id])
                 var room = inner.insetBy(dx: min(across, max(Self.leastInset, margin)), dy: min(across, max(Self.leastInset, margin)))
                 if grows, isOpen, !room.isNull { room.size = CGSize(width: Self.grownRoom, height: Self.grownRoom) }
                 return (holder.id, rect, isOpen && !room.isNull ? room : nil)

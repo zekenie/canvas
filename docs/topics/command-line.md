@@ -144,6 +144,21 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   what commits during a press is its step's); its result is rows by line and title, with the id of each shape the file has (`id`, below), and warnings,
   among them names (`ShapeNaming`: a note's mentions) of shapes that aren't in the file or are on boards the app can't show, as the result lists them,
   since a script wrote them.
+  Shapes put in a container that keeps a line ([containers](containers.md): an [inbox](inboxes.md)) are placed by the line (`DrawInLines.swift`):
+  those a statement puts `in` one, or, with no `in`, `below` or `above` something that stands in one.
+  `layOutLines`, the last of `layOut()`, writes each line the script changes as it will be (what stays, less what goes, plus those put in:
+  first, together, as written, or by the neighbor named), innermost first, and gives each shape put in a `LineSlot`, its room from the container's corner,
+  the container its size, and what stays where it moves to (`lined`), so what's placed against any of them is placed against where it ends up.
+  One that comes in from anywhere else, its statement writing no `size:`, is first the size its kind is in a line (`fit(_:toLineIn:reading:)`, the core's
+  `registry.fitted(_:to:)`: a note as tall as its words), so the line is laid out by what the commit leaves; a written `size:` the commit states
+  (`transaction.givesSize(_:)`), so it stays.
+  One put by something in a run (those first, or those under one shape) is of that run, so the next of it comes after.
+  A container placed by what it holds, at any depth, gets no slot from that, so it is refused as any that is.
+  `place()` pins a slotted shape there, whatever it says of where, and it is never `no_room`; the commit stands them in order (`standUp`, `Transaction.stand`)
+  before the rest is put down, and a refusal is worded as settling's is (`refusal(of:by:settling:since:in:)`).
+  A placement a line doesn't go by, and a `size:` on such a container, is left out with a warning.
+  To the solver such a container is no region (`LayoutProblem.Obstacle.isRegion` false): never a zone but for what sits in something it holds.
+  DrawScriptTests' `solverTests` hold that, CompositionTests' `InboxShippedTests` the rest.
   A shape bound (`ShapeReferencing`) to one not on the board is refused.
   A kind whose title is only derived (none shipped; Titles keeps the API) can't be titled by a script, and is renamed by what it's derived from (`renamed`);
   a type is a note drawn with `schema:` (Types' added property, an attribute as every added property is), named by its title.
@@ -405,6 +420,7 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   each row's `inView` judged after a `--reveal`'s camera (`DrawResult.judge`).
   A restated table that grew where it is (a `columns:` more) is left out of draw's settling, so the push, which grows the container holding it, handles it,
   never a nudge up over the table above; it is put down after the push (`grownInPlace`), so one grown wider over a container's side goes wholly in or out.
+  So is one given another size in the line it stands in (an inbox), whose middle says its place there: put down once the line stands right, it keeps it.
   What a shape resized where it stays may overlap is collected as the run is laid out (`ShapeItem.resizedOver`) and said once room is made,
   of one it still overlaps: a neighbour at its side, a locked shape below, never what the push moved clear.
   A document (`canvas apply`, the digest through it) makes no room: `DrawOptions.makesRoom` is off for it, and the transaction's `makesRoom` with it;

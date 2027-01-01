@@ -170,3 +170,81 @@ extension CanvasEditor {
         document.container(of: id, containingKinds: registry.containingKinds)
     }
 }
+
+/// A box that keeps what it holds in a line (`ShapeContaining.contentLine`), over a strip `foot` high along its foot.
+public struct Ladder: BoxShapeProps {
+    public static let kind: ShapeKind = "ladder"
+    public static let properties = Properties<Ladder> { Property("frame", \.frame).required() }
+    public static let foot: CGFloat = 20
+    public static let line = ContentLine(gap: 10, edges: ContentInsets(top: 30, left: 20, bottom: 10, right: 20), width: 100, leastHeight: 40)
+    /// As big as it is with nothing in it.
+    public static let empty = CGSize(width: 140, height: 100)
+    public var frame: CGRect
+    public init(_ frame: CGRect) { self.frame = frame }
+}
+
+extension Ladder {
+    public init() { self.init(.zero) }
+    /// An empty one with its top left corner there.
+    public init(at origin: CGPoint) { self.init(CGRect(origin: origin, size: Self.empty)) }
+}
+
+struct LadderDefinition {}
+
+extension LadderDefinition: ShapeDefinition {
+    func render(_ shape: ShapeRecord<Ladder>, in context: RenderContext) {
+        context.cg.setFillColor(NSColor(white: 0.9, alpha: 1).cgColor)
+        context.cg.fill(shape.frame)
+    }
+}
+
+extension LadderDefinition: ShapeContaining {
+    var takesInWhatItLandsOn: Bool { false }
+    var contentInsets: ContentInsets { ContentInsets(bottom: Ladder.foot) }
+    var contentLine: ContentLine? { Ladder.line }
+}
+
+/// A box that is as wide as the line and `height` tall in a line (`FitsLines`), but one `isKept` the size it is.
+public struct Rung: BoxShapeProps {
+    public static let kind: ShapeKind = "rung"
+    public static let properties = Properties<Rung> {
+        Property("frame", \.frame).required()
+        Property("isKept", \.isKept)
+    }
+    public static let height: CGFloat = 20
+    public var frame: CGRect
+    public var isKept: Bool
+    public init(_ frame: CGRect, isKept: Bool = false) {
+        self.frame = frame
+        self.isKept = isKept
+    }
+}
+
+extension Rung {
+    public init() { self.init(.zero) }
+}
+
+struct RungDefinition {}
+
+extension RungDefinition: ShapeDefinition {
+    func render(_ shape: ShapeRecord<Rung>, in context: RenderContext) {
+        context.cg.setFillColor(NSColor(white: 0.6, alpha: 1).cgColor)
+        context.cg.fill(shape.frame)
+    }
+}
+
+extension RungDefinition: FitsLines {
+    func fit(_ shape: inout ShapeRecord<Rung>, to line: ContentLine) {
+        if !shape.props.isKept { shape.props.frame.size = CGSize(width: line.width, height: Rung.height) }
+    }
+}
+
+/// The "ladder" and "rung" kinds, no tool. Apart from `FixturesPlugin`, so the registry reports tests pin don't change.
+public struct LaddersPlugin: CanvasPlugin {
+    public init() {}
+    public var id: PluginID { "ladders" }
+    public func register(into registrar: inout PluginRegistrar) {
+        registrar.shape(LadderDefinition())
+        registrar.shape(RungDefinition())
+    }
+}

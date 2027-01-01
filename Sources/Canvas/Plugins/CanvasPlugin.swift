@@ -300,6 +300,14 @@ public struct PluginRegistrar {
     public mutating func boardArea(_ area: @escaping @MainActor (BoardID, CanvasEditor) -> CGRect?) {
         contribute(area, to: CorePoints.BoardAreas.self)
     }
+
+    /// How far above a shape's box something of its own is drawn at 100%, in world units (a title's pill, Adornments'): what a
+    /// container that stands its contents in a line (`ShapeContaining.contentLine`) keeps clear over each, the farthest any plugin
+    /// says. Asked as a step that touched the line finishes, of the shape as the step leaves it; what an answer reads besides is as it
+    /// was before the step.
+    public mutating func roomOver(_ room: @escaping @MainActor (AnyShapeRecord, ShapeContext) -> CGFloat) {
+        contribute(room, to: CorePoints.RoomsOver.self)
+    }
 }
 
 extension ScopedRegistrar {

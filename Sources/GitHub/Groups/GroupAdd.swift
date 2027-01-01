@@ -6,7 +6,7 @@ import Draw
 
 extension GitHubGroups {
     /// Puts cards of `items` in `group`, or beside what's on the board shown (nil), in one step: in the first hole that fits, else below, the
-    /// group growing. One the file has already is left where it is.
+    /// group growing; first, in their order, in one that keeps a line. One the file has already is left where it is.
     @discardableResult
     public func add(_ items: [Item], to group: ShapeID?, byAgent: Bool = false) throws(Refusal) -> Added {
         var added = Added()
@@ -52,7 +52,10 @@ extension GitHubGroups {
         let done = whole(on: target) { transaction in
             transaction.byAgent = byAgent
             for record in records { transaction.insert(record) }
-            if let group {
+            if let group, transaction.document[group].flatMap({ editor.registry.contentLine(of: $0) }) != nil {
+                // An inbox: first in it, in the order asked for, and it is as big as they are.
+                transaction.stand(records.map(\.id), at: LineSpot(in: group))
+            } else if let group {
                 transaction.setContainer(records.map(\.id), to: group)
                 if let first = outside.first { transaction.grow(group, toHold: outside.reduce(first) { $0.union($1) }, inset: GroupLayout.inset) }
             }

@@ -49,7 +49,8 @@ In the guide, `docs/plugin-system.md`: [Four nouns](../plugin-system.md#four-nou
   gliding from where it was dropped, and the press leaves no step.
   A shape just placed (`editor.place`), or shapes placed together (`editor.placeLater`, [editor](editor.md)),
   follows the pointer while the press that placed it lasts, whatever its placement (`place(_:in:)` puts one down with a given frame, as with no press under way,
-  never following: what a tool that draws its shape's rect puts down at the release, the Frame tool) (`PlacingSession`, a `TranslatingSession` inside),
+  never following: what a tool that draws its shape's rect puts down at the release, the Frame tool; nor does one pressed down in a line,
+  [containers](containers.md)) (`PlacingSession`, a `TranslatingSession` inside),
   settles on the release (at once, in the same step, placed with no press; refused by a read-only container, it's taken away and the container hears it,
   `didRefuseChanges`), an editing placement's shape is edited on the release, unglided, and Escape before that takes the shape away and puts back what the undo
   participants kept before the press (what was selected), so the press comes to nothing; placed with no press, an editing placement's is edited at once.
@@ -251,6 +252,9 @@ In the guide, `docs/plugin-system.md`: [Four nouns](../plugin-system.md#four-nou
   The note is the one shipped: it takes the width, keeps a height it's given as the least it is (`StickyNote.givenHeight`), and is as tall as its words past it,
   and its relationship type's pill isn't resized ([selection](selection.md), [editing](editing.md)).
   SelectionTests' `sizedResizeTests` hold it with a fixture of their own (`Sheet`, laid out no shorter than it needs).
+- `FitsLines` (a capability of a box kind, the core's, `fit(_:to:)`) is a kind whose shapes are another size in a line than anywhere else
+  ([containers](containers.md)): what one is as it comes into one, asked through `registry.fitted(_:to:)` by the step that brings it and by `canvas draw`.
+  The note is the one shipped ([editing](editing.md)).
 - A shape's id (`ShapeID`, Identity.swift) is its UUID kept as two words (`rawValue` gives the UUID back; it's written as the UUID's string):
   a layout every module knows, so a value that holds one (an edge, a record, a set or dictionary key) is copied, compared and hashed as plain words are,
   where Foundation's `UUID`, whose layout is its own to change, goes through witnesses.

@@ -419,7 +419,7 @@ struct Solver {
             if case .fixed = holder.ref { boardTied[index] = true }
             exempt(index, target)
             for axis in Axis.allCases where speaks(index, axis) {
-                inside.append(Inside(box: index, written: holder.written, axis: axis, target: target, gap: LayoutProblem.insideGap, restating: holder.restating))
+                inside.append(Inside(box: index, written: holder.written, axis: axis, target: target, gap: holder.inset, restating: holder.restating))
             }
         }
         // What goes with it is never in its way.
@@ -603,7 +603,7 @@ struct Solver {
             guard let moved = offset(of: carrier, placement) else { continue }
             for obstacle in problem.obstacles(area.offsetBy(dx: -moved.x, dy: -moved.y))
             where carrierOf[obstacle.id] == carrier && seen.insert(obstacle.id).inserted {
-                found.append(LayoutProblem.Obstacle(id: obstacle.id, rect: obstacle.rect.offsetBy(dx: moved.x, dy: moved.y)))
+                found.append(LayoutProblem.Obstacle(id: obstacle.id, rect: obstacle.rect.offsetBy(dx: moved.x, dy: moved.y), isRegion: obstacle.isRegion))
             }
         }
         return found.sorted { $0.id < $1.id }
@@ -1236,7 +1236,8 @@ struct Solver {
     /// `board`, would be covered without a word. Held by (a), (b) or (d), the box may hang over the
     /// zone's edge where it lands (the caller says so). A shape held is a board shape where it is,
     /// or a free box the zone counts (`counted(by:in:)`), where `placement` says. For a box whose
-    /// holder it goes in directly (`Holder.direct`), nothing wholly within the holder is a zone.
+    /// holder it goes in directly (`Holder.direct`), nothing wholly within the holder is a zone. One that is no region
+    /// (`Obstacle.isRegion`) is a zone only for a box that sits in something it holds.
     func isZone(_ zone: LayoutProblem.Obstacle, for box: Int, _ placement: Placement) -> Bool {
         isZone(zone, for: box, placement, among: true) { counted(by: zone, in: placement)[$0] }
     }
@@ -1245,6 +1246,12 @@ struct Solver {
     /// board shapes only, for (c).
     func isZone(_ zone: LayoutProblem.Obstacle, for box: Int, _ placement: Placement, among: Bool, counts: (Int) -> Bool) -> Bool {
         let free = problem.free[box]
+        guard zone.isRegion else {
+            if let held = free.holder.flatMap({ rect(of: $0.ref, placement) }), holds(zone.rect, held) { return true }
+            return obstacles(in: zone.rect, placement).contains {
+                $0.isRegion && holds(zone.rect, $0.rect) && isZone($0, for: box, placement, among: among, counts: counts)
+            }
+        }
         // A box that goes in its holder itself: what the holder holds is in its way, never under it.
         if let holder = free.holder, holder.direct, let held = rect(of: holder.ref, placement), holds(held, zone.rect) { return false }
         // Where it sat: the zone held it before anything moved, wherever a box takes the zone.

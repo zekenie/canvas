@@ -288,4 +288,50 @@ private let left = "\u{F702}", right = "\u{F703}", up = "\u{F700}", down = "\u{F
         expectEqual(h.editor.document[inner]?.box?.origin, CGPoint(x: 20, y: 120), "back where the nudges began")
         expect(h.editor.isGliding(small) && h.editor.isGliding(inner), "both gliding back")
     },
+    test("in a container that keeps a line, up and down step along it, ten places with shift; left and right do nothing, and leave no step") {
+        let h = try EditorHarness(plugins: [KeyboardPlugin(), SelectionPlugin(), FixturesPlugin(), CorralsPlugin(), LaddersPlugin()])
+        let column = h.add(Ladder(at: CGPoint(x: 100, y: 100)))
+        let ids = (0..<4).map { _ in h.add(Box(CGRect(x: 900, y: 900, width: 100, height: 20))) }
+        for id in ids.reversed() { h.editor.put([id], in: column) }
+        let line = { h.editor.shapeContext.line(in: column)?.ids }
+        h.editor.selection = ids[2]
+        expect(h.key(up))
+        expectEqual(line(), [ids[0], ids[2], ids[1], ids[3]])
+        expect(h.key(up, isRepeat: true))
+        h.editor.keysReleased()
+        expectEqual(line(), [ids[2], ids[0], ids[1], ids[3]])
+        expectEqual(h.editor.document[ids[2]]?.box?.origin, CGPoint(x: 120, y: 130))
+        let step = h.editor.undoHistory.stepMark
+        expect(h.key(right))
+        expect(h.key(up), "at the top already")
+        expectEqual(h.editor.undoHistory.stepMark, step)
+        h.hold(.shift)
+        expect(h.key(down))
+        h.hold([])
+        expectEqual(line(), [ids[0], ids[1], ids[3], ids[2]])
+        h.editor.undo()
+        h.editor.undo()
+        expectEqual(line(), ids, "the held key's two, one step")
+        h.editor.selectedShapeIDs = [column, ids[0]]
+        expect(h.key(right))
+        expectEqual(h.editor.document[column]?.box?.minX, 101, "the column moves, and carries it")
+        expectEqual(h.editor.document[ids[0]]?.box?.minX, 121)
+    },
+    test("taps carry a shape into a container that keeps a line, from any side, however big it is beside it, and the line makes room for it") {
+        for (key, start) in [(right, CGPoint(x: -160, y: 120)), (left, CGPoint(x: 260, y: 120)), (down, CGPoint(x: 90, y: -140)), (up, CGPoint(x: 90, y: 260))] {
+            let h = try EditorHarness(plugins: [KeyboardPlugin(), SelectionPlugin(), FixturesPlugin(), CorralsPlugin(), LaddersPlugin()])
+            let column = h.add(Ladder(at: CGPoint(x: 100, y: 100))), box = h.add(Box(CGRect(origin: start, size: CGSize(width: 200, height: 120))))
+            h.editor.selection = box
+            h.hold(.shift)
+            var taps = 0
+            while h.editor.holder(of: box) == nil, taps < 60 {
+                expect(h.key(key))
+                h.editor.keysReleased()
+                taps += 1
+            }
+            h.hold([])
+            expectEqual(h.editor.holder(of: box), column, "\(taps) taps")
+            expectEqual(h.editor.document[column]?.box?.size, CGSize(width: 240, height: 30 + 120 + 10 + Ladder.foot))
+        }
+    },
 ])

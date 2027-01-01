@@ -44,6 +44,7 @@ extension Drawing {
             }
         }
         for (id, frame) in framesLosingRows() where context.solidBounds(of: id) != nil { resized[id] = frame }
+        resized.merge(lined) { $1 }
         // Filed only where something asks: a run that puts every shape exactly where it says solves nothing.
         var made: ObstacleIndex?
         func filed() -> ObstacleIndex {
@@ -67,7 +68,7 @@ extension Drawing {
             } ?? []
             carried.formUnion(carries)
             var box = LayoutProblem.Free(line: item.statement.line, name: subject(of: item), size: item.room, gap: item.shape.gap,
-                                         overlapAllowed: item.shape.overlapAllowed, current: item.existing.flatMap { context.frame(of: $0.id) }, carries: carries,
+                                         overlapAllowed: item.shape.overlapAllowed || item.slot != nil, current: item.existing.flatMap { context.frame(of: $0.id) }, carries: carries,
                                          implied: item.implied)
             // A kind that grows as rows are typed (a table) keeps its room below it: a box placed below it lands past that.
             box.roomBelow = registry.roomKeptBelow(item.kind)
@@ -102,9 +103,26 @@ extension Drawing {
             return .fixed(fixed.count - 1)
         }
 
+        /// What holds others as the run leaves it: one the script draws or restates, as it will be (its title may have been read since
+        /// `contain`), or the board's.
+        func held(by holder: AnyShapeRecord, _ item: ShapeItem) throws(DrawError) -> (ref: LayoutProblem.Ref, item: ShapeItem?) {
+            let other = items.first { $0.record.id == holder.id }
+            if let theirs = other?.free { return (.free(theirs), other) }
+            if let rect = lined[holder.id] ?? other?.placed { return (fixedShape(holder, rect: rect, gap: other?.shape.gap), other) }
+            guard let bounds = context.geometry(of: holder.id)?.bounds, !bounds.isNull, bounds.isFinite else { throw broken(item, "what holds it has no bounds") }
+            return (fixedShape(holder, rect: bounds, gap: nil), other)
+        }
+
         for index in items.indices {
             guard let box = items[index].free else { continue }
             let item = items[index]
+            // One in a line is held at its place there, whatever it says of where.
+            if let slot = item.slot, let holder = items.first(where: { $0.record.id == slot.holder })?.record ?? document[slot.holder] {
+                let ref = try held(by: holder, item).ref
+                free[box].clauses = [slot.pin(to: ref)]
+                free[box].holder = LayoutProblem.Holder(ref, written: "in \(named(holder))", inset: 0)
+                continue
+            }
             var clauses: [LayoutProblem.ResolvedClause] = []
             for (clause, found) in zip(item.shape.clauses, item.targets) {
                 var refs: [LayoutProblem.Ref] = []
@@ -119,7 +137,7 @@ extension Drawing {
                             refs.append(.free(theirs))
                         } else if let placed = them.placed {
                             // Where it stays, or where a program's run puts it exactly (a shape it makes, not on the board yet).
-                            refs.append(fixedShape(them.existing ?? them.record, rect: placed, gap: them.shape.gap))
+                            refs.append(fixedShape(them.existing ?? them.record, rect: lined[them.record.id] ?? placed, gap: them.shape.gap))
                         }
                         if target.part?.isCorner == true {
                             outline = Drawing.outline(of: them.record, at: CGRect(origin: .zero, size: them.room), in: registry)
@@ -129,7 +147,7 @@ extension Drawing {
                             throw DrawError(item.statement, .unsupported, "\(named(record)) has nothing drawn to be placed against",
                                             hint: "place \(subject(of: item)) against another shape")
                         }
-                        let bounds = resized[record.id].map { CGRect(origin: geometry.bounds.origin, size: $0.size) } ?? geometry.bounds
+                        let bounds = lined[record.id] ?? resized[record.id].map { CGRect(origin: geometry.bounds.origin, size: $0.size) } ?? geometry.bounds
                         refs.append(fixedShape(record, rect: bounds, gap: nil))
                         if geometry.isClosed {
                             outline = (geometry.outline.map { CGPoint(x: $0.x - bounds.minX, y: $0.y - bounds.minY) }, CGRect(origin: .zero, size: bounds.size))
@@ -155,17 +173,7 @@ extension Drawing {
             free[box].clauses = clauses
             // What holds it (`in "F"`) keeps it within.
             if let holder = item.holder {
-                let ref: LayoutProblem.Ref
-                // A frame the script draws or restates, as it will be: its title may have been read since `contain`.
-                let other = items.first { $0.record.id == holder.id }
-                if let theirs = other?.free {
-                    ref = .free(theirs)
-                } else if let other, let placed = other.placed {
-                    ref = fixedShape(holder, rect: placed, gap: other.shape.gap)
-                } else {
-                    guard let bounds = context.geometry(of: holder.id)?.bounds, !bounds.isNull, bounds.isFinite else { throw broken(item, "what holds it has no bounds") }
-                    ref = fixedShape(holder, rect: bounds, gap: nil)
-                }
+                let (ref, other) = try held(by: holder, item)
                 let name = other.map(subject(of:)) ?? named(holder)
                 let hasTitle = other?.title != nil || Drawing.title(of: holder, names: names, naming: naming, registry: registry) != nil
                 let written = hasTitle ? name : ShapeName.id(holder.id.description).written
@@ -367,7 +375,7 @@ extension Drawing {
     private func refuseCarriedTargets() throws(DrawError) {
         let carriedBy = carriedShapes()
         guard !carriedBy.isEmpty else { return }
-        for item in items where item.free != nil || item.joined != nil {
+        for item in items where item.slot == nil && (item.free != nil || item.joined != nil) {
             var named: [(written: String, shape: AnyShapeRecord)] = []
             for (clause, found) in zip(item.shape.clauses, item.targets) {
                 for target in found {

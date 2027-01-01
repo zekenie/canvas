@@ -208,6 +208,25 @@ extension PeekSection: MenuBarSection {
         expect(!menus.main.performKeyEquivalent(with: window.keyEvent("\u{1f}", ignoringModifiers: "-", modifiers: .control)), "dimmed, the key goes on")
         expectEqual(runs.commands, ["hop"])
     },
+    test("⌘↩ is never the bar's: an item names it, and what has the keyboard finishes with it, text and the canvas alike") {
+        let registry = try Registry(plugins: [Contributor(id: "hops") { r in
+            r.command("hop", title: "Hop", in: TidySection.self) { _ in }
+            r.menuKeys { command, _ in
+                command == "hop" ? [MenuKey(key: "\r", modifiers: .command), MenuKey(key: "-", modifiers: .control)] : []
+            }
+        }])
+        let menus = BoardMenus.make(appName: "Canvas", registry: registry), runs = CommandRuns()
+        let items = try require(menus.main.item(withTitle: "Arrange")?.submenu).items
+        for item in items { item.target = runs }
+        expectEqual(items.first?.keyEquivalent, "\r", "the item shows it")
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        expect(!menus.main.performKeyEquivalent(with: window.keyEvent("\r", code: 36, modifiers: .command)))
+        expect(!menus.main.performKeyEquivalent(with: window.keyEvent("\u{3}", code: 76, modifiers: .command)), "the keypad's Enter too")
+        expectEqual(runs.commands, [])
+        expect(menus.main.performKeyEquivalent(with: window.keyEvent("\u{1f}", ignoringModifiers: "-", modifiers: .control)), "its other key is the bar's")
+        expectEqual(runs.commands, ["hop"])
+    },
     test("the Shape menu leaves out every command the menu bar runs, its own items' and AppKit's") {
         let omitted = Omitted()
         let registry = try Registry(plugins: [declared, Contributor(id: "selection-menu") { r in
@@ -220,7 +239,7 @@ extension PeekSection: MenuBarSection {
         let menus = BoardMenus.make(appName: "Canvas", registry: registry, editor: { editor })
         let shape = try require(menus.main.item(withTitle: "Shape")?.submenu)
         shape.delegate?.menuNeedsUpdate?(shape)
-        expectEqual(omitted.asked, [["stack", "tidy", "spin", "shine", "seek", "seek-next", "wander", "brew", "guide", "wipe", .undo, .redo, .insertBeside,
+        expectEqual(omitted.asked, [["stack", "tidy", "spin", "shine", "seek", "seek-next", "wander", "brew", "guide", "wipe", .undo, .redo, .insertBeside, .insertInside,
                                      .zoomIn, .zoomOut, .zoomToActualSize, .zoomToFit]])
     },
 ])

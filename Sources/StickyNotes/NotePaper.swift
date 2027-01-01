@@ -54,9 +54,11 @@ struct NoteLetters {
     private static var kept: [Key: Int] = [:]
 
     /// The biggest letters `text` fits a box this size in with no word broken, nor one of a mention's name, else the smallest;
-    /// kept by what it says and the box, since every frame asks. An empty note's are the biggest: what is typed starts big.
+    /// kept by what it says and the box, since every frame asks. An empty note's are the biggest a line of fits, as its first letter's
+    /// are: what is typed starts big, and the caret waiting for it is no taller than the note has room for.
     static func fitting(_ text: MentionText, names: [String]? = nil, in box: CGSize) -> NoteLetters {
-        guard !text.stored.isEmpty, box.width > 0, box.height > 0 else { return steps[0] }
+        guard box.width > 0, box.height > 0 else { return steps[0] }
+        guard !text.stored.isEmpty else { return steps.first { $0.fitsALine(in: box) } ?? card }
         let key = Key(text: text.stored, names: names, width: box.width, height: box.height)
         if let step = kept[key] { return steps[step] }
         if kept.count >= NoteStyle.wordsCacheCapacity { kept.removeAll() }
@@ -64,6 +66,9 @@ struct NoteLetters {
         kept[key] = step
         return steps[step]
     }
+
+    /// Whether one line of these, whatever it says, is within what they may take of the box: no text laid out, as `linesHeight` would say it.
+    private func fitsALine(in box: CGSize) -> Bool { ((text.lineHeight ?? text.font.pointSize) + 0.5).rounded(.up) <= box.height * fill }
 
     private func fits(_ text: MentionText, names: [String]?, in box: CGSize) -> Bool {
         let room = box.height * fill, size = self.text.font.pointSize, line = self.text.lineHeight ?? size

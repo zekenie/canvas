@@ -140,6 +140,10 @@ public protocol Editable: ShapeDefinition {
     /// switch, command or draw ends the session: that action owns the open step, and an undo may be
     /// taking the shape away itself. Default false.
     func discardsWhenEditingEnds(_ props: Props) -> Bool
+    /// The same, of the shape where it is on its board: for a kind whose answer goes by more than its props (a note put down in a
+    /// container's line and left empty goes, and stays anywhere else). `isNew`: whether it was put down in the step this editing is
+    /// of, not there before. By default what its props say.
+    func discardsWhenEditingEnds(_ shape: ShapeRecord<Props>, isNew: Bool, in context: ShapeContext) -> Bool
     /// What the step an editing session opens is called ("Edit Reference"), as a menu says Undo Edit
     /// Reference. Nil is "Typing". A step an action holds open (a placement's "Add ...") keeps the
     /// action's name.
@@ -161,6 +165,7 @@ public protocol Editable: ShapeDefinition {
 
 extension Editable {
     public func discardsWhenEditingEnds(_ props: Props) -> Bool { false }
+    public func discardsWhenEditingEnds(_ shape: ShapeRecord<Props>, isNew _: Bool, in _: ShapeContext) -> Bool { discardsWhenEditingEnds(shape.props) }
     public var editingStepName: String? { nil }
     public var editsThroughStandIn: Bool { true }
     public var opensByEditing: Bool { true }
@@ -342,6 +347,15 @@ public protocol CustomSizing: ShapeDefinition where Props: BoxShapeProps {
 extension CustomSizing {
     public func isResizable(_ shape: ShapeRecord<Props>, in context: ShapeContext) -> Bool { true }
     public func resizedAxes(of shape: ShapeRecord<Props>) -> SizeAxes { .both }
+}
+
+/// A box kind whose shapes are another size in a line (`ShapeContaining.contentLine`: an inbox) than anywhere else: what one is as it
+/// comes into a line from somewhere else, however it comes (made there, let go on it, moved, pasted, drawn). Asked once, as the step
+/// that brought it in finishes, and `canvas draw` asks the same before it places anything (`registry.fitted(_:to:)`), so the two agree.
+/// Never of a shape already in the line, one that's read-only, or one whose size the step gives (`Transaction.givesSize(_:)`). A kind
+/// leaves one whose size somebody chose as it is. Where it writes the frame says nothing: the line stands it. Conform in an extension.
+public protocol FitsLines: ShapeDefinition where Props: BoxShapeProps {
+    func fit(_ shape: inout ShapeRecord<Props>, to line: ContentLine)
 }
 
 /// Which ways a frame given to a shape gives its size (`CustomSizing`): its width, its height, or both.
@@ -555,12 +569,18 @@ public protocol ShapeContaining: ShapeDefinition where Props: BoxShapeProps {
     /// goes to the nearest place that's clear, and the container grows to hold it where that's past it. Such a container takes what's let go
     /// on it whatever its size, and grows to it. Nil by default: they may overlap.
     var contentSpacing: ContentSpacing? { get }
+    /// The line its contents stand in, one under another from its top, for a kind that puts them in order rather than leaving
+    /// them where they're put: the front-most at the top, so their order is the stack's and nothing else is kept. It's as big as
+    /// the line, no more and no less, takes what's let go on it whatever its size, and each step that touches it puts the line
+    /// right again (`Transaction.makeRoom()`). Nil by default: they lie where they're put.
+    var contentLine: ContentLine? { get }
 }
 
 extension ShapeContaining {
     public var takesInWhatItLandsOn: Bool { true }
     public var contentInsets: ContentInsets { .none }
     public var contentSpacing: ContentSpacing? { nil }
+    public var contentLine: ContentLine? { nil }
 }
 
 /// The room round a shape that's moved clear of the others in its container (`ShapeContaining.contentSpacing`), in world units.

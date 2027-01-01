@@ -39,6 +39,9 @@ In the guide, `docs/plugin-system.md`: [Selection](../plugin-system.md#selection
   shapes from different containers aren't pushed; what a container pushed holds glides with it, there and back),
   since the drop's area rule alone would send a shape a press at a time back each time and a keyboard without repeat could never get one in or out;
   then `Transaction.settle` as a drop; a read-only container refusing sends them back where the nudges began, gliding, as a refused drop.
+  What stands in a container that keeps a line ([containers](containers.md)) isn't nudged: ↑ and ↓ move it a place along (ten with ⇧), ← and → do nothing
+  (`stepInLines(_:by:)`, before the translate, one "Move" a key held).
+  A nudge partway into such a container goes the gap inside it whatever its size, as it makes room for anything, and the settle stands it in the line.
   With nothing selected the same keys pan (the core's `editor.pan(_:far:)`: a step, ⇧ a page, `canPanByKeys`, no session or editing and a view with a size),
   one shortcut a chord, "Nudge, Pan or Step Rows" (`SelectionStyle.nudgePanOrStep`), `arrowKey(_:large:)` choosing,
   items selected inside the shape first ([below](#items-inside-a-shape)); SelectionTests' `nudgeTests` hold the pan,

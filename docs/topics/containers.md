@@ -127,6 +127,9 @@ In the guide, `docs/plugin-system.md`: [Containers](../plugin-system.md#containe
   `transaction.keep(ids, in: container, on: board)` is for such shapes when their container moved and took them along: they stay in it wherever they lie,
   where settling it would let go of those mostly outside.
   `settle(_:takingIn: false)` settles a container that isn't staying where it is (a duplicate, still over its original): it takes nothing in.
+  Nor does one that goes in a line (`contentLine`): it lies where the pointer left it, over what makes way for it, so it is judged by what it holds alone
+  (`settle(container:leaving:takingIn:)`; Draw's containers in a line the same), but for one drawn there with a tool, which holds what it was drawn round
+  (`settlePlaced(isDrawn:)`).
   A container the size of another isn't put in it, as it would cover it whole: a copy let go a little way off is nudged clear, and takes nothing.
   Where there's no room to clear it, the copy lies over it, and settling the copy leaves the other where it is.
   `transaction.settle(ids, on: board)` is the rule on another board of the file, against that board as the transaction leaves it (`settle(_:)` in a transaction
@@ -202,6 +205,8 @@ In the guide, `docs/plugin-system.md`: [Containers](../plugin-system.md#containe
   never by that shape's growth again, so its gap is kept; a body that also lets go of a view the layout reads live as it writes (rows dropped into a folded
   table unfold it) says what the shape was at rest when it began (`transaction.restedAs(_:for:)`: its `roomBaselines` entry),
   so the push is for all it shows now (U7, review R9).
+  Said of a container that keeps a line, it is how big it was before the steps that grew it with what it holds (`grownToHold`): a resize's release says it
+  of each such container round what was resized, so what is under an inbox moves clear of it once, as the drag ends.
   The at-rest reading of the board as the step leaves it carries the step's writes (`LayoutReading.changes`),
   so a provider answering from a service of the committed file reads what the step wrote besides (a folded table's marks, a key drawn in the step: review R41).
   The members come, in a container or on a board with no index kept, from one read of the level sorted by top and found by halves;
@@ -289,6 +294,48 @@ In the guide, `docs/plugin-system.md`: [Containers](../plugin-system.md#containe
   and what's under them, Undo and Redo of each, typed in and lines taken out, an agent's step and another board's between, one open from the start,
   what it pushed moved with it or picked up and put back, a container drawn round them, a delete from outside between and each step undone after it,
   and some hundreds of steps at random, twice: back where it began with all of them closed, and nothing over anything wherever that leaves it.
+- Containers that keep a line (`ShapeContaining.contentLine`, a `ContentLine`: the gap, the edges, the width and the least height; nil by default;
+  `Sources/Canvas/Model/ContentLine.swift`, `LiningUp.swift`): what one holds stands in a column, each at its own size, and it is as big as that.
+  A kind says those numbers and its look; the rest is here, so an [inbox](inboxes.md) is no code of the core's and another kind would be none either.
+  The order is the stack's, the front-most first, on top: nothing about it is stored, `setContainer` puts what joins first (it is above what is there),
+  and reordering is restacking.
+  `makeRoom()` lines up, before it pushes, each line a step touched (what joined, left, was made another size, restacked or deleted, or the container itself
+  written: `takeUnlined`), innermost first, so nothing that writes a board does it, and what the container grew by makes room round it as any growth does.
+  A kind may have another size for a line than anywhere else (`FitsLines`, a capability; StickyNotes' note): `fitArrivals(in:)` asks it just before, once,
+  of what the step brought into the line from anywhere else (`origin(of:)`), new or moved, on whatever board, and writes the answer about the middle
+  the shape had, so it glides to its place from where it was seen.
+  Not of one the step gives a size (`transaction.givesSize(_:)`), one that's read-only or carried by a press, nor in a body that lays everything
+  out itself (`makesRoom` off: `canvas apply`); a frame turned into such a container brings nothing in, so what it held keeps its size.
+  A copy of what stood in a line is given the size it had there (Clipboard), so a copied inbox is as big as the one it is of.
+  `registry.fitted(_:to:)` is that answer for what lays a line out before there is one (Draw).
+  What lining up moved is `transaction.linedUp`, which `editor.glideLines` glides, all but what is being edited, what the step put on the board,
+  and what the line only put back where it was (one resized by its left side).
+  One a step grew itself too (`grow(_:toHold:inset:)`) pushes by all it grew from where it began, though its line then made it smaller.
+  What something that opens in place in a line makes the container taller by is kept as what it took (`creditLine`, in the record `RoomTaken` keeps),
+  so closed, what the container pushed goes back up (`closeUp`, then the line is stood up): opened and closed, in any order, everything is where it was.
+  Nothing in a line is on that record as pushed: where it stands is the line's, so one pushed on the board and then put in a line is let go of
+  (`letGoOfPlaced`).
+  While a drag goes on what the pointer carries is left to it, a locked container is left as it is, and a locked shape in one slides along.
+  What changed meanwhile in a line it carried, or came from, is put right as it's let go or put back (`TranslatingSession`: `lifted` is emptied first).
+  What a drag is about to carry is said so by the step that makes it (`transaction.willCarry(_:)`, ⌥'s copies), and stays where it is put.
+  What stands over a shape (a title's pill) is kept clear by whoever draws it: `registrar.roomOver { record, context in … }`
+  (Adornments', `AdornmentLayout.extent(of:in:)`), read by `Registry.roomOver(_:in:)`, which takes a record not on the board yet.
+  It is asked as the step finishes, so who draws something a service only learns from the commit (a constraint's funnel) says so once it knows
+  (`editor.roomOverDidChange(for:)`, which `adornmentsDidChange(for:)` calls), and the line is stood up again before the step closes.
+  What is let go on one goes in if its middle is over it (several, the middle of them all, some of them over it too),
+  or by the area rule of any container, whatever its size, and stands where its middle lies among theirs
+  (`StandingLine.place(ofMiddle:)`); a container let go is judged by the area rule alone.
+  A drag shows that place with a mark (`TranslatingSession.mark`), and no snapping guides,
+  and a tool's click, an insert at a point and a double-click go by it too (`editor.lineSpot(at:)`): what they put down stands there from the
+  press, the size it is in the line, and doesn't follow the pointer, which would show it at its size on the board until the release.
+  A program says a place by name: `transaction.stand(ids, at: LineSpot(in:after:))` (and `on:` another board), which answers as `settle` does
+  (`Settlement`: a read-only container and a place that refuses take nothing), and `stepInLine(_:towardFirst:)`, ↑ and ↓,
+  which leaves a read-only shape where it stands, for the rest to pass.
+  `context.line(in:)` reads one (`StandingLine`: its ids first to last, their frames), `context.lineHolder(of:)` the container whose line a shape stands in.
+  It is no open ground: `registry.isRegion(_:)` is false for it, so what looks for room (Draw's solver and `Surroundings`,
+  Connections' new shape beside one, a container grown to hold a place) goes past it as past a card, and only what names it or is dropped on it goes in.
+  CanvasTests' `liningUpTests` hold it with `Ladder` (CanvasTesting's `LaddersPlugin`), a kind that keeps a line and no more,
+  and `Rung`, one with a size for a line.
 - A container grown to hold a place in it (`transaction.grow(_:toHold:inset:)`): down and to the right only, until the rect is in it with `inset` to spare,
   for what a person makes from a shape in it (the next state of a machine: [connections](connections.md)).
   What is beside or below it moves along, and what holds it grows round it, as when making room grows a container

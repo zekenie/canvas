@@ -494,7 +494,7 @@ let boardType = "com.example.InfiniteCanvas.board"
         try command("Insert", "New Shape Beside", .insertBeside, "\r", .shift)
         try command("Insert", "Note", .insert(ToolID(placing: StickyNote.kind)))
         let insert = try require(menus.main.item(withTitle: "Insert")?.submenu)
-        expectEqual(insert.items.map(\.title), ["New Shape Beside", "Note", "Subboard", "Frame", "Reference", "Engineering", "GitHub", "Prompt", "", "Connect"], "and each kit's tools in a submenu named for it, then Connect (⌘L) in a section of its own")
+        expectEqual(insert.items.map(\.title), ["New Shape Beside", "New Shape Inside", "Note", "Subboard", "Frame", "Inbox", "Reference", "Engineering", "GitHub", "Prompt", "", "Connect"], "and each kit's tools in a submenu named for it, then Connect (⌘L) in a section of its own")
         expectEqual(try require(insert.item(withTitle: "Engineering")?.submenu).items.map(\.title), ["Table", "API", "Class", "State", "Database", "Type"])
         expectEqual(try require(insert.item(withTitle: "GitHub")?.submenu).items.map(\.title), ["Pull Request", "Stack", "Repository", "Search"])
         expectEqual(try require(insert.item(withTitle: "Prompt")?.submenu).items.map(\.title), ["Skill", "Prompt"])

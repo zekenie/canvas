@@ -183,6 +183,9 @@ public struct DocumentDelta: Equatable, Sendable {
         /// whatever happens to it until it closes.
         public func holds(_ other: BoardID) -> Bool { boardsBefore.index(forKey: other) != nil }
 
+        /// Whether a commit put `id` on the board, where it wasn't as the step began.
+        func adds(_ id: ShapeID) -> Bool { before[id].map { $0 == nil } ?? false }
+
         /// Whether any commit has touched a shape, reached a board or named one of the file's values.
         public var isHolding: Bool { !before.isEmpty || !boardsBefore.isEmpty || !fileValuesBefore.isEmpty }
 

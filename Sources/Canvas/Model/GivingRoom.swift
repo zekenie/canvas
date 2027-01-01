@@ -11,6 +11,9 @@ import Geometry
 //
 // One that was open from the start pushed nothing by it, so closing it moves nothing; the room it leaves is noted (`Opened.room`), and it
 // opens into that again: closed and opened, everything is where it was too.
+//
+// What stands in a line (LiningUp.swift) is where the line has it, and is never on the list. The container that keeps the line is: it's as
+// tall as what opens in it makes it, and what that pushes round it goes back up as it closes.
 
 /// What each shape that's open in place has pushed, for as long as it's open: the core's, kept with the file, so what's closed after the
 /// file is opened again gives back the same. Read with `editor.roomTaken(by:over:)`.
@@ -358,7 +361,8 @@ extension Transaction {
 
     /// Takes what this step put somewhere, or took away, off the list of what goes back as something closes (`RoomTaken`): a shape is where
     /// a person or a program put it from then on. One that only went with its container, or with what pushed it (the two dragged together), or
-    /// that making room moved, is on it still, and so is one that's in another container where it stood (a frame drawn round it).
+    /// that making room moved, is on it still, and so is one that's in another container where it stood (a frame drawn round it). One put in
+    /// a line is where the line has it, wherever that is.
     mutating func letGoOfPlaced() {
         var taken = fileValue(RoomTaken.self)
         guard !taken.isEmpty else { return }
@@ -377,6 +381,11 @@ extension Transaction {
         }
         for id in changes.changed {
             let isPushed = pushed.contains(id), hasRoom = taken[id].map { $0.room > 0 } == true
+            if isPushed, document[id]?.container.map(isLined) == true {
+                hasLetGo = true
+                taken.letGo(id)
+                continue
+            }
             guard isPushed || hasRoom, let way = went(id), !isNear(way, .zero), !isCarried(id, by: way) else { continue }
             hasLetGo = true
             if isPushed { taken.letGo(id) { went($0).map { isNear($0, way) } == true } }
@@ -421,7 +430,9 @@ extension Transaction {
         while let level = levels.keys.max(by: { depth(of: $0) < depth(of: $1) }) {
             let going = levels.removeValue(forKey: level) ?? [:]
             for (id, by) in goBack(going, in: level, &way, taken: &taken) { back[id] = CGPoint(x: 0, y: -by) }
-            if let level, let push = shorter[level] { shorten(level, by: push, &way, taken: &taken) }
+            guard let level, let push = shorter[level] else { continue }
+            // A line is shorter by what closes in it; what it's left with is stood up after (`makeRoom()`). One that has left it took its room along.
+            if !isLined(level) { shorten(level, by: push, &way, taken: &taken) } else if document.containers(of: id, containingKinds: kinds).contains(level) { closeUp(level, by: push, &way) }
         }
         return back
     }
@@ -517,6 +528,13 @@ extension Transaction {
         if let lowest { taken.wait(level, by: bottom - foot, for: reasons(for: lowest, taken: taken), isTall: true) }
     }
 
+    /// Makes a container that keeps a line shorter by what it grew by for what's closed in it, whatever it holds: its line closes up.
+    private mutating func closeUp(_ line: ShapeID, by push: TakenRoom.Push, _ way: inout WayBack) {
+        guard let edge = document[line]?.box else { return }
+        way.feet[line] = edge.maxY
+        update(line) { $0.box?.size.height = max(0, edge.height - CGFloat(push.by)) }
+    }
+
     /// What keeps `id` in the way: what's open that put it there, and itself where its kind may close.
     private func reasons(for id: ShapeID, taken: TakenRoom) -> [TakenRoom.Until] {
         let foot = document[id].flatMap { record -> CGFloat? in
@@ -527,9 +545,10 @@ extension Transaction {
     }
 
     /// Whether anything is under `id`, near enough to be pushed as it grows from `foot` to `room` under the top of its box, or farther only
-    /// for something that's open.
+    /// for something that's open. In a line there always is: round the container, if not in it, as that closes up with it.
     func isAnything(under id: ShapeID, from foot: CGFloat, to room: CGFloat, taken: TakenRoom) -> Bool {
         guard let record = document[id], let top = record.box?.minY, let frame = shapes.frame(of: record) else { return false }
+        if let holder = record.container, isLined(holder) { return true }
         let band = CGRect(x: frame.minX, y: top + foot - Self.roomEpsilon, width: frame.width, height: room - foot + max(Style.roomReach, roomKept(under: id)))
         let level = document.container(of: record, containingKinds: registry.containingKinds)
         let context = shapes, away = taken.pushed.compactMap { id in

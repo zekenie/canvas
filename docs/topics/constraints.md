@@ -271,7 +271,8 @@ In the guide, `docs/plugin-system.md`: [Constraints](../plugin-system.md#constra
   Each issue's `source` is its `PlacedConstraint` (`.source`, a key of sorted JSON; `PlacedConstraint(source:)` back), and it has two actions,
   the root's one (there is nowhere out of the root): **Move Out** (`moveOut(_:of:)`: out of the place, beside its frame or subboard on the level that's on,
   through Draw's `Surroundings.near(_:within:)` and the core's `move`, `translate` and `settle(_:on:)` in one `transactWhole`, "Move Out",
-  so a level that refuses it too refuses it, nothing changing) and **Show Constraint** (`show(_:)`: for the place the board shown is,
+  so a level that refuses it too refuses it, nothing changing; in a container that keeps a line, right under it, `Surroundings.inLine(_:)` and
+  `stand(_:at:on:)` in place of `near` and `settle`) and **Show Constraint** (`show(_:)`: for the place the board shown is,
   the root on the root or a subboard from inside it, the board's popover opened (`board.open()`), not out to the board above where the subboard's card is;
   the root's from another board, the root shown first (`goUp(to: .root)`, one step back) and its popover opened on the next turn; any other place's,
   the Rules tab chosen for the holder's kind and the holder selected the next turn, `goTo`, one step back).

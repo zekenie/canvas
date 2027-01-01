@@ -343,7 +343,7 @@ sticky-note "Router" in "Cart" right of "Checkout" text: "Sends the order on"
 sticky-note "Router" in "Storefront" right of "Checkout" text: "Routes the page"
 ```
 
-`in` says what holds a shape, not where it sits: `sticky-note "Cache" in "Backend"` draws Cache on the board of the subboard called Backend, the window staying where it is. Write placements beside it as ever; they place the shape on that board, against shapes there (`in "Backend" below "API"`), `board` (that board's shapes) or `view` (the part of it the window shows when it's opened). With none, it's [a drawing with nothing to hang on](#a-drawing-with-nothing-to-hang-on) there. It names one shape that holds others, a subboard, a frame or a database ([Frames](#frames)), with no part: `in "Notes"` on a note is `cannot_contain`. That shape is on the board already, or a frame or database this script draws; a subboard it draws is `unsupported`, so draw it, then what goes on its board in a run of its own. A locked subboard takes nothing, nor does one on a locked subboard's board: its board is read-only, and `in` it is `read_only`, as `in` a locked frame is. `inside` is another thing: `inside "Backend" top-left` puts a shape over its card, on the board the card is on.
+`in` says what holds a shape, not where it sits: `sticky-note "Cache" in "Backend"` draws Cache on the board of the subboard called Backend, the window staying where it is. Write placements beside it as ever; they place the shape on that board, against shapes there (`in "Backend" below "API"`), `board` (that board's shapes) or `view` (the part of it the window shows when it's opened). With none, it's [a drawing with nothing to hang on](#a-drawing-with-nothing-to-hang-on) there. It names one shape that holds others, a subboard, a frame, an [inbox](#inboxes) or a database ([Frames](#frames)), with no part: `in "Notes"` on a note is `cannot_contain`. That shape is on the board already, or a frame or database this script draws; a subboard it draws is `unsupported`, so draw it, then what goes on its board in a run of its own. A locked subboard takes nothing, nor does one on a locked subboard's board: its board is read-only, and `in` it is `read_only`, as `in` a locked frame is. `inside` is another thing: `inside "Backend" top-left` puts a shape over its card, on the board the card is on.
 
 ### Targets
 
@@ -581,6 +581,26 @@ sticky-note "Plan" in "Later"
 // reason: no_room
 sticky-note "Wide" in "Sprint" size: 900x200
 ```
+
+### Inboxes
+
+An `inbox` holds shapes as a frame does (it moves with them, locks them, is listed over them, and deleting it leaves them), but in one column, one under another, and the inbox is exactly as big as that. It is for what isn't placed yet.
+
+```draw
+inbox "Unsorted" below board
+sticky-note "Refund is slow" in "Unsorted" text: "Three customers this week"
+sticky-note "Dark mode" in "Unsorted" text: "Asked for again"
+sticky-note "Refund is wrong" in "Unsorted" below "Refund is slow" text: "Twice the amount"
+```
+
+- **`in "Unsorted"` puts a shape first, on top**, over what the inbox holds already; what one script puts there stands together in the order it's written.
+- **`below "X"` and `above "X"`, X in the inbox, stand it by X**, with `in` or without. Any other placement is left out, and a warning says so.
+- **A note there is thin**: 260 wide and as tall as its `text:`, one line at the least (52), so a column of them is a list to read down. One moved in from elsewhere is made so too, unless somebody resized it. A `size:` you write is kept, and every other kind is the size it always is.
+- **It's never `no_room`.** An inbox grows to hold what's put in it and pushes what's under it down, as a shape that grows does; it takes no `size:` (one written is left out, with a warning).
+- **Only `in`, or a place by something in it, puts a shape there.** Everywhere else an inbox is in the way as a card is: what's placed `right of` a shape in one lands past the inbox's edge.
+- **Take a shape out by its id**: `sticky-note #7C1E2A04-4B9E-4E0C-9D8C-5B0E7F3A2C11 in "Sprint"` moves it, and the column closes up. Its title there would make a second shape, as between two frames.
+- **`:inside("Unsorted")` lists what's left in it**, with the id of each.
+- **Reading a lot at once, put each thing in an inbox as you meet it**, titled, and sort when you've seen enough to know the places. Leave what you can't place, so the person sees what's undecided.
 
 ## Edges
 

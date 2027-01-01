@@ -66,7 +66,8 @@ struct DrawExactly {
         guard var inside = transaction.document[id]?.box, var next = transaction.document[id]?.container else { return nil }
         var seen: Set<ShapeID> = [id]
         while !drawn.contains(next), seen.insert(next).inserted, let holder = transaction.document[next], var edge = holder.box {
-            if let room = transaction.shapes.registry.contentRoom(of: holder), !room.contains(inside) {
+            // One that keeps a line is as big as that as the step ends.
+            if let room = transaction.shapes.registry.contentRoom(of: holder), transaction.shapes.registry.isRegion(holder), !room.contains(inside) {
                 guard !transaction.isReadOnly(holder) else { return next }
                 // As much farther out again as it keeps its contents from that side of its box.
                 let held = inside.insetBy(dx: -Settlement.gap, dy: -Settlement.gap)

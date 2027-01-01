@@ -247,6 +247,9 @@ public struct RenderContext {
     /// editing view is laid over this shape, which draws what it shows as it is while typed into (a mirror at full
     /// strength). False for every other shape, and for this one while its own editing view shows (`isEditing`).
     public let isEditedThrough: Bool
+    /// This shape would take what's being dragged, let go now: it's outlined as the one that would (`editor.hintedShapeID`), for a kind
+    /// that shows it on itself too.
+    public let isTaking: Bool
     /// The shape this one is drawn in the place of, when it's drawn through another (`drawShape(inFile:through:standingIn:)`:
     /// a mirror that shows its original): nil for a shape drawn where it is. Nothing is drawn through two shapes: a render
     /// drawn so can draw no shape through itself (`drawShape` draws nothing), so a kind that shows other shapes draws
@@ -262,7 +265,7 @@ public struct RenderContext {
     let skeleton: SkeletonInk
     let raisedShapes: [ShapeID: RaisedShape]
 
-    init(cg: CGContext, shapes: ShapeContext, isEditing: Bool, isEditedThrough: Bool = false, shownThrough: ShapeID? = nil,
+    init(cg: CGContext, shapes: ShapeContext, isEditing: Bool, isEditedThrough: Bool = false, isTaking: Bool = false, shownThrough: ShapeID? = nil,
          shapeCount: @escaping (ShapeID) -> Int, preview: @escaping (ShapeID, CGRect, CGFloat, CGContext) -> Bool,
          fileShape: @escaping (ShapeID) -> AnyShapeRecord?, lend: @escaping (ObjectIdentifier) -> (any EditorService)?,
          shadows: ShapeShadows, skeleton: SkeletonInk, raisedShapes: [ShapeID: RaisedShape] = [:],
@@ -271,6 +274,7 @@ public struct RenderContext {
         self.shapes = shapes
         self.isEditing = isEditing
         self.isEditedThrough = isEditedThrough
+        self.isTaking = isTaking
         self.shownThrough = shownThrough
         boardShapeCount = shapeCount
         boardPreview = preview

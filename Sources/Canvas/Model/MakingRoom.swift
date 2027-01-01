@@ -13,6 +13,9 @@ import Geometry
 // directions), and only what a step writes pushes (a fold, an editing view's waiting line and width, are views; a width a
 // person gives with a handle or a key is no widening by words). Only down and right, only by the growth. Shrinking pulls
 // nothing back, but for a shape something of which closes in place: that gives back what opening it took (GivingRoom.swift).
+// A container that keeps its contents in a line (`ShapeContaining.contentLine`) is the one whose contents are laid out rather
+// than pushed: it is stood up again here, in its turn from the innermost out (LiningUp.swift), and what it grew by makes room
+// round it as any growth does, kept as what opened in it took and given back as that closes.
 extension Transaction {
     /// Makes room below and beside the shapes this transaction grew, so far, of the kinds that make room as they grow
     /// (`MakesRoomAsItGrows`): `editor.transact` runs it as the body finishes, before the commit, so the growth and the
@@ -36,8 +39,9 @@ extension Transaction {
     /// own container; innermost containers first. Read-only shapes stay, and push nothing; a read-only container
     /// doesn't grow; past `Style.roomMoves` shapes moved or grown, the rest stay. What closes in place in this step gives back
     /// first what it had pushed (`giveBack(_:over:from:)`), and what opens is kept with what it pushes (`RoomTaken`), as is what
-    /// it goes on to push while it's open; what stands pushed by it already is moved only by what it grows past that. Returns what it moved this time, by
-    /// how far: the shapes pushed, not what they carried (`translate` carries a container's contents, and arrows bound
+    /// it goes on to push while it's open; what stands pushed by it already is moved only by what it grows past that. The lines
+    /// this step touched are stood up again (`lineUp(_:)`), with `makesRoom` off too, which then pushes nothing round them. Returns
+    /// what it moved this time, by how far: the shapes pushed, not what they carried, nor what a line moved (`translate` carries a container's contents, and arrows bound
     /// to them follow). O(the shapes it reaches) on the board shown once the editor keeps its index (the spatial grid
     /// finds them), else O(the level); nothing at all where nothing that makes room changed, and no pass along an axis
     /// where nothing grew along it.
@@ -45,14 +49,18 @@ extension Transaction {
     public mutating func makeRoom() -> [ShapeID: CGPoint] {
         letGoOfPlaced()
         let kinds = roomMakingKinds
-        let held = grownToHold, stated = Set(turned.keys), turned = takeTurned()
+        var lines = takeUnlined()
+        fitArrivals(in: lines)
+        let held = grownToHold, stated = Set(turned.keys), changed = takeTurned()
+        // Where the body makes its own room, nothing is taken or given back for what it opens or closes.
+        let turned = makesRoom ? changed : [:]
         grownToHold = [:]
-        guard makesRoom, !kinds.isEmpty || !held.isEmpty, didChange || !roomStated.isEmpty else { return [:] }
-        let grown = changes.changed.union(roomStated).filter { id in
+        guard makesRoom && (!kinds.isEmpty || !held.isEmpty) || !lines.isEmpty, didChange || !roomStated.isEmpty || !lines.isEmpty else { return [:] }
+        let grown: Set<ShapeID> = !makesRoom || kinds.isEmpty ? [] : changes.changed.union(roomStated).filter { id in
             guard !changes.moved.contains(id), !changes.added.contains(id), let record = document[id] else { return false }
             return kinds.contains(record.kind) && record.box != nil && !record.isOpaque && !placedHere(record)
         }
-        guard !grown.isEmpty || !held.isEmpty || !turned.isEmpty else { return [:] }
+        guard !grown.isEmpty || !held.isEmpty || !turned.isEmpty || !lines.isEmpty else { return [:] }
         // How tall each is at rest, before and now: one context over the board as it began, one as it is now.
         var measured: [(id: ShapeID, was: CGRect, now: CGRect, origin: CGPoint)] = []
         if !grown.isEmpty || !turned.isEmpty {
@@ -91,9 +99,12 @@ extension Transaction {
             for (id, delta) in back { pushed[id] = (pushed[id] ?? .zero) + delta }
             noteMadeRoom(back)
         }
+        // The lines that what closed stands in, and those of the containers it made shorter.
+        if !turned.isEmpty { lines.formUnion(takeUnlined()) }
         // Each growth, from its baseline.
         var sources: [ShapeID?: [ShapeID: Growth]] = [:], opened: [ShapeID: TakenRoom.Layer] = [:]
-        for (id, growth) in held {
+        for line in lines { sources[line] = [:] }
+        for (id, growth) in held where makesRoom {
             guard let record = document[id] else { continue }
             sources[document.container(of: record, containingKinds: registry.containingKinds), default: [:]][id] = growth
         }
@@ -126,11 +137,20 @@ extension Transaction {
         // Innermost first: a container grown by what moved in it pushes at its own level after.
         while let level = sources.keys.max(by: { depth(of: $0) < depth(of: $1) }) {
             let growths = sources.removeValue(forKey: level)!
-            let (moves, grownLevel) = makeRoom(in: level, for: growths, budget: &budget, tally: &tally)
-            for (id, delta) in moves { made[id] = (made[id] ?? .zero) + delta }
-            if let level, let growth = grownLevel {
+            let grownLevel: Growth?
+            if let level, isLined(level) {
+                // A line stands its contents apart itself, whatever grew or shrank in it (LiningUp.swift).
+                grownLevel = lineUp(level).map { creditLine(level, with: $0, for: growths, tally: &tally) }
+            } else {
+                let (moves, grew) = makeRoom(in: level, for: growths, budget: &budget, tally: &tally)
+                for (id, delta) in moves { made[id] = (made[id] ?? .zero) + delta }
+                grownLevel = grew
+            }
+            if let level, var growth = grownLevel {
                 let outer = document[level].flatMap { document.container(of: $0, containingKinds: registry.containingKinds) }
-                sources[outer, default: [:]][level] = growth
+                // Grown by the step itself too (`grow(_:toHold:inset:)`): what it pushes by is all it grew, from where it began.
+                if let stated = sources[outer]?[level] { (growth.was, growth.isHeld) = (stated.was, stated.isHeld) }
+                if makesRoom || outer.map(isLined) == true { sources[outer, default: [:]][level] = growth }
             }
         }
         noteMadeRoom(made)
@@ -158,10 +178,13 @@ extension Transaction {
         }
     }
 
+    /// Whether `id` keeps what it holds in a line.
+    func isLined(_ id: ShapeID) -> Bool { document[id].map { registry.contentLine(of: $0) != nil } ?? false }
+
     /// How far making room moved a shape, in world units: the push it was given and the pushes of the containers that
-    /// carried it. Zero for a shape it didn't move.
+    /// carried it, and how far the line it stands in took it. Zero for a shape it didn't move.
     public func roomShift(of id: ShapeID) -> CGPoint {
-        var shift = madeRoom[id] ?? .zero
+        var shift = (madeRoom[id] ?? .zero) + (linedUp[id] ?? .zero)
         for holder in document.containers(of: id, containingKinds: registry.containingKinds) { shift = shift + (madeRoom[holder] ?? .zero) }
         return shift
     }
@@ -271,6 +294,20 @@ extension Transaction {
 
     /// Below this, in world units, a bottom that went down didn't (a layout's rounding).
     static var roomEpsilon: CGFloat { TakenRoom.epsilon }
+
+    /// How much a line grew (`lineUp(_:)`), with what grew in it as the cause: what it goes on to push is what opened there pushed, and
+    /// the line is as short again as that closes.
+    private func creditLine(_ line: ShapeID, with growth: Growth, for growths: [ShapeID: Growth], tally: inout RoomTally) -> Growth {
+        var growth = growth
+        let taller = growth.now.maxY - growth.was.maxY, causes = growths.values.reduce([:]) { Self.moved($0, $1.causes) }
+        guard taller > Self.roomEpsilon, !causes.isEmpty else { return growth }
+        growth.causes = Self.shared(causes, over: taller)
+        growth.free = min(taller, growths.values.reduce(0) { $0 + $1.free })
+        for (cause, by) in growth.causes where tally.openers.contains(cause) {
+            tally.grown[cause, default: []].append(TakenRoom.Push(shape: line, by: Double(by)))
+        }
+        return growth
+    }
 
     /// How many containers a level is in: the board's is 0.
     func depth(of level: ShapeID?) -> Int {

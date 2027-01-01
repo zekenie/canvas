@@ -8,6 +8,7 @@ import Foundation
 import Frames
 import Geometry
 import GitHub
+import Inboxes
 import LanguageModels
 import Locking
 import Mentions
@@ -1165,10 +1166,12 @@ let rowsListed = 10_000
     test("containers cost a query what they hold: a board whose shapes are all held two deep within the scan's, the walks' and the rows' budgets, and one without them what it did beside a kind that holds shapes") {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
-        // The shipped list without frames, the engineering kit (its databases) and the Prompt kit (its skills), so with no kind that holds shapes, and as it ships.
+        // The shipped list without frames, inboxes, the engineering kit (its databases) and the Prompt kit (its skills), so with no kind that holds
+        // shapes, and as it ships.
         let bare = try Registry(plugins: shippedPlugins(pasteboard).filter {
-            ![.framing, .engineering, .engineeringFind, .engineeringTypes, .engineeringAgents, .promptKit, .prompts, .promptFind, .promptAgents].contains($0.id)
+            ![.framing, .inboxes, .engineering, .engineeringFind, .engineeringTypes, .engineeringAgents, .promptKit, .prompts, .promptFind, .promptAgents].contains($0.id)
         })
+        expect(bare.containingKinds.isEmpty, "a kind that holds shapes is in the list without them: \(bare.containingKinds)")
         let shipped = try Registry(plugins: shippedPlugins(pasteboard))
         let holding = try Registry(plugins: shippedPlugins(pasteboard) + [CorralsPlugin()])
         let scan = #"\#(StickyNote.kind.rawValue)[text*="note" i]:not(:inside(*))"#
@@ -1180,11 +1183,11 @@ let rowsListed = 10_000
             let document = generatedBoard(shapes: size)
             var without: [Double] = [], beside: [Double] = []
             for _ in 0..<7 {
-                for registry in [bare, shipped] {
+                for (registry, holds) in [(bare, false), (shipped, true)] {
                     let editor = CanvasEditor(registry: registry, document: document, scheduler: ManualScheduler())
                     _ = try require(editor.queries).vocabulary
                     let off = try queried(scan, on: editor).timings.offMain.milliseconds
-                    if registry.containingKinds.isEmpty { without.append(off) } else { beside.append(off) }
+                    if holds { beside.append(off) } else { without.append(off) }
                 }
             }
             // Every box shape held, two deep: every note's text read through the containers, the

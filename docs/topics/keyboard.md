@@ -206,6 +206,8 @@ In the guide, `docs/plugin-system.md`: [Keyboard shortcuts](../plugin-system.md#
   a shape of the selection's kind beside it, else a note (StickyNotes claims its Note tool with `insertsBesideByDefault`, and no longer binds the key itself);
   the Keyboard Shortcuts window files ⇧↩ there, and Insert › Note shows no key.
   A note's own ⇧↩ in its words is the note editor's, unchanged ([editor](editor.md), Insert beside).
+  Its second is New (kind) Inside (`.insertInside`, "New Note in Inbox"), which shows ⌘↩, bound by Keyboard as ⇧↩ is:
+  a note first in the inbox selected, or that what's selected is in; what a prompt or a skill has on ⌘↩ joins it (`shortcut(_:_:joining:)`) and is asked first.
   A right-click on empty space offers the same shapes, put down at the click, with the kit's beside the rest ([context menus](context-menus.md), New).
   After the shapes and a line, Connect (⌘L, Connections' `ConnectSection`, `.betweenPresses`, enabled with one or two shapes selected: two are connected,
   one opens ⌘L's picker, in a note's words after ending editing; [connections](connections.md)), which is how the key reaches text.
@@ -243,6 +245,8 @@ In the guide, `docs/plugin-system.md`: [Keyboard shortcuts](../plugin-system.md#
   whose own matching hands Return to an item on ⇧↩, Insert › New (kind) Beside, and the number row's 1 to ⇧1's): it goes on to what has the keyboard,
   so Return still opens the selection, a row of the table of contents and a crumb of the path.
   A key held with fn is AppKit's as ever.
+  ⌘↩ is the one ⌘ key the menu bar never takes: wherever the keyboard is it finishes (a note's text, a field, a list's row, a prompt's words, which run),
+  so the bar's item for it (Insert › New (kind) Inside) shows the key, and the canvas's own shortcut answers it, with a container or something in it selected.
   A ⇧⌘ letter goes to the item that names ⇧; where none does but one names the letter without ⇧ (⇧⌘F, and Edit › Find's ⌘F),
   the menu bar takes it for none (`MenuBar` returns false: AppKit would have run Find, which CompositionTests' `shapeMenuShippedTests` show).
   So typing L, `]` and `[` in a note being edited types them, and ⇧L, ⇧⌘F, `]` and the rest are the canvas's keys while it has the keyboard (⇧⌘F,

@@ -8,6 +8,7 @@
  {"kind":"endpoint","drawable":false,"why":"no tool places one"},
  {"kind":"frame","drawable":true,"holds":"shapes","attributes":["asks","color","fieldValues","formulas","is","locked","private"],"via":[{"kind":"reference"}]},
  {"kind":"github-search","drawable":true,"via":[{"kind":"reference"}]},
+ {"kind":"inbox","drawable":true,"holds":"shapes","attributes":["asks","color","fieldValues","formulas","is","locked","private"],"via":[{"kind":"reference"}]},
  {"kind":"meeting","drawable":false,"why":"no tool places one","holds":"board"},
  {"kind":"meeting-details","drawable":false,"why":"no tool places one"},
  {"kind":"prompt-card","drawable":true,"via":[{"kind":"reference"}]},

@@ -47,7 +47,9 @@ public enum Settlement: Equatable, Sendable {
 // are in or out. In a container whose kind says so (`ShapeContaining.contentSpacing`) nothing put down lies
 // on what's there: it stays where it was let go if that's clear, else goes to the nearest place that is. Such a container grows, and
 // takes what's put down on it whatever its size: more than half of as much of it as could be over the container puts it in, it is
-// never nudged up or left past it, and the container grows down and right to hold it.
+// never nudged up or left past it, and the container grows down and right to hold it. One whose kind keeps a line
+// (`contentLine`) takes what's let go on it whatever its size too, though it covers it whole, and stands it in the line where its middle
+// lies: nothing in it is nudged, as the line says where each goes (LiningUp.swift).
 extension Transaction {
     /// Settles shapes put down (a drag's drop, a placement, a paste, a draw) by the in-or-out rule:
     /// each goes into the container holding most of it, or out of every container, nudged fully in or
@@ -70,7 +72,7 @@ extension Transaction {
 
     /// `settle(_:apart:)`, a container among them taking in what it lands on only with `takingIn`: not where it isn't
     /// staying (a duplicate, still over what it is a copy of), nor before it is as big as it will be (a placement fits one
-    /// first: `settlePlaced`).
+    /// first: `settlePlaced`). One that goes in a line takes in nothing: it lies where the pointer left it, over what makes way for it.
     public mutating func settle(_ ids: some Sequence<ShapeID>, takingIn: Bool, apart: Bool = true) -> Settlement {
         let kinds = registry.containingKinds
         guard !kinds.isEmpty else { return .settled(nudges: [:]) }
@@ -89,7 +91,7 @@ extension Transaction {
         guard !judged.isEmpty else { return .settled(nudges: [:]) }
         var excluded = putIDs
         for record in judged { excluded.formUnion(document.descendants(of: record.id, containingKinds: kinds)) }
-        let sites = ContainerRule.sites(containerIDs(excluding: excluded), excluding: [], in: document, of: registry, lettingGo: true)
+        let sites = ContainerRule.sites(containerIDs(excluding: excluded), excluding: [], in: document, of: registry, lettingGo: judged)
         // Grouped by the container each was in, in the order they come; each worked out before
         // anything changes, so a refusal changes nothing.
         var origins: [ShapeID?] = [], groups: [ShapeID?: [AnyShapeRecord]] = [:]
@@ -128,8 +130,14 @@ extension Transaction {
             }
             if let shaking = refusal(of: coming) { return .refused(by: shaking) }
         }
-        var nudges: [ShapeID: CGPoint] = [:]
+        var nudges: [ShapeID: CGPoint] = [:], stood: Set<ShapeID> = []
         for plan in plans {
+            if let target = plan.verdict.target, document[target].flatMap({ registry.contentLine(of: $0) }) != nil {
+                stood.formUnion(plan.members)
+                join(plan.members, target)
+                stand(plan.members, in: target, from: plan.members.map { frames[$0]! })
+                continue
+            }
             let clear = apart ? cleared(plan.members, from: plan.members.map { frames[$0]! }, plan.verdict) : nil
             let delta = clear?.delta ?? plan.verdict.delta
             join(plan.members, plan.verdict.target)
@@ -141,7 +149,7 @@ extension Transaction {
         }
         // A container put down takes in what it lands on.
         for record in judged where takingIn && registry.isContainer(record) {
-            for (id, delta) in settle(container: record.id) { nudges[id] = (nudges[id] ?? .zero) + delta }
+            for (id, delta) in settle(container: record.id, takingIn: !stood.contains(record.id)) { nudges[id] = (nudges[id] ?? .zero) + delta }
         }
         return .settled(nudges: nudges)
     }
@@ -178,19 +186,20 @@ extension Transaction {
     /// heard by no one, as one a read-only container would take does. Returns what it nudged, by how
     /// far (world units), what they hold included. A shape in `leaving` isn't judged: it stays where it is, in what it's in,
     /// as one put where a program said does. A container whose kind takes nothing in (`ShapeContaining.takesInWhatItLandsOn`)
-    /// judges only what's in it. O(the board).
+    /// judges only what's in it, as any does without `takingIn` (one just put in a line, which covers nothing where it will stand), and
+    /// one that keeps a line (`contentLine`) nothing in it, as it's as big as they are. O(the board).
     @discardableResult
-    public mutating func settle(container id: ShapeID, leaving: Set<ShapeID> = []) -> [ShapeID: CGPoint] {
+    public mutating func settle(container id: ShapeID, leaving: Set<ShapeID> = [], takingIn: Bool = true) -> [ShapeID: CGPoint] {
         let kinds = registry.containingKinds
         guard let holder = document[id], registry.isContainer(holder), let edge = holder.box, let room = registry.contentRoom(of: holder) else { return [:] }
-        let takesIn = registry.takesInWhatItLandsOn(holder.kind)
+        let takesIn = takingIn && registry.takesInWhatItLandsOn(holder.kind)
         let level = document.container(of: holder, containingKinds: kinds)
         // Judged by the frames they are laid out in, whose sizes are kept: one context reads them
         // (let go before anything changes), and each is put at its origin as it is by then.
         var judged: [ShapeID] = [], sizes: [ShapeID: CGSize] = [:]
         do {
             let context = shapes
-            for member in document.contents(of: id, containingKinds: kinds) {
+            for member in registry.contentLine(of: holder) == nil ? document.contents(of: id, containingKinds: kinds) : [] {
                 if let record = document[member], let box = context.frame(of: record), !room.contains(box), !holds(record), !leaving.contains(member) {
                     judged.append(member)
                     sizes[member] = box.size
@@ -328,6 +337,12 @@ enum ContainerRule {
         /// Whether it grows to hold what's let go on it, however big (`ShapeContaining.contentSpacing`): asked of what's put down
         /// alone, a container settling what's in it going by what fits.
         var grows = false
+        /// Whether it keeps a line (`ShapeContaining.contentLine`), which takes what's let go with its middle over it too, however little
+        /// of it that is: where the middle lies is where in the line it goes.
+        var isLine = false
+        /// Whether what's let go over all of it goes in it all the same: one that keeps a line, however small it is, takes anything,
+        /// but a container put down on it, which it goes in instead.
+        var takesWhatCovers = false
     }
 
     struct Verdict: Equatable {
@@ -337,14 +352,18 @@ enum ContainerRule {
         var delta: CGPoint
     }
 
-    /// `ids`' containers as `document` has them now, but `excluded`: those with a box.
+    /// `ids`' containers as `document` has them now, but `excluded`: those with a box. `lettingGo`: what's being put down, where
+    /// something is; nil for a container settling what it reaches.
     @MainActor static func sites(_ ids: [ShapeID], excluding excluded: Set<ShapeID>, in document: CanvasDocument, of registry: Registry,
-                                 lettingGo: Bool = false) -> [Site] {
-        ids.compactMap { id in
+                                 lettingGo put: [AnyShapeRecord]? = nil) -> [Site] {
+        let holdsNone = put.map { !$0.contains(where: registry.isContainer) } ?? false
+        return ids.compactMap { id in
             guard !excluded.contains(id), let index = document.index(of: id), let box = document.shapes[index].box,
                   let room = registry.contentRoom(of: document.shapes[index]) else { return nil }
+            let isLine = registry.contentLine(of: document.shapes[index]) != nil
             return Site(id: id, box: box, room: room, depth: document.containers(of: id, containingKinds: registry.containingKinds).count, index: index,
-                        grows: lettingGo && registry.contentSpacing(of: document.shapes[index].kind) != nil)
+                        grows: put != nil && (isLine || registry.contentSpacing(of: document.shapes[index].kind) != nil),
+                        isLine: isLine, takesWhatCovers: isLine && holdsNone)
         }
     }
 
@@ -421,7 +440,9 @@ enum ContainerRule {
         let union = boxes.reduce(CGRect.null) { $0.union($1) }
         let holding = sites.filter { site in
             // Over all of one that grows is one box over it, not several with it between them.
-            guard !(site.grows ? boxes : [union]).contains(where: { $0.contains(site.box) }) else { return false }
+            guard site.takesWhatCovers || !(site.grows ? boxes : [union]).contains(where: { $0.contains(site.box) }) else { return false }
+            // Its middle over a line, and some of it: not two let go on either side of one.
+            if site.isLine, !union.isNull, site.box.contains(CGPoint(x: union.midX, y: union.midY)), boxes.contains(where: { $0.intersects(site.box) }) { return true }
             let total = boxes.reduce(0) { $0 + (site.grows ? min($1.width, site.box.width) * min($1.height, site.box.height) : area($1)) }
             guard total > 0 else { return !union.isNull && site.box.contains(CGPoint(x: union.midX, y: union.midY)) }
             return boxes.reduce(0) { $0 + overlap($1, site.box) } * 2 > total
@@ -481,7 +502,7 @@ enum ContainerRule {
     /// itself, which would cover it whole (a container's copy let go a little way off it is beside it, not in it). One that
     /// grows takes any size but its own.
     static func fits(_ union: CGRect, in site: Site) -> Bool {
-        union.size != site.box.size && (site.grows || union.width <= site.room.width && union.height <= site.room.height)
+        (union.size != site.box.size || site.takesWhatCovers) && (site.grows || union.width <= site.room.width && union.height <= site.room.height)
     }
 
     /// Whether `union`, moved, is still where `site` keeps its contents: inside its room, or, for one that grows, not past its

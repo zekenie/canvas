@@ -170,6 +170,8 @@ In the guide, `docs/plugin-system.md`: [Moving](../plugin-system.md#moving).
   raised over the zones (`move(_:above:on:)`: when any of them is below one, all of them, together, in their order), `settle(_:on:)`; onto another,
   `move(_:to:)` from the board shown or `move(_:from:to:)` from another, then the same there; `finish` last in the transaction (the table of contents' restack),
   which throws to drop it all; glides only from the board shown onto it; then goes where they went.
+  A landing in a line (`Landing.line`: an [inbox](inboxes.md)) is `stand(_:at:on:)` in place of the raise and the settle, the shapes in the order they read,
+  down then across: `/move-to` puts them first, `/move-near` right under the shape named, and a drop on a row where the row was.
   Moving passes boxes to `move`, and writes no rule for what rides: an arrow bound only to shapes that move goes with them,
   the core's rule in `move(_:to:)` ([boards in a file](boards-in-a-file.md)), so two related notes moved together keep their arrow;
   the core says what rode (`transaction.rodeAlong`) and the commit translates those with the boxes (`translate(ids.union(transaction.rodeAlong), …)`),
@@ -180,7 +182,8 @@ In the guide, `docs/plugin-system.md`: [Moving](../plugin-system.md#moving).
   `registrar.contentsMoves(admits:move:)` with `Drop(shapes, to: place, in:)`, which is nil for shapes not all on one board,
   kept aside or with no box (`Block`), read-only, all in the place already, a place that goes with them (its container or neighbor one of them or in one,
   its board under one of them), a board the editor can't show or that's read-only (a locked subboard's, at any depth: `editor.isReadOnly(board:)`),
-  or a container (not opaque, `isContainer`, not read-only) too small for the block coming in from elsewhere (by the block's laid-out frames),
+  or a container (not opaque, `isContainer`, not read-only) too small for the block coming in from elsewhere (by the block's laid-out frames;
+  one that keeps a line never is),
   or a place a plugin's judge refuses them (`registrar.admission`, asked as a try, `editor.admits(_:on:into:)`, for the place on its board,
   a subboard's included: a constrained frame, [constraints](constraints.md), is neither highlighted, listed nor offered, as a locked one isn't,
   and a shape the standing query is asking again is judged by the last answer it had, one it never answered admitted, as a drop admits it; asked last,

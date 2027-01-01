@@ -5,6 +5,7 @@ import Geometry
 import Mentions
 import StickyNotes
 import TestKit
+import TextEditing
 import Types
 import Titles
 
@@ -237,6 +238,23 @@ func isClose(_ a: CGRect, _ b: CGRect, within tolerance: CGFloat) -> Bool {
             expectEqual(lineTops(edited, over: fill, in: inView, scale: scale), tops, "at \(scale)×, zoom \(zoom): the editor's lines")
             let difference = largestDifference(drawn, edited, in: inView, scale: scale)
             expect(difference <= pillAntiAliasing, "at \(scale)×, zoom \(zoom): a pixel differs by \(difference)")
+            editor.endEditing()
+        }
+    },
+    test("an empty note's caret is as tall as its first letter's, in the middle of a note a line tall, and big in a square") {
+        for (height, tall) in [(52, 19), (220, 36)] as [(CGFloat, CGFloat)] {
+            let editor = CanvasEditor(registry: try Registry(plugins: notePlugins), scheduler: ManualScheduler())
+            let note = ShapeRecord(StickyNote(frame: CGRect(x: 20, y: 20, width: 260, height: height), givenHeight: height))
+            editor.transact { $0.insert(note) }
+            let (window, _) = windowedCanvas(editor)
+            expect(editor.beginEditing(note.id))
+            let view = try require(window.firstResponder as? MentionTextView<AnyMentionable>)
+            let empty = try require(view.caretFrame)
+            expect(abs(empty.height - tall) <= 1, "\(height) tall: the caret is \(empty.height)")
+            if height == 52 { expect(abs(empty.midY - height / 2) <= 2, "its middle is at \(empty.midY)") }
+            view.insertText("f", replacementRange: view.selectedRange())
+            let typed = try require(view.caretFrame)
+            expectEqual([typed.minY, typed.height], [empty.minY, empty.height], "\(height) tall: the first letter moves nothing")
             editor.endEditing()
         }
     },
