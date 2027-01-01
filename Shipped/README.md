@@ -25,6 +25,5 @@ lowercase letters, digits and hyphens, at most 14 characters, since it names a s
 2. List each query-like example it writes in one of the two lists in
    `Tests/CompositionTests/QueryPrompt.swift` (`runnableExamples`, `illustrativeExamples`):
    QueryPromptTests hold every one to the language on the story file.
-3. Run `python3 scripts/query-prompts/copy_prompt.py`, which copies it into the canvas skill
-   (`.claude/skills/canvas/query-prompt.md`); QueryPromptTests hold the two equal.
+3. Nothing copies it: `canvas query-guide` says it to an agent as it is.
 4. Evaluate it against the model: `scripts/query-prompts/README.md`.

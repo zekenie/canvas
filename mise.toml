@@ -222,11 +222,6 @@ description = "Write canvas-ingest's lens fixtures (Tests/CompositionTests/Fixtu
 depends = ["guard"]
 run = 'CANVAS_WRITE_INGEST_LENS=1 TEST_FILTER="graph documents its fixtures hold" ./test.sh SkillToolsTests'
 
-[tasks."query-prompt:copy"]
-description = "Copy --ask's prompt (Shipped/ask-prompt.txt) into the canvas skill's query-prompt.md; commit both"
-depends = ["guard"]
-run = "python3 scripts/query-prompts/copy_prompt.py"
-
 # Language rules' prototype and lite evals: boards of real data drawn in a test copy of the app (on a socket of
 # its own, CANVAS_SOCKET), their rules asked of Jev and Claude, and scored; scripts/language-rules/README.md
 # says the order. A task that has Jev asked, by its script or by the test app checking a board it draws, asks

@@ -47,6 +47,25 @@ import TestKit
         let error = try refused(["query", "--ask", "chores", "--brief", "--fields", "note"], on: h)
         expectEqual(error.reason, "invalid_params")
     },
+    test("--keep: a query to keep is asked for as a reference's words are, and one that reads what the person has picked is sent back; only with --ask") {
+        let model = ScriptedLanguageModel(answers: ["chore:picked", #""Pantry" chore"#])
+        let h = try askHarness(model)
+        let json = try answered(["query", "--keep", "--ask", "the chores in the pantry"], on: h)
+        expectEqual(json["query"], #""Pantry" chore"#)
+        expectEqual(json["asked"], "the chores in the pantry")
+        expectEqual(json["count"], 3)
+        expectEqual(json["warnings"]?.arrayValue?.map { $0["reason"] }, ["repaired"])
+        expectEqual(model.requests.count, 2, "the first reads what is picked, which a query run later can't")
+        // The same words with no --keep: the person's own question, which may.
+        model.queue("chore:picked")
+        expectEqual(try answered(["query", "--ask", "the picked chores"], on: h)["query"], "chore:picked")
+        expectEqual(try refused(["query", "--keep", "chore"], on: h).reason, "invalid_params")
+    },
+    test("query-guide says what the model is told") {
+        let h = try askHarness(ScriptedLanguageModel())
+        let guide = try answered(["query-guide"], on: h)["guide"]
+        expectEqual(guide?.stringValue, try require(h.editor.queryTranslator).system)
+    },
     test("refused twice: an unusable answer, where in the last query, which it holds") {
         let model = ScriptedLanguageModel(answers: ["chore:nope", "  chore[capton=1]"])
         let h = try askHarness(model)
@@ -71,7 +90,7 @@ import TestKit
         expectEqual(second.data?["line"], nil)
     },
     test("each of the model's answers and failures as the command line reports it") {
-        let keyHint = "Sign in to Claude in Infinite Canvas › Settings… (⌘,), or write the query yourself: the canvas skill's query-prompt.md."
+        let keyHint = "Sign in to Claude in Infinite Canvas › Settings… (⌘,), or write the query yourself: `canvas query-guide`."
         let transient = "Try again in a moment, or write the query yourself."
         let cases: [(Result<ModelResponse, LanguageModelError>, reason: String, message: String, hint: String?, isTransient: Bool?)] = [
             (.failure(.notSignedIn), "not_signed_in", "Not signed in", keyHint, nil),
@@ -109,7 +128,7 @@ import TestKit
         let error = try refused(["query", "--ask", "which chores?"], on: h)
         expectEqual(error.reason, "no_model")
         expectEqual(error.message, "This app has no language model.")
-        expectEqual(error.hint, "Write the query yourself: the canvas skill's query-prompt.md is the guidance the app gives Claude.")
+        expectEqual(error.hint, "Write the query yourself: `canvas query-guide` is how.")
         expectEqual(try answered(["query", "--count", "chore"], on: h)["count"], 4)
     },
     test("a grouping no query could mend is refused before the model is asked") {

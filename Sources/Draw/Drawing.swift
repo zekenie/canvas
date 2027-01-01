@@ -1387,6 +1387,7 @@ struct Drawing {
             do throws(ValueRefusal) {
                 value = read(try vocabulary.value(of: attribute), key)
                 if let given = vocabulary.given[key] {
+                    try checkQuery(value, key, vocabulary)
                     partial.append(GivenAttribute(attribute: given, value: value, text: attribute.value.written, from: from))
                     continue
                 }

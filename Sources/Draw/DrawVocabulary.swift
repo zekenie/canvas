@@ -51,7 +51,7 @@ struct KindVocabulary {
         self.kind = kind
         let own = registry.schema(for: kind) ?? JSONSchema([:])
         let held = own.json["properties"]?.objectValue ?? [:]
-        let given = registry.drawAttributes.filter { $0.value.isFor(held) }
+        let given = registry.drawAttributes.filter { $0.value.isFor(kind, holding: held) }
         self.given = given
         var root = own.json
         if !given.isEmpty { root["properties"] = .object(held.merging(given.mapValues { .object($0.schema) }) { _, attribute in attribute }) }

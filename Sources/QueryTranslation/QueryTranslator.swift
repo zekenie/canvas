@@ -209,7 +209,9 @@ public final class QueryTranslator {
     /// request says: `limit`, `countOnly`, `properties`, `grouping`). Refused `noQueries` without Queries,
     /// `noModel` without a model, `model` for the model's own failures, `declined`, `unanswerable`,
     /// `unusable`, `tooSlow` past the deadline, and `cancelled` when the caller's task is.
-    public func ask(_ question: String, limit: Int = QueryBudget.rows, countOnly: Bool = false,
+    /// `context` is who the query is for: one to be stored (a reference's) is written and checked as `translate` does it, so what
+    /// it finds here is what it finds once it's kept.
+    public func ask(_ question: String, about context: TranslationContext = .person, limit: Int = QueryBudget.rows, countOnly: Bool = false,
                     properties: QueryRequest.Properties = .all, grouping: QueryGrouping? = nil) async throws(QueryTranslationError) -> AskOutcome {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         let (queries, model, scheduler, facts) = try inputs(for: question)
@@ -219,7 +221,8 @@ public final class QueryTranslator {
         // What `canvas query` asks: edges are read once the answers they wait on have come.
         let request = QueryRequest("", limit: limit, countOnly: countOnly, properties: properties, grouping: grouping, settle: QueryBudget.settleWait)
         return try await bounded(on: scheduler) { (bounds: AskBounds) async throws(QueryTranslationError) -> AskOutcome in
-            let talk = try await translator.converse(question, context: .person, queries: queries, model: model, facts: facts, bounds: bounds) { (text: String) async throws(QueryError) -> QueryResult in
+            let talk = try await translator.converse(question, context: context, queries: queries, model: model, facts: facts, bounds: bounds) { (text: String) async throws(QueryError) -> QueryResult in
+                if context.isStored { _ = try queries.checkStored(text) }
                 var asked = request
                 asked.text = text
                 return try await queries.run(asked)

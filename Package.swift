@@ -221,8 +221,8 @@ let ships = [
     // The draw engine, then the command line's commands over it, and the words each plugin that
     // owns a meaning gives `canvas draw`, each after the engine, whose points they fill: titles for
     // names, ports' connections for edges, validity for its warnings, mentions for text
-    // (`@[Title]` in a note's text names the shape called that), and groups for `group` and `ungroup`.
-    "Draw.DrawPlugin", "Automation.AutomationPlugin", "Titles.TitleNamesPlugin", "Connections.PortEdgesPlugin", "Validation.ValidationChecksPlugin", "Mentions.MentionTextsPlugin", "Types.TypeNamesPlugin", "Types.FieldValuesPlugin", "Colors.ColorNamesPlugin", "Grouping.GroupDrawPlugin",
+    // (`@[Title]` in a note's text names the shape called that), groups for `group` and `ungroup`, and what a reference says of its query.
+    "Draw.DrawPlugin", "Automation.AutomationPlugin", "Titles.TitleNamesPlugin", "Connections.PortEdgesPlugin", "Validation.ValidationChecksPlugin", "Mentions.MentionTextsPlugin", "Types.TypeNamesPlugin", "Types.FieldValuesPlugin", "Colors.ColorNamesPlugin", "Grouping.GroupDrawPlugin", "References.ReferenceWordsPlugin",
     // What a program drew, kept by name so its next pass finds its shapes by key and anyone can ask what changed since: the
     // records `canvas apply` and `canvas draw --drawing` write, through the draw engine's point, so after it.
     "Drawings.DrawingsPlugin",
@@ -546,7 +546,7 @@ let package = Package(
         // DetailPanel) and asks FormulaWords for a formula from words.
         .target(name: "FormulaFaces", dependencies: ["Adornments", "Canvas", "CanvasRPC", "Colors", "ContextMenus", "DetailPanel", "Formulas", "FormulaWords", "FuzzyMatching", "Geometry", "Keyboard", "Palette", "Queries", "QueryTranslation", "Selection", "SlashCommands", "TextEditing", "Titles", "Topology", "Types", "Validation"]), // layer: platform trait
         // References: a pill that stands for any public shape, of a kind written after it too: what every shape gets, though it is a kind.
-        .target(name: "References", dependencies: ["Boards", "Canvas", "CanvasRPC", "Chrome", "Colors", "Connections", "ContextMenus", "DetailPanel", "Geometry", "Keyboard", "LanguageModels", "Mentions", "Palette", "Publishing", "Queries", "QueryLanguage", "QueryTranslation", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology", "Validation"]), // layer: platform trait
+        .target(name: "References", dependencies: ["Boards", "Canvas", "CanvasRPC", "Chrome", "Colors", "Connections", "ContextMenus", "DetailPanel", "Draw", "Geometry", "Keyboard", "LanguageModels", "Mentions", "Palette", "Publishing", "Queries", "QueryLanguage", "QueryTranslation", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology", "Validation"]), // layer: platform trait
         // Agent commands: what answers an agent at the command line; its request arrives over the wire.
         .target(name: "Automation", dependencies: ["Canvas", "CanvasRPC", "Draw", "DrawScript", "EmbeddingModels", "QueryLanguage"]), // layer: platform agent
         .target(name: "QueryCommands", dependencies: ["Automation", "Canvas", "CanvasRPC", "LanguageModels", "Queries", "QueryLanguage", "QueryTranslation"]), // layer: platform agent

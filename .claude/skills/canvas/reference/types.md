@@ -42,7 +42,7 @@ They go in the schema's `properties`, each written as what should be true of the
 
 ## What a frame accepts
 
-A type can say what its frames and subboards hold, as `$constraints` in its schema's `properties`. `says` is the words, `query` what every shape inside must match, and `reach` is `children` (directly inside, the default) or `descendants` (at any depth, boards included).
+A type can say what its frames and subboards hold, as `$constraints` in its schema's `properties`. `says` is the words, `query` what every shape inside must match ([ask for it in English](query.md#a-query-to-keep)), and `reach` is `children` (directly inside, the default) or `descendants` (at any depth, boards included).
 
 ```draw
 sticky-note "Bug" below "Payments" schema: "{\"type\": \"object\", \"properties\": {\"severity\": {\"type\": \"string\"}}}" text: "A bug: how bad"

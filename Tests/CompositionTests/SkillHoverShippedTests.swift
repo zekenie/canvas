@@ -493,9 +493,9 @@ private func hasColor(_ color: NSColor) -> Bool {
         expectEqual(Set(board.editor.hops?.shown.flatMap(\.shapes).map(board.name) ?? []), ["flour.md", "ovens.md"])
         expectEqual(try board.arrows(), ["SKILL.md > flour.md →", "SKILL.md > ovens.md →"])
     },
-    test("the queries the canvas skill gives for a page's links find what it says they do") {
+    test("the queries the language's page gives for a page's links find what it says they do") {
         let board = try SkillBoard()
-        let page = try String(contentsOf: URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent(".claude/skills/canvas/reference/query.md"), encoding: .utf8)
+        let page = try String(contentsOf: URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("docs/query-language.md"), encoding: .utf8)
         for (says, finds) in [("` finds the files a page points at", ["flour.md", "ovens.md"]), ("` the pages that point at something", ["SKILL.md", "flour.md"])] {
             let before = try require(page.range(of: says), says).lowerBound
             let query = String(try require(page[..<before].split(separator: "`").last))

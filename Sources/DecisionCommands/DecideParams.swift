@@ -8,7 +8,7 @@ import Queries
 struct DecideParams: SchemaDefined {
     static let properties = Properties<DecideParams>(title: "decide") {
         Property("query", \.query).keywords(["x-stdin": true, "x-value-name": "query"])
-            .description("Which shapes to ask about, in the query language (the canvas skill's reference/query.md).")
+            .description("Which shapes to ask about, in the query language (`\(RPC.commandName) query --ask` writes one).")
         Property("question", \.question).maxLength(DecideParams.questionLength)
             .keywords(["x-value-name": "question", "x-timeout": .number(DecideParams.wait)])
             .description("A question in English that each shape answers yes or no.")

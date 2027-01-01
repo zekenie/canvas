@@ -28,6 +28,7 @@ extension PluginID {
 ///   the shape is gone;
 /// - `words`: what was typed when it matched no public shape, and `query`: the query those words
 ///   mean (nil until they're interpreted), canonical; `all`: every match, or the first in file order.
+///   A script writes the two together (`ReferenceWords.swift`).
 ///
 /// Its mode is derived, never stored: `target` wins; else `words` or `query` make it a dynamic
 /// reference; else it's empty. What it stands for, whether that is live, and how many it finds are
@@ -46,13 +47,16 @@ public struct Reference: BoxShapeProps {
     public static let properties = Properties<Reference>(title: "Reference") {
         Property("frame", \.frame).required()
         Property("target", \.target).readOnly().description("The shape it stands for, picked by name.")
-        Property("words", \.words).readOnly().maxLength(500)
-        Property("query", \.query).maxLength(8_192).format("x-canvas-query").description("Finds what it stands for, in the query language.")
+        Property("words", \.words).maxLength(wordsLength)
+        Property("query", \.query).maxLength(queryLength).format("x-canvas-query").description("Finds what it stands for, in the query language.")
         Property("all", \.all).description("Every match, not just the first.")
         Property("look", \.look).description("A pill, or a mirror: what it stands for drawn again under the pill, live.")
         Property("scale", \.scale).minimum(Double(ReferenceStyle.mirrorScales.lowerBound)).maximum(Double(ReferenceStyle.mirrorScales.upperBound))
             .description("How big a mirror draws what it stands for, 1 being its own size.")
     }
+
+    /// The longest words, and the longest query, in characters.
+    static let wordsLength = 500, queryLength = 8_192
 
     /// What a click with the Reference tool places, and what `canvas draw` places.
     public static let defaultSize = CGSize(width: 120, height: 40)

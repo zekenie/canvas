@@ -214,8 +214,9 @@ Called Reference, placed by the Reference tool
 | `all` | true\|false |
 | `locked` | true\|false |
 | `look` | pill\|mirror |
-| `query` | text (≤ 8192) |
+| `query` | text (≤ 8192) (a query; given alone, it takes off the words) |
 | `scale` | number 0.1…4 |
+| `words` | text (≤ 500) (what the pill says, with a query:) |
 
 **edges**: none
 

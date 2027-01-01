@@ -40,12 +40,18 @@ In the guide, `docs/plugin-system.md`: [References](../plugin-system.md#referenc
   `label` is what it was called when picked, shown dashed once the shape is gone), `words` (what was typed), `query: String?` (the query those words mean,
   canonical, nil until interpreted; schema format `x-canvas-query`, so `canvas draw` checks it) `all` (every match, or the first),
   `look` and `scale` (version 2; below).
-  `target` and `words` are `readOnly()` (a script can't write them: `unknown_attribute`), `query`, `all`,
-  `look` and `scale` are drawable (`reference query: "…" all: true`, `reference query: "…" look: mirror scale: 0.5`;
+  `target` is `readOnly()` (a script can't write it: `unknown_attribute`), `words`, `query`, `all`,
+  `look` and `scale` are drawable (`reference words: "…" query: "…" all: true`, `reference query: "…" look: mirror scale: 0.5`;
   `look: banana` is `invalid_value` listing `pill|mirror`, a `scale` past its schema bounds 0.1 to 4 is drawn and warned about, as every bound is,
   and the render clamps it; a direct pill takes neither: its id is `invalid_value` and an edge takes no `look:`,
   so a mirror of one shape is a reference of its own with `query: "#<id>"`; `Tests/CompositionTests/ReferenceLookShippedTests.swift`;
   a query reads them as `reference[look="mirror"]`, `reference[scale>0.5]`), and `canvas kinds` reports no edges for it (it has no title to name it by).
+  `words:` and `query:` (`ReferenceWords.swift`, `ReferenceWordsPlugin`, after the draw engine; Draw's `drawAttribute`, of this kind alone,
+  as a search card has a `query` of its own) never disagree unseen: words need a query, in the statement or on the pill
+  (else `invalid_value`, its hint `canvas query --keep --ask`); words alone keep the query; a query alone, another than the pill had,
+  or `null`, takes its words off and warns. A pill whose words never got a query can't be named by a script (`drawCanName`).
+  A draw asks no model: `canvas query --ask`
+  is where an agent's words become a query ([queries](queries.md)).
   A later script names one that has a query by its id, which the run's `created` row and a query's row give (Draw's `registry.drawCanName(_:)` of a record takes
   a stand-in that stands for what's provided, [command line](command-line.md), ids as names): an edge into or out of it,
   drawn straight on its own ports (the other end's first channel), a restatement of its `query` or `all`, a placement's target, a group, a delete,
@@ -80,7 +86,7 @@ In the guide, `docs/plugin-system.md`: [References](../plugin-system.md#referenc
   `needs` is the word a message says of a shape that can't be stood for ("only a public shape can be stood for").
 - A container called exactly as the one it is directly in is said once ("Types › Types › IsA" is "Types › IsA"), the one kept in the board weight
   where either opens a board: in a pill's place, its row in the table of contents and a measure's, all through `ReferenceState.unrepeated`.
-  A script still can't write `target` or `words`, and the pill has no title.
+  A script still can't write `target`, and the pill has no title.
   Several of a script's edges may run to one pill: `share: true` on an edge reuses a direct reference to the same end in the container of the end that
   stays, `share: "A"` the one A's arrow goes into, wherever on the board A is, and `canvas measure` says how wide a pill for a title is (`standIns.make`'s box,
   280 at most) before one is drawn ([command line](command-line.md)).

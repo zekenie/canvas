@@ -12,7 +12,7 @@ import TestKit
 import Topology
 
 // Queries on the shipped list, on the story file (`QueryStory`): every construct the language has,
-// as the design's table answers it, row for row (the skill's reference/query.md runs each of them
+// as the design's table answers it, row for row (docs/query-language.md runs each of them
 // through `canvas` as built too), and what a row says of the shape it lists.
 
 /// A row of the design's table of every construct: its number, the query, and its answer, the

@@ -134,7 +134,7 @@ import Validation
     },
     test("and what the app takes besides is the plugins' too: every plugin's command for its server") {
         let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
-        expectEqual(registry.hostCommands.specs.map(\.name), ["draw", "apply", "rehearse", "undo", "redo", "show", "capture", "kinds", "measure", "query", "query-vocabulary", "decide", "calculate", "checkpoint", "checkpoints", "rewind", "changes",
+        expectEqual(registry.hostCommands.specs.map(\.name), ["draw", "apply", "rehearse", "undo", "redo", "show", "capture", "kinds", "measure", "query", "query-guide", "query-vocabulary", "decide", "calculate", "checkpoint", "checkpoints", "rewind", "changes",
                                                                       "github", "github add", "github search", "github clear", "github allow rerun", "github allow land", "github unwatch", "highlight"])
         // measure takes a document's tightness, and waits as long as the embedding model may: its flag waits 120 s.
         let measure = try require(registry.hostCommands.specs.first { $0.name == "measure" })
@@ -277,6 +277,7 @@ import Validation
         draw-field-values      draw value fieldValues · draw order of fieldValues and formulas · draw value endRule · draw lines · draw reports members is, endOf, fits, relates
         color-names            draw text text/x-canvas-color
         group-draw             draw groups
+        reference-words        draw attribute words → words or query of reference · draw attribute query → query or words of reference
         drawings               file property drawings · draw records
         queries                service QueryState · query engine
         query-translation      service QueryTranslator · service Interpretations
@@ -300,7 +301,7 @@ import Validation
         formula-issues         service FormulaTrouble · ValidationRules → every shape holding formulas · IssuesSaid → every shape holding formulas
         formula-writing        service InPlaceWriting · overlay NewLineOverlay with raised shapes · overlay PointingOverlay · outlines · ShapeSpots · ShapeFaces · CanvasButtons · shortcut = → command addValue · command addValue · parts → every shape holding fieldValues · /value → every shape holding fieldValues · CanvasContextMenu in ShapeMenuGroup first → every shape holding fieldValues
         drawing-queries        service DrawingsRevision · query word :drawn-by("…") members key, in · query word :changed("…") members key, in, changed
-        query-commands         command line query · command line query-vocabulary
+        query-commands         command line query · command line query-guide · command line query-vocabulary
         decision-commands      command line decide
         formula-commands       command line calculate
         checkpoints            service CheckpointBook · command line checkpoint · command line checkpoints · command line rewind

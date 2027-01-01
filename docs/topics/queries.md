@@ -38,7 +38,10 @@ In the guide, `docs/plugin-system.md`: [Queries](../plugin-system.md#queries), [
   `unknown_id`), rather than answering none (a title standing for an anchor whose edges point at shapes that aren't there hints the `:dangling` that finds their
   carriers).
   A kind's word is its name, or one it had (`ShapeProps.formerly`), which a query kept on a shape may still say (`QueryVocabulary.called(_:)`).
-  The canvas skill teaches it (`reference/query.md`).
+  `docs/query-language.md` is the whole of it, every block run by SkillTests; agents ask in English (`canvas query --ask`),
+  which is all the canvas skill teaches (`reference/query.md`), and `canvas query-guide` says the language as the model is told it.
+  `--keep` beside `--ask` asks for a query to keep on the board (`QueryTranslator.ask(_:about: .stored())`, the path a reference's typed words take):
+  one that reads the editor is sent back for a second try; without `--ask` it is `invalid_params`.
   A query ranges over every shape on every board the app can show, none kept aside, in file order (the root's shapes in no container back to front,
   each container followed at once by what it holds and each owner by its board's shapes: the snapshot's `forEachShape(inFileOrder:)`, `fileOrderKey(of:)`),
   so without `TopologyPlugin` every query is `no_topology`; containment is Topology's one tree, boards and containers alike (`A B` and `:inside` at any depth,
@@ -813,7 +816,7 @@ In the guide, `docs/plugin-system.md`: [Queries](../plugin-system.md#queries), [
   each of `runnableExamples` (the tests' own `QueryPrompt`, `Tests/CompositionTests/QueryPrompt.swift`) answered on the story,
   each of `illustrativeExamples` refused there with its reason, every query after "→" listed, nothing query-shaped left out of the lists,
   every `:word` the language's, a shipped plugin's or one the prompt says not to invent, the kinds, edge types and words it assumes the shipped vocabulary's,
-  and the skill's `query-prompt.md` equal byte for byte, which `scripts/query-prompts/copy_prompt.py` rewrites:
+  and `canvas query-guide` the prompt itself:
   a prompt change lists each new query-like example in one of the two lists: the prompt teaches `<fields>`,
   a field written `[fieldValues.key]` by the key `<fields>` spells (a quoted date, a group's or list's members a dot each, a list searched),
   `:incomplete` against `:invalid`, UNANSWERABLE for a field neither block has, and the story's Person (a required name), Employee card (started,

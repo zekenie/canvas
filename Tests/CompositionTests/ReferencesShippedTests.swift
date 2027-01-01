@@ -348,9 +348,88 @@ private func rightDot(of frame: CGRect) -> CGPoint { CGPoint(x: frame.maxX + 12,
         expectEqual(made.frame.width, ReferenceEdits.width(of: made.props), "fitted as the writers fit it")
         let bad = try refusedInProcess(#"reference query: "sticky-note[""#, on: h.editor)
         expectEqual(bad.reason, "invalid_value", "\(bad)")
-        expectEqual(try refusedInProcess(#"reference words: "x""#, on: h.editor).reason, "unknown_attribute")
         expectEqual(try refusedInProcess(#"reference target: "x""#, on: h.editor).reason, "unknown_attribute")
         expectEqual(h.editor.document.shapes.filter { $0.kind == Reference.kind }.count, 1, "nothing else was drawn")
+    },
+    test("canvas draw gives a reference its words with its query: the pill says the words, as wide as they are, and stands for what the query finds; words with no query are refused, with where to get one") {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let model = ScriptedLanguageModel()
+        let h = EditorHarness { _ in ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: TaskScheduler(), pasteboard: pasteboard, model: model) }
+        let yes = note(h, "Ann said yes", at: .zero, isPublic: true)
+        _ = note(h, "Bo said no", at: CGPoint(x: 300, y: 0), isPublic: true)
+        for script in [#"reference words: "everyone who said yes" query: "[title*='yes']" all: true"#, #"reference query: "[title*='yes']" all: true words: "  everyone who\n said yes ""#] {
+            let made = try drawnInProcess(script, on: h.editor)
+            let pill = try require(made["changes"]?.arrayValue?.first?["id"]?.stringValue.flatMap(UUID.init(uuidString:)).map(ShapeID.init))
+            let props = try require(h.editor.document[pill]?.typed(as: Reference.self)?.props)
+            expectEqual(props.words, "everyone who said yes")
+            expectEqual(props.query, "[title*='yes']")
+            expectEqual(props.text, "everyone who said yes", "what it says")
+            expectEqual(props.frame.width, ReferenceEdits.width(of: props), "fitted to its words")
+            expectEqual(made["warnings"], [])
+            let topology = try require(h.editor.topology)
+            _ = spinRunLoop(until: { topology.forwards(of: pill) == [yes] })
+            expectEqual(topology.forwards(of: pill), [yes])
+        }
+        let alone = try refusedInProcess(#"reference words: "everyone who said yes""#, on: h.editor)
+        expectEqual(alone.reason, "invalid_value")
+        expect(alone.hint?.contains("query --keep --ask") == true, alone.hint ?? "no hint")
+        expectEqual(try refusedInProcess(#"reference words: "yes" query: "sticky-note[""#, on: h.editor).reason, "invalid_value")
+        expectEqual(h.editor.document.shapes.filter { $0.kind == Reference.kind }.count, 2, "nothing else was drawn")
+        expect(model.requests.isEmpty, "a draw asks no model")
+    },
+    test("a reference restated by its id: the same words and query change nothing, new words alone keep its query and its arrows, a new query alone takes the old words off and says so, and one undo takes each back") {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let h = emptyBoard(pasteboard)
+        _ = note(h, "Checkout", at: CGPoint(x: 0, y: 400))
+        let made = try drawnInProcess(#"reference right of "Checkout" words: "the notes" query: "sticky-note""#, on: h.editor)
+        let pill = try require(made["changes"]?.arrayValue?.first?["id"]?.stringValue.flatMap(UUID.init(uuidString:)).map(ShapeID.init))
+        _ = try drawnInProcess("edge \"Checkout\" -> #\(pill)", on: h.editor)
+        @MainActor func props() throws -> Reference { try require(h.editor.document[pill]?.typed(as: Reference.self)?.props) }
+        @MainActor func restated(_ what: String) throws -> (did: JSON?, warnings: [JSON]) {
+            let result = try drawnInProcess("reference #\(pill) \(what)", on: h.editor)
+            return (result["changes"]?.arrayValue?.first?["did"], result["warnings"]?.arrayValue ?? [])
+        }
+        let arrows = h.editor.document.shapes.filter { $0.kind == Arrow.kind }.map(\.id)
+        for same in [#"words: "the notes" query: "sticky-note""#, #"words: "the notes""#, #"query: "sticky-note""#, #"query: " sticky-note ""#] {
+            let again = try restated(same)
+            expectEqual(again.did, "unchanged", same)
+            expectEqual(again.warnings, [], same)
+            expectEqual(try props().words, "the notes", same)
+        }
+        expectEqual(try restated(#"words: "every note""#).did, "updated")
+        expectEqual(try props().words, "every note")
+        expectEqual(try props().query, "sticky-note", "only what was written")
+        // A query for something else: the words were for the old one.
+        let other = try restated(#"query: "frame""#)
+        expectEqual(other.did, "updated")
+        expectEqual(other.warnings.count, 1)
+        expect(other.warnings.first?["message"]?.stringValue?.contains("every note") == true, "\(other.warnings)")
+        expectEqual(try props().words, "")
+        expectEqual(try props().text, "frame", "it says its query")
+        expectEqual(try props().frame.width, ReferenceEdits.width(of: try props()))
+        h.editor.undo()
+        expectEqual(try props().words, "every note", "one step")
+        expectEqual(try props().query, "sticky-note")
+        // Both at once say nothing was lost, and no words leaves the query to be said.
+        expectEqual(try restated(#"words: "the frames" query: "frame""#).warnings, [])
+        expectEqual(try props().text, "the frames")
+        expectEqual(try restated(#"words: """#).warnings, [])
+        expectEqual(try props().text, "frame")
+        _ = try restated(#"words: "the frames""#)
+        let none = try restated("query: null")
+        expectEqual(none.warnings.count, 1, "its words go with its query, and it says so")
+        expectEqual(try props().mode, .empty)
+        expectEqual(h.editor.document.shapes.filter { $0.kind == Arrow.kind }.map(\.id), arrows, "its arrows stay")
+    },
+    test("words are a reference's alone: no other kind a script draws takes them") {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let h = emptyBoard(pasteboard)
+        let commands = h.editor.registry.hostCommands
+        let kinds = try awaitResult { try await commands.run("kinds", [:], nil) }.arrayValue ?? []
+        expectEqual(kinds.filter { $0["attributes"]?["words"] != nil }.compactMap { $0["kind"]?.stringValue }, ["reference"])
     },
     test("a drawn query stands for what it finds, public notes alone; a query that reads edges, run just after, waits for the answer and reads through it") {
         let pasteboard = NSPasteboard.withUniqueName()

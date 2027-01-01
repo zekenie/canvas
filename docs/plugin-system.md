@@ -11057,9 +11057,9 @@ result.count                                                        // every sha
 result.rows                                                         // the first 20, in file order
 ```
 
-The language, every form, word and refusal, is taught to agents by the canvas skill
-([`reference/query.md`](../.claude/skills/canvas/reference/query.md), whose every block SkillTests
-runs on a file of its own, so it can't drift from the app). What a plugin needs of it:
+The language, every form, word and refusal, is [`query-language.md`](query-language.md), whose every block SkillTests
+runs on a file of its own, so it can't drift from the app. Agents ask in English instead (the canvas skill's
+[`reference/query.md`](../.claude/skills/canvas/reference/query.md)). What a plugin needs of it:
 
 - **A query** is a list of selectors, commas between them, each of compounds joined by a space
   (inside, at any depth) or `>` (directly inside: in a container, or on an owner's board in no
@@ -12047,8 +12047,8 @@ next step is a warm cache ([Not built yet](#not-built-yet)).
   `runnableExamples` answered on the story, each of its `illustrativeExamples` refused there with its
   reason, every query written after "→" listed, nothing that reads as a query left out of the lists,
   every `:word` the language's, a shipped plugin's or one the prompt says not to invent, the kinds,
-  edge types and words it assumes the shipped vocabulary's, in its order, and the skill's
-  `query-prompt.md` equal byte for byte; so a prompt change lists each new query-like example in one
+  edge types and words it assumes the shipped vocabulary's, in its order, and `canvas query-guide`
+  the prompt itself; so a prompt change lists each new query-like example in one
   of the two lists. "Query eval board" holds `QueryEvalBoard` (59 shapes on six boards: look-alike
   titles, plain arrows, note and schema links, a mention two boards away) to what it's built with,
   "Query fields board" holds `QueryFieldsBoard` (two types, six notes with field values, links and
@@ -14057,7 +14057,8 @@ registrar.shape(ReferenceDefinition()) { reference in     // ReferenceDefinition
   (`{id, label}`, a [name](#values-that-name-shapes), not a binding: it crosses boards, outlives its shape,
   is kept by cut and paste and by a copy that doesn't take the shape along, and renamed by one that does),
   `words`, `query: String?` (format `x-canvas-query`, so `canvas draw` refuses one the engine can't read)
-  and `all`. `target` and `words` are `readOnly()`, so a script can't write them, and the kind has no
+  and `all`. `target` is `readOnly()`, so a script can't write it; `words` and `query` a script writes together
+  (`ReferenceWordsPlugin`: words need a query, and a query given alone takes off words that were for another); and the kind has no
   title, so `canvas kinds` lists it with no edges. The mode is derived, never stored: a target makes it
   direct, words or a query make it dynamic, else it's empty. `ReferenceEdits` writes it: each of `pick`,
   `find(words:query:)` and `clear` keeps one mode and refits the width to what the pill now says. The
@@ -15157,7 +15158,7 @@ Draw knows no title, port, validity, mention or group. `draw` takes each from a 
 | `DrawChecks` | `registrar.drawChecks(touched: { changes, shapes in … }, rest: "canvas query …") { record, shapes in … }` | What's wrong with a shape made or changed, as the script leaves the board: `DrawIssue`s (a message, its level: a warning, an error, or `incomplete`, that the shape still needs something; the property it's about). And `touched`: of what the run wrote (`transaction.pending`, with its shapes), the other shapes to look at, on any board; the run checks each as it found it and as it leaves it and warns of each issue it brought (`rest` is the command that lists them all, an error, a warning or what a shape still needs, said after the twentieth shape) | Each shape checked against its kind's schema (`registry.schemaViolations(of:)`); with no `touched`, a run says only what's wrong with the shapes it wrote | ValidationChecksPlugin |
 | `DrawTextFormats` | `registrar.drawTextFormat(mediaType:describes:plain:write:)` | Each string a script writes whose schema says `contentMediaType` of that media type, as `write` gets it (its string's escapes undone) with a `DrawTextContext` (the registry, the string's schema as its kind declares it, and `shape(called:admitting:)`, which finds the shape a title names as the script finds one, `admitting` taking the record and the keys the script writes on it, for a shape drawn in the same run: what to keep, or a refusal. `describes` is said after the attribute's type in `canvas kinds`; `plain`, for a format of words (a color's name is none), reads a stored string as a person reads it, which `dropped` compares. A list whose schema is `uniqueItems` is written with each once, the first, after its strings are written (two titles of one shape are one id) | Text kept as written; `kinds` says nothing after its type | MentionTextsPlugin, TypeNamesPlugin |
 | `DrawValueWriters` | `registrar.drawValueWriter(for:describes:reading:write:notes:merge:)`, `drawValueWriter(for:describes:reading:write:implies:notes:elsewhere:merge:)` | `notes`, what the text leaves unread that the shape doesn't hold already, a sentence each, said as warnings when the statement changes the value; `implies`, where a value says edges too: each `DrawImpliedEdge` (from a row of the shape its statement draws, to a title and maybe its row, the edge maker's attributes, and `replacesType`, the edge type the row has only one of: the board's other edges of it from the row are the old edge re-aimed, and go in the run) drawn with the script's own edges on the statement's line, an edge the script writes between the same rows being that one, a run again `unchanged` (a table's `columns:` line `→ customers.id`: a key); `elsewhere`, which words of the text are another property's (a `DrawTextApart`: a rule among a table's `columns:` is `rules:`'), read as if the statement had written them there. The value a script writes for a property, as `write` gets it (JSON, strings still as written, with the same `DrawTextContext`) and returns what the property stores, or a refusal said on the statement's line; a writer that gives `describes` (what its text says, `lines (name type …)`) takes a quoted value too, handed to `write` as a string, and `canvas kinds` shows the words before the property's own type (a blank one is a registry error); a writer that takes rows as JSON gets them as written, and joins only the members a row gives; one that takes a shorthand the stored form doesn't says what its JSON is read as before the schema checks it (`reading`: a column's `"type": "uuid"` as `{"words": "uuid"}`); then `merge(written, held)`, with what the shape holds now (nil for a new one; for an edge, the connection as its maker left it), is what the shape is set to, so a script run again changes nothing. One writer a property key | A value replaces what the shape holds | FieldValuesPlugin, EngineeringPlugin (a table's `columns` and `rules`) |
-| `DrawAttributes` | `registrar.drawAttribute("formulas", writing: key, key, …, schema:, describes:) { value, context in … }` | An attribute that is no property: it writes part of one, or of several as one thing, on every kind that holds any of them, beside the kind's own (`canvas kinds` lists it by `schema` and `describes`; scripts, styles, measures and documents write it, on a shape or an edge). `write` gets the value as the script wrote it and a `DrawAttributeContext` (the editor, the shape and its `kind`, which a new shape has before it is in the file, the value's text, for the order of its members, and of each property what it holds with the rest of the statement written, `held(_:)`, what it held before, `before(_:)`, and what the statement itself writes to it, `written(_:)`), and answers what the properties hold then (`DrawAttributeWritten`; one left out stays, `.null` for nothing), with warnings, or throws a refusal, every problem in its `errors`. It is asked twice over the same value: as the statement is read, which refuses before anything is drawn, and once all the run drew is in the file, in the run's one step, whose answer is kept and whose warnings are said (a formula's name may be a row an arrow of the script gives). Asked again of what it wrote, it answers the same. Where two write parts of one property, each is given what the one before it made of it. One plugin a name; a name of the language's, or of a property beside it, is a registry error, but that one that writes several may be called as one of them is, and stands in its place | An attribute a kind doesn't hold is `unknown_attribute` | AgentFormulasPlugin (`formulas`, in `schema`, `formulas` and `fieldValues`); RuleFormulasPlugin (`rules`, in `schema`) |
+| `DrawAttributes` | `registrar.drawAttribute("formulas", writing: key, key, …, of: kind, schema:, describes:) { value, context in … }` | An attribute that is no property: it writes part of one, or of several as one thing, on every kind that holds any of them (or, with `of:`, on that kind alone), beside the kind's own (`canvas kinds` lists it by `schema` and `describes`; scripts, styles, measures and documents write it, on a shape or an edge). `write` gets the value as the script wrote it and a `DrawAttributeContext` (the editor, the shape and its `kind`, which a new shape has before it is in the file, the value's text, for the order of its members, and of each property what it holds with the rest of the statement written, `held(_:)`, what it held before, `before(_:)`, and what the statement itself writes to it, `written(_:)`), and answers what the properties hold then (`DrawAttributeWritten`; one left out stays, `.null` for nothing), with warnings, or throws a refusal, every problem in its `errors`. It is asked twice over the same value: as the statement is read, which refuses before anything is drawn, and once all the run drew is in the file, in the run's one step, whose answer is kept and whose warnings are said (a formula's name may be a row an arrow of the script gives). Asked again of what it wrote, it answers the same. Where two write parts of one property, each is given what the one before it made of it. One plugin a name; a name of the language's, or of a property beside it, is a registry error, but that one that writes several may be called as one of them is, and stands in its place | An attribute a kind doesn't hold is `unknown_attribute` | AgentFormulasPlugin (`formulas`, in `schema`, `formulas` and `fieldValues`); RuleFormulasPlugin (`rules`, in `schema`) |
 | `DrawOrders` | `registrar.drawOrder(of: "fieldValues", "formulas") { record, texts, before, editor in … }` | The order a script says an attribute's members in, which no value keeps: `texts` are those attributes' values as a statement writes them, in its order. It is asked once the rest of the statement is written, with the shape as it was (nil for a new one), of a shape and of an edge's arrow, and again of neither when nothing of them is written. One plugin an attribute | The order is whatever the property's value has | FieldValuesPlugin |
 | `DrawReports` | `registrar.drawReports(members: ["is"]) { record, written, shapes, bothHeads in … }` | Each shape and edge row of the run, once every statement is in the transaction, with what its statement wrote for each property that has a value writer (nil for an `unchanged` row) and the board as the script leaves it: a `DrawShapeReport` of warnings (`DrawIssue`s, said with the statement's line) and `problems` (Queries' `ShapeProblem`: `field`, `path`, `class`, `message`) that go on the shape's row, and `members` (a `[String: JSONValue]`) that go flat beside the row's own, only the keys it declared in `members:` (the registry refuses one that is a row's own key, an edge attribute, blank or declared twice); `bothHeads` is whether the statement of a connection wrote `<->`; it is asked of each connection the run deletes too, with the record as it was (gone from `shapes`, `written` nil for a `delete edge` that names no identity key, `[:]` for any other), for its members and warnings only | No `problems`, no warnings, no members from it | FieldValuesPlugin |
 | `DrawLateReports` | `registrar.drawLateReports(members: ["computed"], applies: { drawn, editor in … }) { shapes, editor in … }` | What the rows say only once the file has answered what the run changed: for the shapes of the rows, `DrawShapeReport`s whose `members` (the keys declared) and `problems` go on the rows, and whose `warnings` go with the run's, each on its shape's line (all that `canvas apply` says of it); what the run said already is the plugin's to leave out. A real run asks within the wait it already has for the app's answers (`DrawAnswers`); a dry run, a rehearsal and each script of `rehearse` ask on the copy they are drawn on, where nothing lands later, and a dry run that has any is drawn on a copy for it. `applies` says whether a run could have any, so one on a file without them waits for nothing. Several plugins do, each with members of its own: two that declare one is a registry error | Nothing more | AgentFormulasPlugin (`computed`, and the slips of formulas that only show once shapes are worked out); RuleFormulasPlugin (`rules`, how many shapes each rule with a formula flags) |
@@ -15385,9 +15386,10 @@ canvas query --board 2 - <<'EOF'
 EOF
 ```
 
-The language is taught by the canvas skill: SKILL.md's "Reading the board" tours it, and
-`reference/query.md` is the whole of it, where every block is a query run on the story file
-([Testing queries](#testing-queries)). The commands are QueryCommands'
+An agent asks in English (`--ask`; `--keep` beside it for a query to keep on the board), which is what the canvas skill's
+`reference/query.md` teaches. The language is in the command line, where one that writes a query by hand finds it: `canvas query-guide`
+is how one is written, as the model is told, and `canvas query-vocabulary` what it can name. [`query-language.md`](query-language.md)
+is the whole of it, for this repository, where every block is a query run on the story file ([Testing queries](#testing-queries)). The commands are QueryCommands'
 ([QueryCommands.swift](../Sources/QueryCommands/QueryCommands.swift)), for agents, on Automation,
 Queries, QueryTranslation and the wire (the answer is the wire's JSON), which declares no point and
 knows no shipped kind: its help writes `<kind>` and `<title>`, and `--ask`'s prompt is
@@ -15591,13 +15593,9 @@ was a title no shape has: `QueryError.unknownTitle`, which Retry mends once the 
   (`init(prompt:referenceRule:bound:accepts:style:)`). Its query-like examples are in two lists in
   CompositionTests ([QueryPrompt.swift](../Tests/CompositionTests/QueryPrompt.swift)),
   `runnableExamples` (each answered on the story file) and `illustrativeExamples` (each refused
-  there, with its listed reason), which QueryPromptTests hold to the language. The canvas skill
-  carries the prompt byte for byte
-  ([`query-prompt.md`](../.claude/skills/canvas/query-prompt.md), with how an agent gives itself
-  what the model is given: `query-vocabulary`'s `vocabulary`, `query --brief --limit 200 '[title]'`
-  and `query --brief ':selected'`), which `scripts/query-prompts/copy_prompt.py` rewrites from the
-  file and QueryPromptTests hold equal ([`Shipped/README.md`](../Shipped/README.md) says how to
-  change it).
+  there, with its listed reason), which QueryPromptTests hold to the language. `canvas query-guide`
+  says the prompt to an agent, and its help how the agent gives itself what the model is given
+  ([`Shipped/README.md`](../Shipped/README.md) says how to change it).
 - **How well it does** is measured against the model itself ([`scripts/query-prompts`](../scripts/query-prompts)):
   CompositionTests' "Query prompt, live", with `QUERY_LIVE=1` only, asks each case of `cases.tsv`
   (on the story file, `QueryEvalBoard`, 59 shapes on six boards, and `QueryFieldsBoard`, for the
@@ -19301,6 +19299,7 @@ type-names             draw text text/x-canvas-type · draw edge identity is · 
 draw-field-values      draw value fieldValues · draw order of fieldValues and formulas · draw value endRule · draw lines · draw reports members is, endOf, fits, relates
 color-names            draw text text/x-canvas-color
 group-draw             draw groups
+reference-words        draw attribute words → words or query of reference · draw attribute query → query or words of reference
 drawings               file property drawings · draw records
 queries                service QueryState · query engine
 query-translation      service QueryTranslator · service Interpretations
@@ -19324,7 +19323,7 @@ formula-faces          service FormulaLooking · ShapeSpots · ShapeSpots · Can
 formula-issues         service FormulaTrouble · ValidationRules → every shape holding formulas · IssuesSaid → every shape holding formulas
 formula-writing        service InPlaceWriting · overlay NewLineOverlay with raised shapes · overlay PointingOverlay · outlines · ShapeSpots · ShapeFaces · CanvasButtons · shortcut = → command addValue · command addValue · parts → every shape holding fieldValues · /value → every shape holding fieldValues · CanvasContextMenu in ShapeMenuGroup first → every shape holding fieldValues
 drawing-queries        service DrawingsRevision · query word :drawn-by("…") members key, in · query word :changed("…") members key, in, changed
-query-commands         command line query · command line query-vocabulary
+query-commands         command line query · command line query-guide · command line query-vocabulary
 decision-commands      command line decide
 formula-commands       command line calculate
 checkpoints            service CheckpointBook · command line checkpoint · command line checkpoints · command line rewind
@@ -19933,10 +19932,9 @@ test("Reordering: every kind but those painted by anchor gets Arrange; to front 
   "Title", (kind) */`, the shapes in answer order, an untitled one as its kind in brackets,
   nothing after the colon for none; `/* count: N */`) or why it's refused (`/* reason: … */`), and
   must leave the file equal, not edited and with no undo step; a file whose first line is `<!--
-  board: query-story -->` (`reference/query.md`) runs on the story file
+  board: query-story -->` (`docs/query-language.md` and the skill's `reference/query.md`) runs on the story file
   (`QueryStory.document(windowed: false)`, 1440 × 900; a leading line `<!-- board: <name> -->` names
-  the board among `skillStories`, each the board of exactly one file: `query-story` is
-  `reference/query.md`'s, `reference-story` `reference/references.md`'s, `QueryReferenceStory`,
+  the board among `skillStories`: `query-story` is those two pages', `reference-story` `reference/references.md`'s and `docs/query-references.md`'s, `QueryReferenceStory`,
   "Services", a note, a pill that stands for it and two channel-less arrows into the pill,
   whose `via` the page shows and a test holds to what the app says), and its blocks are held to
   the design's table of every construct (`StoryQuery.table`) and its tables of words and edge

@@ -9,7 +9,7 @@ import Queries
 struct CalculateParams: SchemaDefined {
     static let properties = Properties<CalculateParams>(title: "calculate") {
         Property("query", \.query).keywords(["x-stdin": true, "x-value-name": "query"])
-            .description("Which shapes to work the formula out for, in the query language (the canvas skill's reference/query.md). Without one, it is worked out once, for no shape.")
+            .description("Which shapes to work the formula out for, in the query language (`\(RPC.commandName) query --ask` writes one). Without one, it is worked out once, for no shape.")
         Property("formula", \.formula).required().keywords(["x-stdin": true, "x-value-name": "formula", "x-timeout": .number(CalculateParams.wait)])
             .description("What to work out, as the canvas skill's reference/formulas.md writes one.")
         Property("why", \.why).description("Say what each answer was read from and what was left out, and for a value's name, the formula that fills it and whose it is.")

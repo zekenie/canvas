@@ -43,7 +43,7 @@ import Topology
         }
         expect(spec.examples.contains { $0.command.contains("<kind>") } && spec.examples.contains { $0.command.contains("<title>") })
         let discussion = try require(spec.discussion)
-        for said in ["reference/query.md", "query-prompt.md", "standard input", "query-vocabulary"] {
+        for said in ["query-guide", "standard input", "query-vocabulary"] {
             expect(discussion.contains(said), said)
         }
         // Help says what's read from standard input (x-stdin), once: no description says it again.

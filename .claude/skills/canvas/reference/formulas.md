@@ -180,7 +180,7 @@ A formula reads every shape the app can show, private ones too. It can't fill wh
 | `min(list)`, `max(list)` | the least, the most: numbers or days | blank |
 | `count(list)` | how many, of shapes or of values, blanks left out | 0 |
 | `any(list)`, `all(list)` | yes when one is, when every one is | no, blank |
-| `first(list)`, `last(list)` | one of them, in [file order](query.md#what-a-query-sees), blanks left out | blank |
+| `first(list)`, `last(list)` | one of them, in file order (as a query lists them), blanks left out | blank |
 | `sort(list, by)` | the list, least first: `sort(orders, placed)`, or `sort(orders.total)` for values | nothing |
 | `unique(list)` | each once | nothing |
 | `take(list, n)` | the first `n`, blanks left out: `take(sort(orders, placed), 3)` | nothing |

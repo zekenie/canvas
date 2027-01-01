@@ -33,7 +33,7 @@ public struct DecisionCommandsPlugin: ListedPlugin {
         registrar.automationCommand(
             "decide", "Ask one yes-or-no question of every shape a query finds, and list how likely each is a yes.",
             discussion: """
-                The query (the canvas skill's reference/query.md) says which shapes; each is asked the question on its \
+                The query (`\(canvas) query --ask` writes one) says which shapes; each is asked the question on its \
                 own, with what it is and what is around it (its types and their words, where it is, what's beside it, \
                 its edges, an arrow's ends) as a rule on a type sees it, by the app's decision model (TypeSafe's Jev, with \
                 the key saved in Settings). The rows list each shape's id, title and the probability of yes, highest \

@@ -39,8 +39,8 @@ public struct QueryCommandsPlugin: ListedPlugin {
                 id, kind, title, board and attributes) and how many there are; or, with --by, how many there are of each \
                 value of an attribute, and what --sum, --avg, --min and --max make of others. It changes nothing. With --ask, the app \
                 has Claude write the query from a question (signed in to Claude in Settings), runs it, and says what it \
-                wrote. The language is taught by the canvas skill's reference/query.md, and its query-prompt.md is what \
-                the app tells Claude; `\(canvas) query-vocabulary` lists what this app's queries can name. Queries hold \
+                wrote: check it there. `\(canvas) query-guide` is how a query is written, as the app tells Claude, and \
+                `\(canvas) query-vocabulary` lists what this app's queries can name. Queries hold \
                 characters shells mangle: pass them on standard input (`\(canvas) query - <<'EOF'`).
                 """,
             params: QueryParams.self, positionals: ["query"],
@@ -52,9 +52,24 @@ public struct QueryCommandsPlugin: ListedPlugin {
                 CommandExample("\(canvas) query '<kind>' --by <attribute> --sum <attribute>", "How many there are of each value, and what another adds up to."),
                 CommandExample("\(canvas) query - < query.txt", "Read the query from standard input."),
                 CommandExample(#"\#(canvas) query --ask "which <kind>s mention <title>?""#, "Have Claude write the query, and run it."),
+                CommandExample(#"\#(canvas) query --keep --ask "everyone who said yes""#, "The same, for a query to keep on the board: give a reference these words and the query."),
             ],
             runAsync: { (params: QueryParams, context: AutomationContext) async throws(AutomationError) -> JSON in
                 try await query(params, in: context)
+            })
+        registrar.automationCommand(
+            "query-guide", "Say how a query is written: what the app tells Claude when it writes one.",
+            discussion: """
+                For writing a query by hand, or mending one: `\(canvas) query --ask` has the app write it. The guide is what the \
+                app sends Claude, so it names what is sent with it: <vocabulary> is `\(canvas) query-vocabulary`'s \
+                vocabulary, <titles> is `\(canvas) query --brief --limit 200 '[title]'`, <board> is \
+                `\(canvas) query --brief ':selected'`, and <fields> is `\(canvas) query --fields schema '[schema]'`.
+                """,
+            params: GuideParams.self,
+            examples: [CommandExample("\(canvas) query-guide", "How a query is written.")],
+            run: { (_: GuideParams, context: AutomationContext) throws(AutomationError) -> GuideAnswer in
+                guard let translator = try context.board().queryTranslator else { throw AutomationError(QueryTranslationError.noModel) }
+                return GuideAnswer(guide: translator.system)
             })
         registrar.automationCommand(
             "query-vocabulary", "List what this app's queries can name: kinds and their attributes, edge types and words.",
@@ -94,7 +109,7 @@ func query(_ params: QueryParams, in context: AutomationContext) async throws(Au
         guard let translator = editor.queryTranslator else { throw AutomationError(QueryTranslationError.noModel) }
         var outcome: AskOutcome
         do throws(QueryTranslationError) {
-            outcome = try await translator.ask(question, limit: params.limit, countOnly: params.count, properties: params.listing(in: queries.vocabulary),
+            outcome = try await translator.ask(question, about: params.keep ? .stored() : .person, limit: params.limit, countOnly: params.count, properties: params.listing(in: queries.vocabulary),
                                                    grouping: params.grouping)
         } catch {
             throw AutomationError(error)
@@ -135,13 +150,13 @@ extension AutomationError {
     /// a key or try again, an unusable answer with where in the query it went wrong, and every other
     /// in its own reason and message.
     init(_ error: QueryTranslationError) {
-        let yourself = "the canvas skill's query-prompt.md"
+        let yourself = "`\(RPC.commandName) query-guide`"
         switch error {
         case .noQueries:
             self.init(error.message, reason: error.reason)
         case .noModel:
             self.init(error.message, reason: error.reason,
-                      hint: "Write the query yourself: \(yourself) is the guidance the app gives Claude.")
+                      hint: "Write the query yourself: \(yourself) is how.")
         case .model(let failure, _):
             if failure == .notSignedIn || failure == .unauthorized {
                 self.init(error.message, reason: error.reason,

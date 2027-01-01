@@ -1,5 +1,6 @@
 import AppKit
 import Canvas
+import CanvasRPC
 import CanvasTesting
 import Formulas
 import Foundation
@@ -16,12 +17,7 @@ import Topology
 // listed, each runnable one answered on the story file (the worked ones with what their questions
 // ask), each illustrative one refused there with its reason; nothing it writes as a query left out
 // of the lists; every word it writes accounted for; what its examples assume the shipped app's;
-// and the canvas skill's copy of it the prompt, byte for byte.
-
-/// The skill's copy of the prompt, and the lines its fence sits between.
-let queryPromptCopy = "\(skillFolder)/query-prompt.md"
-let queryPromptBegin = "<!-- QueryPrompt.system: begin -->"
-let queryPromptEnd = "<!-- QueryPrompt.system: end -->"
+// and `canvas query-guide` the prompt itself.
 
 /// A query's answer on the story file, or its refusal.
 @MainActor
@@ -256,19 +252,16 @@ private func groups(of pattern: String, in text: String) -> [String]? {
         expect(arrow?.parent != nil && parts[1].contains("\(arrow?.parent?.rawValue ?? "?") (with \(under)"), "\(under) is under the type it's said under")
     },
 
-    test("the canvas skill's query-prompt.md holds the prompt, byte for byte") {
-        let lines = try String(contentsOfFile: queryPromptCopy, encoding: .utf8).components(separatedBy: "\n")
-        let begin = try require(lines.firstIndex(of: queryPromptBegin), "\(queryPromptCopy) marks where the prompt begins")
-        let end = try require(lines.firstIndex(of: queryPromptEnd), "and where it ends")
-        guard begin + 2 < end - 1 else { return expect(false, "a fence between the marks") }
-        expectEqual(lines[begin + 1], "````text", "a four-backtick text fence opens after the first mark")
-        expectEqual(lines[end - 1], "````", "and closes before the second")
-        let fenced = lines[(begin + 2)..<(end - 1)].joined(separator: "\n") + "\n"
-        expect(fenced == QueryPrompt.system, "the fenced text is Shipped/ask-prompt.txt: python3 scripts/query-prompts/copy_prompt.py copies it")
-        // Its paragraphs before the prompt say how to write a query without --ask: with its inputs.
-        let before = lines[..<begin].joined(separator: "\n")
+    test("canvas query-guide is the prompt, and its help says where what the prompt is sent with comes from") {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), pasteboard: pasteboard, model: ScriptedLanguageModel())
+        let commands = editor.registry.hostCommands
+        let guide = try awaitResult { try await commands.run("query-guide", [:], editor) }
+        expectEqual(guide["guide"]?.stringValue, QueryPrompt.system)
+        let help = try require(commands.specs.first { $0.name == "query-guide" }?.discussion)
         for input in ["query-vocabulary", "--brief --limit 200 '[title]'", "--brief ':selected'", "<vocabulary>", "<titles>", "<board>", "<fields>", "--fields schema"] {
-            expect(before.contains(input), "query-prompt.md says how to get \(input)")
+            expect(help.contains(input), "its help says how to get \(input)")
         }
     },
     test("the prompt and its rule line are text files of the product's, in this executable as they're written") {

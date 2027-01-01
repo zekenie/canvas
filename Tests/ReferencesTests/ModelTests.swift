@@ -70,12 +70,12 @@ private let placed = CGRect(origin: origin, size: Reference.defaultSize)
         expectEqual(props.mode, .empty)
         expectEqual(props.frame, placed)
     },
-    test("its schema: the target and the words are read-only, the query is text in the query language, and the flag is plain") {
+    test("its schema: the target is read-only, the query is text in the query language, and the flag is plain") {
         let h = try referenceHarness()
         let schema = try require(h.editor.registry.schema(for: Reference.kind)).json
         let properties = try require(schema["properties"]?.objectValue)
         expectEqual(properties["target"]?.objectValue?["readOnly"], true)
-        expectEqual(properties["words"]?.objectValue?["readOnly"], true)
+        expectEqual(properties["words"]?.objectValue?["readOnly"], nil, "a script writes them, with a query")
         expectEqual(properties["query"]?.objectValue?["format"], "x-canvas-query")
         expectEqual(properties["query"]?.objectValue?["readOnly"], nil)
         expectEqual(properties["all"]?.objectValue?["readOnly"], nil)

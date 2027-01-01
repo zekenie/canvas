@@ -565,6 +565,6 @@ func rowIDs(_ output: String) throws -> [String] {
         expectEqual(help.status, 0)
         expect(help.output.contains("--ask <question>|-"), help.output)
         expect(help.output.contains("(waits up to 60 s)"), help.output)
-        expect(help.output.contains("reference/query.md"), help.output)
+        expect(help.output.contains("query-guide"), help.output)
     },
 ])

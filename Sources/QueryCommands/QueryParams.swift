@@ -10,10 +10,12 @@ import QueryLanguage
 struct QueryParams: SchemaDefined {
     static let properties = Properties<QueryParams>(title: "query") {
         Property("query", \.query).keywords(["x-stdin": true, "x-value-name": "query"])
-            .description("What to find, in the query language (the canvas skill's reference/query.md).")
+            .description("What to find, in the query language (`\(RPC.commandName) query-guide`).")
         Property("ask", \.ask).maxLength(QueryParams.questionLength)
             .keywords(["x-stdin": true, "x-value-name": "question", "x-timeout": .number(QueryParams.askWait)])
             .description("A question in English instead: the app has Claude write the query (with the key in Settings), runs it, and says what it wrote.")
+        Property("keep", \.keep)
+            .description("With --ask: a query to keep on the board (a reference's, what a place accepts), so it reads only the file, never what is selected or shown.")
         Property("limit", \.limit).minimum(1)
             .description("The most rows; count counts them all.")
         Property("count", \.count).description("Only how many match.")
@@ -36,6 +38,7 @@ struct QueryParams: SchemaDefined {
 
     var query: String?
     var ask: String?
+    var keep = false
     var limit = QueryBudget.rows
     var count = false
     var brief = false
@@ -66,6 +69,9 @@ struct QueryParams: SchemaDefined {
         case (let text?, nil): asked = .query(text)
         case (nil, let question?) where !question.isEmpty: asked = .question(question)
         default: throw Self.invalid(#"Say what to find: a query, or --ask "…"."#)
+        }
+        if keep, case .query = asked {
+            throw Self.invalid("--keep goes with --ask: it says what the query the app writes is for.", hint: "Leave it out: a query you write is checked where you keep it.")
         }
         if brief && !fields.isEmpty {
             throw Self.invalid("Give --brief or --fields, not both.", hint: "--brief leaves every attribute out; --fields lists only those it names.")
@@ -102,6 +108,16 @@ struct QueryParams: SchemaDefined {
     private static func invalid(_ message: String, hint: String = "`\(RPC.commandName) help query` says what it takes.") -> AutomationError {
         AutomationError(message, reason: "invalid_params", hint: hint, invalidParams: true)
     }
+}
+
+/// What `canvas query-guide` takes: nothing.
+struct GuideParams: SchemaDefined {
+    static let properties = Properties<GuideParams>(title: "query-guide") {}
+}
+
+/// What `canvas query-guide` answers: how a query is written, as the model `--ask` asks is told.
+struct GuideAnswer: Encodable, Sendable {
+    let guide: String
 }
 
 /// What `canvas query-vocabulary` takes: nothing.

@@ -32,7 +32,7 @@ public struct DrawAttributeContext {
     public func held(_ key: PropertyKey) -> JSONValue? { state.held[key.rawValue].flatMap { $0 == .null ? nil : $0 } }
     /// What it held before the statement; nil for nothing, and for a new shape.
     public func before(_ key: PropertyKey) -> JSONValue? { state.before[key.rawValue].flatMap { $0 == .null ? nil : $0 } }
-    /// What the statement writes to it by its own name, as written; nil for nothing.
+    /// What the statement writes to it by its own name, as written (an attribute that stands in its place too); nil for nothing.
     public func written(_ key: PropertyKey) -> JSONValue? { state.written[key.rawValue] }
 }
 
@@ -63,6 +63,8 @@ struct AttributeState {
 public struct DrawAttribute {
     let name: String
     let properties: [String]
+    /// The one kind that has it; nil for every kind that holds one of its properties.
+    let kind: ShapeKind?
     let schema: JSONObject
     let describes: String
     let write: @MainActor (JSONValue, DrawAttributeContext) throws(DrawError) -> DrawAttributeWritten
@@ -78,7 +80,7 @@ extension DrawAttributes: KeyedExtensionPoint {
         [DrawPointKey(name: "draw attribute \(attribute.name)")]
     }
     public static func summary(of attribute: DrawAttribute, for _: ShapeTarget) -> String {
-        "draw attribute \(attribute.name) → \(attribute.properties.joined(separator: " or "))"
+        "draw attribute \(attribute.name) → \(attribute.properties.joined(separator: " or "))\(attribute.kind.map { " of \($0.rawValue)" } ?? "")"
     }
 
     /// A name a script can write before a colon, none of the language's own, and none a kind that would have it holds itself, but for a
@@ -91,7 +93,7 @@ extension DrawAttributes: KeyedExtensionPoint {
             guard !attribute.properties.contains(attribute.name) || attribute.properties.count > 1 else { throw refuse("it is the property it writes") }
             for kind in registry.kinds {
                 let properties = registry.schema(for: kind)?.json["properties"]?.objectValue ?? [:]
-                guard properties[attribute.name] == nil || attribute.properties.contains(attribute.name) || !attribute.isFor(properties) else {
+                guard properties[attribute.name] == nil || attribute.properties.contains(attribute.name) || !attribute.isFor(kind, holding: properties) else {
                     throw refuse("\(kind.rawValue) has a property called that")
                 }
             }
@@ -100,8 +102,10 @@ extension DrawAttributes: KeyedExtensionPoint {
 }
 
 extension DrawAttribute {
-    /// Whether a kind with these properties has it: one that holds any of those it writes.
-    func isFor(_ held: JSONObject) -> Bool { properties.contains { held[$0] != nil } }
+    /// Whether a kind with these properties has it: one that holds any of those it writes, or the one kind it is for.
+    func isFor(_ kind: ShapeKind, holding held: JSONObject) -> Bool {
+        (self.kind == nil || self.kind == kind) && properties.contains { held[$0] != nil }
+    }
 }
 
 extension PluginRegistrar {
@@ -115,10 +119,11 @@ extension PluginRegistrar {
     /// statement's line. It is asked as the statement is read, after whatever the statement writes to the properties themselves, and
     /// again, over the same value, once all the run drew is in the file, in the run's one step: what it answers then is what is kept,
     /// and its warnings what is said. Asked again of what it wrote before, it answers the same, so a script run again is
-    /// `unchanged`. At most one plugin gives an attribute of a name.
-    public mutating func drawAttribute(_ name: String, writing keys: PropertyKey..., schema: JSONObject, describes: String,
+    /// `unchanged`. At most one plugin gives an attribute of a name. `of` is the one kind that has it, for properties of a kind's own,
+    /// whose names another kind may give something else.
+    public mutating func drawAttribute(_ name: String, writing keys: PropertyKey..., of kind: ShapeKind? = nil, schema: JSONObject, describes: String,
                                        write: @escaping @MainActor (JSONValue, DrawAttributeContext) throws(DrawError) -> DrawAttributeWritten) {
-        contribute(DrawAttribute(name: name, properties: keys.map(\.rawValue), schema: schema, describes: describes, write: write), to: DrawAttributes.self)
+        contribute(DrawAttribute(name: name, properties: keys.map(\.rawValue), kind: kind, schema: schema, describes: describes, write: write), to: DrawAttributes.self)
     }
 }
 
@@ -218,12 +223,14 @@ extension Drawing {
                into settings: inout JSONObject, _ statement: Statement) throws(DrawError) -> [AttributeWriting] {
         let stored = before?.propertiesJSON ?? [:]
         var writings: [AttributeWriting] = []
+        // One that stands in the place of a property it writes is that property's own name, to the others.
+        let standing = JSONObject(given.lazy.filter { $0.attribute.properties.contains($0.attribute.name) }.map { ($0.attribute.name, $0.value) }) { _, last in last }
         for one in given {
             var state = AttributeState(kind: kind)
             for property in one.attribute.properties {
                 state.held[property] = settings[property] ?? holds[property]
                 state.before[property] = stored[property]
-                state.written[property] = written[property]
+                state.written[property] = written[property] ?? (property == one.attribute.name ? nil : standing[property])
             }
             var writing = AttributeWriting(line: statement.line, name: name, shape: shape, attribute: one.attribute, value: one.value, text: one.text,
                                            state: state, isOpen: before.map { !target.isReadOnly($0) } ?? true)

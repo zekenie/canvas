@@ -266,18 +266,20 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   without `QueriesPlugin` both answer `no_queries` (`registry.answersQueries`).
   The languages are taught by the canvas skill (`.claude/skills/canvas`), whose every `draw` and `draw-error` block,
   and every `query` and `query-error` block (a CSS comment first: `/* matches: "Title", (kind) */`, `/* count: N */` or `/* reason: … */`;
-  each must leave the file equal, not edited, no undo step; `reference/query.md`, marked `<!-- board: query-story -->` on its first line,
-  runs on the story file, `QueryStory.document(windowed: false)`, and `reference/references.md`, marked `<!-- board: reference-story -->`,
+  each must leave the file equal, not edited, no undo step; `reference/query.md` and `docs/query-language.md`,
+  the whole query language, which is no page of the skill, marked `<!-- board: query-story -->` on their first line, run on the story file,
+  `QueryStory.document(windowed: false)`, and `reference/references.md` and `docs/query-references.md`, marked `<!-- board: reference-story -->`,
   on `QueryReferenceStory` ("Services": a note (public by default), a reference to it, two channel-less arrows into the reference; CompositionTests,
   whose test holds the page's `via` snippet to what `canvas query` answers); a file's first line `<!-- board: <name> -->` names its board among `skillStories`,
-  each the board of exactly one file, and a file with none runs on a new board), CompositionTests' SkillTests runs through `canvas` as built,
-  query.md's words and edge types to `canvas query-vocabulary` and its blocks to the design's table of every construct (`StoryQuery.table`),
+  and a file with none runs on a new board), CompositionTests' SkillTests runs through `canvas` as built,
+  query-language.md's words and edge types to `canvas query-vocabulary` and its blocks to the design's table of every construct (`StoryQuery.table`),
   and SKILL.md's description to 1,024 characters.
   SKILL.md is read whole for any drawing, so it holds only what every drawing needs, under 24,000 bytes, and says when to read each page in `reference/`,
   where the rest goes (SkillTests hold both).
-  Its `query-prompt.md` carries `--ask`'s prompt (`Shipped/ask-prompt.txt`) byte for byte,
-  which QueryPromptTests hold (`scripts/query-prompts/copy_prompt.py` rewrites it): a change to either language, its messages, the shipped kinds,
-  words or edge types, or the prompt changes the skill too.
+  The skill teaches few queries, by example: an agent asks in English (`canvas query --ask`), and one that writes a query by hand
+  has `canvas query-guide` (QueryCommands': the prompt `--ask` sends, `Shipped/ask-prompt.txt`, said as it is) and `canvas query-vocabulary`.
+  A change to draw's language, its messages or the shipped kinds changes the skill too, and one to the query language, its words or edge types
+  changes `docs/query-language.md` and the prompt.
   After a timeout `canvas` hangs up, which cancels what looks for it (a query, `--ask`); the app may still have run what it was sent (`timed_out`'s hint says
   check first).
 - **`canvas decide`** (DecisionCommands, platform, an agent command, on Automation, Queries, DecisionModels and LanguageRules; `DecisionCommandsPlugin`,
@@ -815,7 +817,8 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   where its kind names its rows through Queries' part names point (the engineering kit's: a key's `"row": "customer_id"`,
   a write's `"row": "POST /orders/{id}/refunds"`; [queries](queries.md), [engineering](engineering.md)); draw's rows say the same as `fromRow` and `toRow`,
   by `registry.parts(of:)` through `DrawEdging.parts`, on connected and deleted rows, a deleted one with its `channel`; `via`'s ends name none.
-  The skill's query.md says it, and engineering.md's `query` blocks, run by SkillTests on the page's own board, ask `:route` and tests inside a table's columns.
+  `docs/query-language.md` says it, and `docs/query-engineering.md`'s blocks, run by SkillTests on the board the skill's engineering.md draws
+  (`<!-- after: <page> -->`: that page's setup and drawings first), ask `:route` and tests inside a table's columns.
 - Ids as names (the owner's answer, 2026-10-13: "yes allow but primary way is through name.
   But some shapes are unnamed.
   So it's allowed."): a script names a shape by its title, and an id is for a shape that has none,
@@ -1042,7 +1045,8 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   Clipboard's paste readers are its caller ([clipboard](clipboard.md)); the engineering kit's SQL reader is the one with rows and edges,
   its OpenAPI reader the one with late values (a schema's `$ref`s to the put's type notes,
   a type pasted again joined with what it holds) and admits (a type finds only a note that is one) ([engineering](engineering.md)).
-- An attribute that writes part of a property, or of several as one thing (`DrawAttributes.swift`, `registrar.drawAttribute(_:writing:schema:describes:)`;
+- An attribute that writes part of a property, or of several as one thing (`DrawAttributes.swift`, `registrar.drawAttribute(_:writing:of:schema:describes:)`,
+  `of` the one kind that has it, for properties of a kind's own;
   the guide's table): every kind that holds one of them has it beside its own, in the place of a property it writes that has its name (`DrawVocabulary`,
   `Kinds.swift`), and a script, a style, a measure and a document write it, on a shape's statement and an edge's.
   `Drawing.write` writes it after the statement's own values as the statement is read (a refusal is said before anything is drawn,
@@ -1057,7 +1061,9 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   What a value holds between the two is never shown: no frame is drawn.
   A `DrawError` with a `column` quotes in `statement` the text the column counts in (`length` characters), not the script's line.
   Two that write parts of one property (a type's `schema`: `formulas:` and `rules:`) compose, each over what the one before it made, in both writings.
-  Types' `formulas:` ([types](types.md#agents)) and LanguageRules' `rules:` ([language rules](language-rules.md)) are the ones shipped.
+  Types' `formulas:` ([types](types.md#agents)), LanguageRules' `rules:` ([language rules](language-rules.md)) and References' `words:` and `query:`
+  ([references](references.md)) are the ones shipped.
+  One that stands in the place of a property it writes counts as that property's own name to the others (`DrawAttributeContext.written(_:)`).
   The order a script says the members of several attributes in is kept by the plugin whose values they are (`registrar.drawOrder(of:keep:)`, `DrawOrders`,
   one plugin an attribute: Types' `fieldValues` and `formulas`), given the attributes' values as written once the rest of a shape or an arrow is;
   a document's JSON has no order, so its members come by name.

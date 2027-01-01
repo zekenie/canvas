@@ -142,6 +142,12 @@ func skillFiles() throws -> [String] {
     return ["\(skillFolder)/SKILL.md"] + references.map { "\(skillFolder)/reference/\($0)" }
 }
 
+/// The whole query language, every block of it run as a page of the skill's is: this repository's, no page of the skill, which has an
+/// agent ask in English.
+let queryLanguagePage = "docs/query-language.md"
+/// What a query asks of the engineering kit and of references, form by form: this repository's too.
+let queryPages = [queryLanguagePage, "docs/query-engineering.md", "docs/query-references.md"]
+
 /// A file's ```draw, ```query and ```calculate blocks and their -error ones, in order.
 func skillExamples(in path: String) throws -> [SkillExample] {
     let lines = try String(contentsOfFile: path, encoding: .utf8).components(separatedBy: "\n")
@@ -322,7 +328,7 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
         try configureBoards(pasteboard: pasteboard)
-        let files = try skillFiles()
+        let files = try skillFiles() + queryPages
         expect(files.count >= 3, "SKILL.md and the references: \(files)")
         var ran = 0, filesOnStory: [String: [String]] = [:]
         for file in files {
@@ -344,6 +350,14 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
             }
             let server = try startCommandServer(boards: [board], frontmost: board)
             defer { server.stop() }
+            // A page that goes on from the board another draws (`<!-- after: <page> -->`): that page's setup and its drawings first.
+            if let page = skillDirective("after", in: text) {
+                if let setup = skillDirective("setup", in: try String(contentsOfFile: page, encoding: .utf8)) { try require(skillSetups[setup], setup)(board) }
+                for example in try skillExamples(in: page) where example.command == .draw && !example.fails {
+                    let result = try draw(example.script, on: board, server)
+                    expectEqual(result.status, 0, "\(example.place), for \(file), should draw: \(result.error)")
+                }
+            }
             let examples = try skillExamples(in: file)
             // reference/kinds.md is written from canvas kinds; calendars.md needs a person's calendar, and showing.md's commands draw nothing.
             let withoutExamples = ["kinds.md", "calendars.md", "showing.md"]
@@ -387,15 +401,14 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
         }
         expect(ran > 30, "the skill has its examples: \(ran)")
         for story in skillStories.keys.sorted() {
-            expectEqual(filesOnStory[story]?.map { ($0 as NSString).lastPathComponent }.count, 1, "\(story) is the board of exactly one file: \(filesOnStory[story] ?? [])")
+            expect(filesOnStory[story]?.isEmpty == false, "\(story) is the board of a page")
         }
-        expectEqual((filesOnStory["query-story"] ?? []).map { ($0 as NSString).lastPathComponent }, ["query.md"], "reference/query.md runs on the story")
-        expectEqual((filesOnStory["reference-story"] ?? []).map { ($0 as NSString).lastPathComponent }, ["references.md"], "reference/references.md runs on its story")
+        expectEqual((filesOnStory["query-story"] ?? []).map { ($0 as NSString).lastPathComponent }, ["query.md", "query-language.md"], "the skill's page and the language's run on the story")
+        expectEqual((filesOnStory["reference-story"] ?? []).map { ($0 as NSString).lastPathComponent }, ["references.md", "query-references.md"], "the skill's page and the docs' run on its story")
     },
     test("SKILL.md, which is read whole for any drawing, stays under 24,000 bytes, about 8,000 tokens: what only some drawings need is a page it points to") {
         let skill = try String(contentsOfFile: "\(skillFolder)/SKILL.md", encoding: .utf8)
         expect(skill.utf8.count < 24_000, "SKILL.md is \(skill.utf8.count) bytes: move what only some drawings need to a page in reference/")
-        // query-prompt.md is reached from reference/query.md.
         for file in try skillFiles().dropFirst() {
             let page = "reference/\((file as NSString).lastPathComponent)"
             expect(skill.contains("(\(page)"), "SKILL.md says when to read \(page)")
@@ -527,7 +540,7 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
         for row in written.sorted() { expect(keys.contains(String(row.dropLast())), "...and \(row) is a key an edge is written with") }
     },
     test("the query reference has every construct of the design's table as a block, answering or refused as the table says") {
-        let examples = try skillExamples(in: "\(skillFolder)/reference/query.md")
+        let examples = try skillExamples(in: queryLanguagePage)
         /// How `matches:` writes each of the story's shapes.
         let labels = ["P": #""Payments""#, "A": #""API gateway""#, "U": #""Auth""#, "N1": "(sticky-note)", "W": #""Warehouse""#,
                       "S": #""Order""#, "V": "(sticky-note)", "R1": "(arrow)", "R2": "(arrow)", "L": #""Ledger""#, "T1": #""Person""#, "T2": #""Employee card""#, "I": #""Ann""#, "C": #""Checkout""#,
@@ -538,7 +551,7 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
                 example.command == .query && example.script.components(separatedBy: "\n").dropFirst().joined(separator: "\n") == row.query
             }
             guard let block else {
-                expect(false, "\(said) is a block of reference/query.md")
+                expect(false, "\(said) is a block of \(queryLanguagePage)")
                 continue
             }
             switch row.answer {
@@ -558,7 +571,7 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
         let registry = try ShippedPlugins.registry(pasteboard: pasteboard, model: ScriptedLanguageModel())
         let commands = registry.hostCommands
         let vocabulary = try awaitResult { try await commands.run("query-vocabulary", [:], nil) }
-        let reference = try String(contentsOfFile: "\(skillFolder)/reference/query.md", encoding: .utf8)
+        let reference = try String(contentsOfFile: queryLanguagePage, encoding: .utf8)
         let tables = markdownTables(in: reference)
 
         // Each word a plugin adds: its form in backticks (`:mentions(S)`), the plugin whose it is,

@@ -36,7 +36,7 @@ Details: [docs/topics/queries.md](../../docs/topics/queries.md), 102k characters
 - `prepare` is a table its plugin keeps, taken in O(1) with the snapshot.
 - A live value (`registrar.liveValues`) that isn't known is `unanswered`, never read as nothing.
 - A caller that keeps names (`Constraint.names`) binds as it writes and judges by `.ids`.
-- A change to `canvas query`, the query words or edge types changes the canvas skill too (`QueryPromptTests`).
+- A change to the query words or edge types changes `docs/query-language.md` and the `--ask` prompt too (`SkillTests`, `QueryPromptTests`); the skill has agents ask in English, with a few queries by example; what each form does is in `docs/query-*.md`.
 
 ## Sections
 

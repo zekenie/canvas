@@ -188,8 +188,8 @@ More of it.
         try shoot(renderBitmap(o.h.editor, size: size, scale: 2), "opened")
         try shoot(renderBitmap(o.h.editor, size: size, scale: 2, dark: true), "opened-dark")
         o.h.editor.selection = nil
-        let zebra = try o.file("reference/query.md")
-        try o.press("reference/query.md, headings, collapsed", of: "reference/query.md")
+        let zebra = try o.file("reference/formulas.md")
+        try o.press("reference/formulas.md, headings, collapsed", of: "reference/formulas.md")
         o.h.wait(500)
         try shoot(renderBitmap(o.h.editor, size: size, scale: 2), "opened-one-open")
     },

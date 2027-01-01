@@ -31,7 +31,7 @@ public struct FormulaCommandsPlugin: ListedPlugin {
         registrar.automationCommand(
             "calculate", "Work a formula out for every shape a query finds, or for none, and say what it came to.",
             discussion: """
-                The query (the canvas skill's reference/query.md) says which shapes; the formula (reference/formulas.md) is worked out \
+                The query (`\(canvas) query --ask` writes one) says which shapes; the formula (reference/formulas.md) is worked out \
                 for each as it would be on the board, from what the shapes read, and each answer is listed with the shape's id and \
                 title, in file order. A formula that reads no shape of its own (`avg({:is-a("Order")}.total)`) takes no query and has \
                 one answer. Nothing is drawn or kept and no model is asked. --why says what each answer was read from and what was \

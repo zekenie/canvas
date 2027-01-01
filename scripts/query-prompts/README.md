@@ -63,8 +63,7 @@ whatever its form.
   (`WrittenCalculation`), whatever its form. m19 to m23 ask beside them what is still a query: which are unpaid, how many are in
   the West. Run them with `QUERY_CASES=$(cut -f1 scripts/query-prompts/cases.tsv | grep '^m' | paste -sd, -)`.
 - `results.tsv` gets a row per run of a round, when you ask for one (`QUERY_EVAL_OUT`).
-- `copy_prompt.py` copies the prompt (`Shipped/ask-prompt.txt`) into the canvas skill's `query-prompt.md` after the
-  prompt changes (the "Query prompt" suite holds the two equal).
+- `canvas query-guide` says the prompt (`Shipped/ask-prompt.txt`) to an agent that writes a query by hand: there is no copy of it to keep.
 
 ## Running it
 
