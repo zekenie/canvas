@@ -66,7 +66,9 @@ In the guide, `docs/plugin-system.md`: [Queries](../plugin-system.md#queries), [
   `=` stays text) (an ordering with a literal that is neither is `invalid_value`, `"Oct 1" isn't a number or a date`, with `i` `unsupported_operator`),
   a boolean by `true`/`false`, `~=` a string's word or, on an item of a list, a number's or boolean's value, any other sort matching nothing,
   and a member that is missing, null, or inside something that is neither an object nor a list is no value (`[a.b]` holds when any value reached says something,
-  `[a.b=""]` when none does, `!=` the `:not` of `=`); text reads through its media type's format (mention text as plain text, live names);
+  `[a.b=""]` when none does, `!=` the `:not` of `=`); text reads through its media type's format (mention text as plain text, live names),
+  text inside an object or a list
+  too (`AttributeEntry.texts`, the core's `TextPlaces`: a note's values), so no row, test or group shows a mention's stored form;
   a row's `inside` names the shapes it's inside, outermost first: boards as Boards names them, containers by their names, else their kinds' labels.
   Its points, each filled by the module that owns the meaning (Titles, Boards, Mentions and Validation, and Queries itself for the selection,
   Selection being below it; Queries knows no trait; QueriesTests fill them with words of their own):

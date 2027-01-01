@@ -16,7 +16,7 @@ reason has changed; a new request is a new rule. Python 3.9: no `match`, no `X |
 import re
 
 from lenskit import Graph, sql, yaml
-from lenskit.text import as_text, file_text
+from lenskit.text import as_text, as_value, file_text
 
 # ---- the rules -----------------------------------------------------------------------------------------------------------
 
@@ -457,7 +457,7 @@ def digest(scan, repo):
             reads, writes = code.touches(p, n, tables, d.warn)
             for how, touched in (("reads", reads), ("writes", writes)):
                 for t, via in touched.items():
-                    d.edge(note, table_note[t], {"is": [type_key(how)], "fieldValues": {"via": via}})
+                    d.edge(note, table_note[t], {"is": [type_key(how)], "fieldValues": as_value({"via": via})})
         # things-in-their-files
         declared = [(note_of[(m, "workflows", n)], p) for p, n, _ in f["workflows"]]
         declared += [(note_of[(m, "activities", n)], p) for p, n, _ in f["activities"]]
@@ -469,4 +469,4 @@ def digest(scan, repo):
 
 def typed(kind, values):
     """A node's `is` and its values, the empty ones left out."""
-    return {"is": [type_key(kind)], "fieldValues": {k: v for k, v in values.items() if v not in (None, "", [])}}
+    return {"is": [type_key(kind)], "fieldValues": {k: as_value(v) for k, v in values.items() if v not in (None, "", [])}}

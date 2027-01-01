@@ -92,6 +92,8 @@ public struct TypesPlugin: ListedPlugin {
         registerEndSelection(into: &registrar)
         // A click on a row that answers a click, on the canvas and under the editor.
         registerRowFaces(into: &registrar)
+        // And the pills in a note's values, which are Mentions' faces.
+        registerRowMentions(into: &registrar)
         // A click on a relationship type's pill opens the card that defines it.
         registerDefinitionFace(into: &registrar)
         // And by keys: Open Fields, the card of the selected arrow's relationship or of the selected relationship type; Retry, the

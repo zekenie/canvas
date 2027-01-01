@@ -37,6 +37,9 @@ In the guide, `docs/plugin-system.md`: [Properties](../plugin-system.md#properti
   and a query's vocabulary has no attribute of it, so no row lists it and `[it]` is `unknown_attribute`;
   its plugin gives the languages words of their own for what it means (Grouping's `groups`: [grouping](grouping.md)).
   Agents get the schemas from the command line (`canvas kinds --schema`).
+  Where text of a media type (`contentMediaType`) is inside a property's values, in a list's items and an object's members at any depth, is
+  `KindSchema.textPlaces(of:)` (`TextPlaces`), worked out once for a kind, a `$ref` that holds itself one place met again:
+  Draw and Queries read a value's text by it, and walk the value alone.
   Text reads a kind's schema through the core's `KindSchema` (`Sendable`, holding the schema's JSON and no registry, so it reads anywhere,
   following its `$ref`s): which properties hold a place (`holdsPlace`: the core's rect or point, or what holds one),
   what each property's values are (`shape(of:)`, a `KindSchema.PropertyShape`), what each takes said briefly (`compactType(of:)`,

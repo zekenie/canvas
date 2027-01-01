@@ -333,11 +333,11 @@ class _Build:
                 m, path = k[0], k[1].rpartition('/')[0]
                 where = derive.dir_key(derive.base(MODS[m], m), path)[len('dir:'):]
                 props = {'title': whole(f"{path.rpartition('/')[2] or m}/"), 'text': as_text(self.folder_text(members[k])), 'is': [FOLDER],
-                         'fieldValues': {'path': whole(where), 'files': len(members[k]), 'lines': sum(FILES[j]['lines'] for j in members[k])}}
+                         'fieldValues': {'path': as_text(whole(where)), 'files': len(members[k]), 'lines': sum(FILES[j]['lines'] for j in members[k])}}
                 note_of[k] = g.node(self.free(f"files:{whole(where)}"), NOTE, props, in_=frame or card[board_of(k)])
             else:
                 path = f.get('path') or f'{k[0]}/{k[1]}'
-                props = {'title': whole(k[1].rpartition('/')[2]), 'is': [FILE], 'fieldValues': {'path': whole(path), 'lines': f['lines']}}
+                props = {'title': whole(k[1].rpartition('/')[2]), 'is': [FILE], 'fieldValues': {'path': as_text(whole(path)), 'lines': f['lines']}}
                 holder = frame_of.get(k) or card[board_of(k)]
                 if k[0] in self.carded:
                     note_of[k] = g.node(self.free(f"file:{whole(path)}"), FRAME, props, in_=holder, layout={'stands': True})

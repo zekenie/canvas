@@ -25,6 +25,7 @@ Details: [docs/topics/mentions.md](../../docs/topics/mentions.md), 66k character
 - Mention text names a row after its shape: `@[label]`, the row's id the shape's own (`PartID`), and no stored value changes meaning, so nothing migrates.
 - The mention text's schema is `mentions.text`, a string, which takes no length or pattern (`MentionTextFormat.checkBounds`).
 - Types' and LanguageRules' readers take a row's mention for no type (`SchemaReferences`, `RelateOffer`).
+- Mention text a plugin draws on kinds it doesn't define (Types' rows) is registered (`mentionTexts(in:)`), so its pills are faces and parts as a kind's own are.
 - `forgave` is true if either pass ran its typo tier (the whole query's, or the last word's over the shapes the first pass did not list).
 - A name nothing has is made by its kind's `madeByMention()`, near the shape typed in; its undo is the text's (`MentionMade`), and must leave no step on the board.
 

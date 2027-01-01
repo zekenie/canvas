@@ -1,6 +1,7 @@
 import Canvas
 import CanvasRPC
 import Foundation
+import Mentions
 
 // The form a card and the panel hold, as values: what each line says, in which cells, and where the
 // keyboard can stop. Pure: it reads the values, the check and the book it is handed and draws and does
@@ -69,6 +70,10 @@ public struct FieldCell: Equatable {
     /// The shape whose values the cell is, when it is not the form's own: a relationship's arrow, on a line of a row's card. Nil:
     /// the form's shape (every sheet but a row's card).
     public var owner: ShapeID?
+    /// The cell's texts that may mention shapes, where one does: the value of one that is typed, and of a summary its items or the whole of it.
+    public var mentions: [MentionText] = []
+    /// `@` opens the list of what can be mentioned: text, and a value of the shape's own, whatever it reads as.
+    public var takesMentions = false
     /// What a formula says of the value: its answer where nothing is typed, and what is struck out beside what is typed over it.
     public var say: FormulaSay?
 
@@ -87,6 +92,26 @@ public struct FieldCell: Equatable {
         self.alignsRight = alignsRight
         self.owner = owner
         self.say = say
+    }
+}
+
+extension FieldCell {
+    /// What the editor over the cell starts with.
+    public var typed: MentionText {
+        switch control {
+        case .text, .oneOf: mentions.first ?? MentionText(plain: shown)
+        default: MentionText(plain: shown)
+        }
+    }
+}
+
+extension MentionText {
+    /// Whether it says the same as another: the same words and shapes, whatever the names the mentions hold.
+    func says(_ other: MentionText) -> Bool {
+        guard stored != other.stored else { return true }
+        return runs.count == other.runs.count && zip(runs, other.runs).allSatisfy { a, b in
+            if case .mention(let one, _) = a, case .mention(let another, _) = b { one == another } else { a == b }
+        }
     }
 }
 
@@ -565,9 +590,12 @@ private struct SheetMaker {
         case .plain(let plain):
             return plainCell(plain, field: field, path: path, value: value, placeholder: words, stored: stored, inTable: inTable)
         case .either(.plain(let first), .plain(let second)):
-            let shown = value.map { FieldText.shown($0, asOneOf: [first, second], locale: locale) } ?? ""
-            return FieldCell(path: path, field: field, control: .oneOf([first, second]), value: value, shown: shown, placeholder: words, mark: mark,
-                             isStored: stored, isEditable: !isReadOnly)
+            let shown = value.map { FieldText.shown(book.live($0), asOneOf: [first, second], locale: locale) } ?? ""
+            var cell = FieldCell(path: path, field: field, control: .oneOf([first, second]), value: value, shown: shown, placeholder: words, mark: mark,
+                                 isStored: stored, isEditable: !isReadOnly)
+            cell.mentions = Self.mentions(in: value)
+            cell.takesMentions = field.isOwn || first == .text || second == .text
+            return cell
         case .other:
             if presentation == .panel {
                 let json = value.map(FieldJSON.pretty) ?? ""
@@ -575,14 +603,34 @@ private struct SheetMaker {
             }
             return FieldCell(path: path, field: field, control: .more(.json), value: value, shown: FieldSummary.json.text, mark: mark, isStored: stored)
         default:
-            let summary = FieldSummary.of(value, field: field, in: book, types: types, locale: locale)
-            return FieldCell(path: path, field: field, control: .more(summary), value: value, shown: summary.text, mark: mark, isStored: stored)
+            return moreCell(path: path, field: field, value: value, mark: mark, isStored: stored)
         }
+    }
+
+    /// The cell of a value with more in it: its summary, `add gift note` where there is none unless `empty` says otherwise.
+    private func moreCell(path: FieldPath, field: Resolved.Field, value: JSONValue?, mark: FieldClass?, isStored: Bool = true, empty: FieldSummary? = nil) -> FieldCell {
+        let summary = empty ?? FieldSummary.of(value, field: field, in: book, types: types, locale: locale)
+        var cell = FieldCell(path: path, field: field, control: .more(summary), value: value, shown: summary.text, mark: mark, isStored: isStored)
+        if empty == nil, value?.mayMention == true {
+            let texts: [String] = switch FieldSummary.of(value, field: field, in: book, types: types, keepingMentions: true, locale: locale) {
+            case .items(let items): items
+            case let whole: [whole.text]
+            }
+            let mentions = texts.map { MentionText(stored: $0) }
+            if mentions.contains(where: \.mentionsAny) { cell.mentions = mentions }
+        }
+        return cell
+    }
+
+    /// A typed value that may mention shapes, on one line as its cell is; none for any other.
+    private static func mentions(in value: JSONValue?) -> [MentionText] {
+        guard case .string(let text)? = value, MentionText.mayMention(stored: text) else { return [] }
+        return [MentionText(stored: FieldText.oneLine(text))]
     }
 
     private func plainCell(_ plain: PlainKind, field: Resolved.Field, path: FieldPath, value: JSONValue?, placeholder: String, stored: Bool,
                            inTable: Bool = false) -> FieldCell {
-        let shown = value.map { FieldText.shown($0, as: plain, locale: locale) } ?? ""
+        let shown = value.map { FieldText.shown(book.live($0), as: plain, locale: locale) } ?? ""
         let mark = stored ? check.mark(at: path) : nil
         let control: FieldCell.Control
         switch plain {
@@ -594,8 +642,11 @@ private struct SheetMaker {
         if case .number = plain { isNumber = true }
         // A needed cell with nothing in it says so, even in a table whose empty cells say nothing.
         let hint = value == nil && mark == .needed && placeholder.isEmpty ? FieldWords.addLine : placeholder
-        return FieldCell(path: path, field: field, control: control, value: value, shown: shown, placeholder: plain == .yesNo ? "" : hint, mark: mark,
-                         isStored: stored, isEditable: !isReadOnly, alignsRight: inTable && isNumber)
+        var cell = FieldCell(path: path, field: field, control: control, value: value, shown: shown, placeholder: plain == .yesNo ? "" : hint, mark: mark,
+                             isStored: stored, isEditable: !isReadOnly, alignsRight: inTable && isNumber)
+        if case .text = control { cell.mentions = Self.mentions(in: value) }
+        cell.takesMentions = field.isOwn || plain == .text
+        return cell
     }
 
     // MARK: Formulas
@@ -638,8 +689,9 @@ private struct SheetMaker {
     /// The line that adds a value: its name and value are typed as one line.
     func newValueLine() -> FieldLine {
         let field = Resolved.Field(field: ChainField(name: "", schema: Self.textSchema), source: Resolved.Field.itself, introducedBy: Resolved.Field.itself)
-        return FieldLine(cells: [FieldCell(path: FieldPath(), field: field, control: .newValue, placeholder: FieldWords.addValue, isStored: false,
-                                           isEditable: !isReadOnly)])
+        var cell = FieldCell(path: FieldPath(), field: field, control: .newValue, placeholder: FieldWords.addValue, isStored: false, isEditable: !isReadOnly)
+        cell.takesMentions = true
+        return FieldLine(cells: [cell])
     }
 
     // MARK: Lists, tables, pairs, checks
@@ -708,7 +760,11 @@ private struct SheetMaker {
                                      placeholder: !isStored && waiting && name.isEmpty ? FieldWords.addLine : "", mark: taken ? .wrong : nil,
                                      isStored: isStored, isEditable: !isReadOnly)
             var valueCell = plainCell(plain, field: valueField, path: pairPath, value: kept, placeholder: "", stored: isStored)
-            if let typed { valueCell.shown = typed }
+            // Half a pair: what is typed of its value, kept here in the form it will be stored in.
+            if let typed {
+                valueCell.shown = MentionText.plainText(stored: typed)
+                valueCell.mentions = Self.mentions(in: .string(typed))
+            }
             return FieldLine(cells: [nameCell, valueCell], depth: depth, list: path, slot: place, isPair: true)
         }
     }
@@ -739,10 +795,8 @@ private struct SheetMaker {
             sheet.lines = [singleLine(path: path, field: field, kind: kind)]
             return sheet
         }
-        let value = values.value(at: path)
-        let summary = FieldSummary.of(value, field: field, in: book, types: types, locale: locale)
         let isOpen = isOpen(path)
-        let cell = FieldCell(path: path, field: field, control: .more(summary), value: value, shown: summary.text, mark: check.mark(at: path))
+        let cell = moreCell(path: path, field: field, value: values.value(at: path), mark: check.mark(at: path))
         sheet.lines = [FieldLine(cells: [cell], disclosure: isOpen)]
         if isOpen { sheet.lines += content(of: field, kind: kind, path: path, depth: 1) }
         return sheet
@@ -789,10 +843,9 @@ private struct SheetMaker {
             let isStored = slot.isStored
             let itemPath = path.index(held.storedIndex(ofLine: place))
             let value = isStored ? values.value(at: itemPath) : nil
-            let summary: FieldSummary = isStored ? FieldSummary.of(value, field: item, in: book, types: types, locale: locale) : .empty(FieldWords.addLine)
             let isOpen = isOpen(itemPath)
-            let cell = FieldCell(path: itemPath, field: item, control: .more(summary), value: value, shown: summary.text,
-                                 mark: isStored ? check.mark(at: itemPath) : nil, isStored: isStored)
+            let cell = moreCell(path: itemPath, field: item, value: value, mark: isStored ? check.mark(at: itemPath) : nil, isStored: isStored,
+                                empty: isStored ? nil : .empty(FieldWords.addLine))
             lines.append(FieldLine(cells: [cell], depth: depth, disclosure: isOpen, list: path, slot: place))
             if isOpen { lines += book.members(of: item).flatMap { memberLines($0, under: itemPath, depth: depth + 1) } }
         }

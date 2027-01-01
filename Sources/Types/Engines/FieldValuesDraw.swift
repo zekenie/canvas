@@ -9,7 +9,8 @@ import Queries
 /// at every depth (a list replaced whole, `null` clearing the member it is written at), so a statement
 /// names only what it changes and a script run again says `unchanged`. The merged value goes through
 /// the property's own rule (`FieldValues.pruned`: empties are not kept), so what is compared and what
-/// is stored are the same. A string that is exactly `@[Title]` is the text it is: no field names a note.
+/// is stored are the same. The text in it is mention text, which Draw has written before it joins (`@[Title]`
+/// a mention of that shape), as it writes a note's words.
 /// And it reports on each shape a run draws, changes or restates (and on each arrow it deletes, for what
 /// the row says of it): its row's `problems` (what its values still need and what is wrong, as the check
 /// of the run says it, against types the script draws too), and, for a shape the run wrote values on, each

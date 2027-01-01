@@ -3,8 +3,10 @@ import Canvas
 import CanvasRPC
 import CanvasTesting
 import Foundation
+import Mentions
 import TestKit
 import TextEditing
+import Titles
 import Types
 
 // The form's view in an unshown window: the proof of focus and Tab order, every key of rows-and-cards, what
@@ -764,5 +766,90 @@ extension FormWindow {
         expectEqual((f.form.accessibilityFocusedUIElement as? NSAccessibilityElement)?.accessibilityLabel(), "rush")
         expect(children[2].accessibilityPerformPress(), "pressing toggles it")
         expectEqual(f.value(f.path.key("rush")), false)
+    },
+])
+
+private func token(_ id: ShapeID, _ label: String) -> String { MentionText([.mention(id, label: label)]).stored }
+
+@MainActor let fieldFormMentionTests = Suite("Mentions in a field form", [
+    test("@ in a cell of text lists what can be mentioned, Return picks it there, and then goes on to the next cell; the cell shows the pill and edits it whole") {
+        let f = try FormWindow("shipment")
+        defer { f.close() }
+        f.form.focusFirst()
+        f.window.type("for @ann")
+        let picker = try require(f.form.cellEditor.picker, "the list is open")
+        expectEqual(picker.highlightedCandidate?.id, FieldFixtures.annLeeID)
+        f.window.pressReturn()
+        expectEqual(f.stop, f.at(0), "a pick stays in the cell")
+        let stored = "for \(token(FieldFixtures.annLeeID, "Ann Lee")) "
+        expectEqual(f.value(f.path.key("note")), .string(stored))
+        f.window.pressReturn()
+        expectEqual(f.stop, f.at(1))
+        expectEqual(f.text(0), "for @Ann Lee ")
+        expectEqual(f.form.sheet.lines[0].cells[0].mentions.map(\.stored), [stored])
+        f.up()
+        expectEqual(f.form.cellEditor.mentionText.stored, stored, "the editor has it as it is kept")
+        f.window.pressReturn()
+        expectEqual(f.value(f.path.key("note")), .string(stored), "nothing typed writes nothing")
+    },
+    test("in a number and a date @ is a letter; Escape closes the list and not the card; Tab picks what is lit") {
+        let f = try FormWindow("shipment")
+        defer { f.close() }
+        f.form.focusFirst()
+        f.tab()
+        f.window.type("@ann")
+        expect(f.form.cellEditor.picker == nil, "a number mentions nothing")
+        f.tab()
+        f.window.type("@ann")
+        expect(f.form.cellEditor.picker == nil, "nor does a date")
+        f.backtab(); f.backtab()
+        expectEqual(f.stop, f.at(0))
+        f.window.type("@ann")
+        f.window.pressEscape()
+        expect(f.form.cellEditor.picker == nil && f.inEditor && f.closings.isEmpty, "the list alone closed")
+        f.form.cellEditor.selectAll(nil)
+        f.window.type("@ann")
+        f.tab()
+        expectEqual(f.stop, f.at(0), "Tab picked")
+        expectEqual(f.value(f.path.key("note")), .string(token(FieldFixtures.annLeeID, "Ann Lee") + " "))
+        f.tab()
+        expectEqual(f.stop, f.at(1), "and then it goes on")
+    },
+    test("a list's items and a pair's value mention, and a pair's name doesn't; half a pair keeps the mention until it has its name") {
+        let list = try FormWindow("tags", stored: [.string(token(FieldFixtures.annLeeID, "Ann Lee")), "x"])
+        defer { list.close() }
+        expectEqual(list.text(0), "@Ann Lee")
+        list.form.focusFirst()
+        list.down(); list.down()
+        list.window.type("@bo")
+        list.window.pressReturn()
+        expectEqual(list.value(list.path)?.arrayValue?.last, .string(token(FieldFixtures.boParkID, "Bo Park") + " "))
+        let pairs = try FormWindow("labels")
+        defer { pairs.close() }
+        pairs.form.focusFirst()
+        pairs.window.type("@bo")
+        expect(pairs.form.cellEditor.picker == nil, "a name mentions nothing")
+        pairs.form.cellEditor.selectAll(nil)
+        pairs.form.cellEditor.deleteBackward(nil)
+        pairs.tab()
+        pairs.window.type("@bo")
+        pairs.window.pressReturn()
+        expectEqual(pairs.text(0, 1), "@Bo Park ")
+        pairs.backtab()
+        pairs.window.type("owner")
+        expectEqual(pairs.value(pairs.path), ["owner": .string(token(FieldFixtures.boParkID, "Bo Park") + " ")])
+    },
+    test("a renamed note's pill in an open card says its name now, and nothing is written") {
+        let f = try FormWindow("shipment", stored: ["note": .string(token(FieldFixtures.annLeeID, "Ann Lee"))])
+        defer { f.close() }
+        f.form.focusFirst()
+        let before = f.values
+        f.editor.transact { $0.update(FieldFixtures.annLeeID) { $0[TitleProperty.self] = "Ann Marie" } }
+        expectEqual(f.form.cellEditor.mentionText.plainText(), "@Ann Marie")
+        expectEqual(f.values, before)
+        let list = try FormWindow("tags", stored: [.string(token(FieldFixtures.annLeeID, "Ann Lee")), "x"])
+        defer { list.close() }
+        list.editor.transact { $0.update(FieldFixtures.annLeeID) { $0[TitleProperty.self] = "Ann Marie" } }
+        expectEqual(list.text(0), "@Ann Marie", "and in a cell nobody is in")
     },
 ])

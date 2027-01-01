@@ -55,9 +55,8 @@ extension QueryState {
             }
         }
         func read(_ attribute: QueryVocabulary.AttributeEntry) -> JSONValue? {
-            guard let value = values[attribute.name], let format = attribute.mediaType.flatMap({ formats[$0] }) else { return values[attribute.name] }
-            if case .array(let items) = value { return .array(items.map { item in item.stringValue.map { .string(format($0)) } ?? item }) }
-            return value.stringValue.map { .string(format($0)) } ?? value
+            guard let value = values[attribute.name], let texts = attribute.texts, !formats.isEmpty else { return values[attribute.name] }
+            return texts.mapping(value) { formats[$0]?($1) }
         }
         func called(_ record: AnyShapeRecord) -> String? {
             vocabulary.kind(record.kind)?.names == .derived ? vocabulary.naming?.derived(record, registry) : vocabulary.naming?.named(record)

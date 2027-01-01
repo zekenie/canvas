@@ -268,9 +268,12 @@ public final class FieldCards {
     private func reload(after changes: ChangeSet, in editor: CanvasEditor) {
         forms.removeAll { $0.form == nil }
         guard !forms.isEmpty else { return }
-        // A row's card also shows the arrows of its lines, on whichever board they are.
+        // A row's card also shows the arrows of its lines, on whichever board they are, and a form the names of the shapes its values mention
+        // (which a move changes none of).
+        let renamed = changes.shapeIDs.subtracting(changes.moved).union(changes.elsewhere)
         for held in forms where held.form.map({ form in
             changes.shapeIDs.contains(form.shape) || form.owners.contains { changes.shapeIDs.contains($0) || changes.elsewhere.contains($0) }
+                || !renamed.isDisjoint(with: form.mentioned)
         }) == true { held.form?.reloadOnce() }
         schedulePass(in: editor)
     }

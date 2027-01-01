@@ -42,6 +42,7 @@ A part of a query has at most one of these, first.
 - Quote a value with spaces or punctuation: [text*="rate limit"]
 - A mention in text reads as @ and the name it shows: [text*="@Checkout"]
 - [fieldValues.started<"2025-01-01"] — a field of a shape that is of a type: fieldValues, a dot, the field's key from <fields>, then any test above. A group's or a list's members take one more dot a level: [fieldValues.teams.name="search"]. A list is searched: it matches when any item does. Numbers and dates compare with < <= > >=, a date as quoted ISO text.
+- A field that says who or what by name holds the name as words or as a mention, which reads with the @. Find the name in it, which finds both: [fieldValues.author*="Kim"], and not ="Kim". A choice, a number or a date is compared whole.
 
 ## Text
 - :contains("retry") — the title or any text attribute contains it, in any case

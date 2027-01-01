@@ -206,11 +206,15 @@ public final class FieldFill {
         let held = record[FieldValuesProperty.self] ?? FieldValues()
         var values: JSONObject = [:]
         for key in keys { values[key] = held[key] }
-        // A mention reads as its name, as the note shows it.
-        let label = { (target: PartAddress) in editor.registry.mentionResolution(of: target, lookup: { editor.shape(inFile: $0) }).appearance?.label }
-        let request = FillPrompts.request(fields: Self.fields(resolved, book: book).pretty, values: SchemaValue(.object(values)).pretty,
+        // A mention reads as its name, as the note shows it, in the words and in the values.
+        let label: (PartAddress) -> String? = { (target: PartAddress) in editor.registry.mentionResolution(of: target, lookup: { editor.shape(inFile: $0) }).appearance?.label }
+        let request = FillPrompts.request(fields: Self.fields(resolved, book: book).pretty, values: SchemaValue(JSONValue.object(values).plain(label: label)).pretty,
                                           today: FillPrompts.day(of: Self.now()), previousWords: previous.plainText(label: label),
                                           words: words.plainText(label: label))
+        var names: [PartAddress: String] = [:]
+        FieldValues(values).forEachMentionText { _, text in
+            for case .mention(let target, _) in text.runs { names[target] = label(target) }
+        }
         calls += 1
         let number = calls
         let task = Task { [weak self] in
@@ -222,7 +226,7 @@ public final class FieldFill {
             }
             self?.land(id, call: number, result)
         }
-        shapes[id]?.call = FillCall(words: words, values: values, keys: Set(keys), number: number, task: task)
+        shapes[id]?.call = FillCall(words: words, values: values, names: names, keys: Set(keys), number: number, task: task)
         setStatus(.filling, of: id)
     }
 
@@ -256,13 +260,15 @@ public final class FieldFill {
             // A refusal would be refused again: the person rewords, and that edit fills.
             return .failed(FieldFillFailure(reason, remedy: response.stopReason == .refusal ? .editByHand : .retry))
         case let .changes(changes):
-            let held = record[FieldValuesProperty.self] ?? FieldValues()
+            let held = record[FieldValuesProperty.self] ?? FieldValues(), label = { (target: PartAddress) in call.names[target] }
             var writes: [(key: String, value: JSONValue?)] = []
             // The shape's fields alone, and of those only what the person left as it was sent and no formula has come to fill.
             let fillable = Set(editor.fieldBook.map { Self.fillable($0.fields(of: record), of: record).fields.map(\.field.name) } ?? [])
             for (key, change) in changes.sorted(by: { $0.key < $1.key })
                 where call.keys.contains(key) && fillable.contains(key) && held[key] == call.values[key] {
-                let value = change == .null ? Optional<JSONValue>.none : FieldValues.pruned(FieldValuesMerge.merged(change, into: held[key]))
+                // What was sent said the names: a mention the answer leaves as it was is still one.
+                let said = change.keepingMentions(of: held[key], label: label)
+                let value = change == .null ? Optional<JSONValue>.none : FieldValues.pruned(FieldValuesMerge.merged(said, into: held[key]))
                 if value != held[key] { writes.append((key, value)) }
             }
             // The words it was filled from are kept as services hear the write, so the step it is holds the words before
@@ -491,6 +497,8 @@ private struct FillCall {
     let words: MentionText
     /// The values of the shape's fields as they were sent, by key.
     let values: JSONObject
+    /// What each mention in them was called as they were sent.
+    let names: [PartAddress: String]
     /// The shape's fields' keys: the only members of an answer written.
     let keys: Set<String>
     let number: Int

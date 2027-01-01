@@ -222,6 +222,24 @@ extension FieldFormView {
         return took
     }
 
+    /// Text that mentions shapes as a cell shows it: a pill for each, tinted as in the panel's boxes, a list's texts one after another with
+    /// those there is no room for counted. How far it goes.
+    @discardableResult
+    private func drawMentions(_ texts: [MentionText], in rect: CGRect, ink: NSColor, wave: Bool) -> CGFloat {
+        guard rect.width > 0 else { return 0 }
+        let (fit, line) = fitted(texts, width: rect.width, ink: ink)
+        let height = ceil(font.ascender - font.descender + font.leading)
+        let box = CGRect(x: rect.minX, y: rect.minY + (rect.height - height) / 2, width: line.width + 1, height: height)
+        fit.string(line).draw(with: box, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        if wave { FormMarks.wave(from: rect.minX, to: rect.minX + line.width, at: box.maxY - 1) }
+        return line.width
+    }
+
+    private func fitted(_ texts: [MentionText], width: CGFloat, ink: NSColor) -> (fit: MentionFit, line: FittedMentions) {
+        let fit = MentionFit(style: MentionTextStyle(font: font, color: ink, surface: .neutral), mentions: editor.mentions)
+        return (fit, texts.count == 1 ? fit.fit(texts[0], width: width) : fit.fit(texts, width: width))
+    }
+
     // MARK: What formulas say
 
     /// The width of a formula's `=` and the space after it.
@@ -263,6 +281,7 @@ extension FieldFormView {
         let value: CGFloat
         switch cell.control {
         case .yesNo: value = TypesStyle.formBoxSize
+        case .text where !cell.mentions.isEmpty, .oneOf where !cell.mentions.isEmpty: value = fitted(cell.mentions, width: rect.width, ink: ink).line.width
         case .text, .oneOf, .choice: value = textWidth(String(cell.shown.prefix { $0 != "\n" }), in: font)
         case .more: value = drawnWidth(ofMore: cell, in: rect)
         default: return nil
@@ -370,6 +389,9 @@ extension FieldFormView {
             guard !isEditing else { return }
             if cell.shown.isEmpty {
                 drawText(cell.placeholder, in: rect, ink: needed ? TypesStyle.neededInk : TypesStyle.formFaintInk, italic: true, align: align)
+            } else if cell.mentions.contains(where: \.mentionsAny) {
+                drawMentions(cell.mentions, in: rect, ink: wrong ? TypesStyle.wrongInk : ink, wave: wrong)
+                drawCovered(of: cell, in: rect)
             } else {
                 drawText(cell.shown, in: rect, ink: wrong ? TypesStyle.wrongInk : ink, align: align, wave: wrong)
                 drawCovered(of: cell, in: rect)
@@ -404,7 +426,7 @@ extension FieldFormView {
                 let took = drawAnswer(say, in: CGRect(x: rect.minX, y: rect.minY, width: max(rect.width - Self.chevronWidth, 0), height: rect.height), align: .left)
                 drawGlyph("›", at: CGPoint(x: rect.minX + took + 5, y: rect.minY), in: rect.height)
             } else {
-                drawMore(summary, in: rect, mark: cell.mark, right: atRight)
+                drawMore(summary, of: cell, in: rect, right: atRight)
                 drawCovered(of: cell, in: rect)
             }
         case .check(let on):
@@ -467,7 +489,8 @@ extension FieldFormView {
     }
 
     /// A summary and `›`: faint italic for none, red and wavy for wrong, amber for needed; items cut to what fits, ended `+N`.
-    private func drawMore(_ summary: FieldSummary, in rect: CGRect, mark: FieldClass?, right: Bool) {
+    private func drawMore(_ summary: FieldSummary, of cell: FieldCell, in rect: CGRect, right: Bool) {
+        let mark = cell.mark
         let chevron = Self.chevronWidth
         var room = rect
         room.size.width = max(rect.width - chevron, 0)
@@ -480,7 +503,10 @@ extension FieldFormView {
         }
         if mark == .wrong { color = TypesStyle.wrongInk } else if mark == .needed, !italic { color = TypesStyle.neededInk }
         let took: CGFloat
-        if right {
+        if !cell.mentions.isEmpty {
+            took = drawMentions(cell.mentions, in: room, ink: color, wave: mark == .wrong)
+            drawGlyph("›", at: CGPoint(x: rect.minX + took + 5, y: rect.minY), in: rect.height)
+        } else if right {
             took = drawText(text, in: room, ink: color, italic: italic, align: .right, wave: mark == .wrong)
             drawGlyph("›", at: CGPoint(x: rect.maxX - chevron + 4, y: rect.minY), in: rect.height)
         } else {
@@ -493,6 +519,7 @@ extension FieldFormView {
     private func drawnWidth(ofMore cell: FieldCell, in rect: CGRect) -> CGFloat {
         guard case .more(let summary) = cell.control else { return 0 }
         let room = max(rect.width - Self.chevronWidth, 0)
+        if !cell.mentions.isEmpty { return fitted(cell.mentions, width: room, ink: ink).line.width + Self.chevronWidth }
         var words = summary.text
         if case .items(let items) = summary { words = cut(items, toFit: room) }
         return min(textWidth(words, in: font), room) + Self.chevronWidth

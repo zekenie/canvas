@@ -2,6 +2,7 @@ import AppKit
 import Canvas
 import CanvasRPC
 import Formulas
+import Mentions
 
 // What the form writes, always through the one writer with the level's step: each keystroke in a cell is a
 // commit, a box, a choice and a check line are one, Remove is one. What the file does not hold yet (the
@@ -59,9 +60,10 @@ extension FieldFormView {
             return beginFormula(FormulaEntry.text(text), for: key, replacing: cell)
         }
         if let list = held.list, draft(at: list).isPairs {
-            typedInPair(text, column: stop.column, line: held, list: list)
+            // A pair's name is a name, and mentions nothing.
+            typedInPair(stop.column == 0 ? text : cellEditor.stored, column: stop.column, line: held, list: list)
         } else {
-            put(typedValue(text, for: cell), cell: cell, line: held)
+            put(typedValue(cellEditor.stored, for: cell), cell: cell, line: held)
         }
     }
 
@@ -122,7 +124,7 @@ extension FieldFormView {
     /// Return on the line that adds a value: what it says is added, and the line is empty again with the keyboard in it.
     func addTypedValue(at stop: FieldStop) {
         guard let writer else { return }
-        switch writer.addValue(NewValueLine.read(cellEditor.string), to: shape, step: step) {
+        switch writer.addValue(NewValueLine.read(cellEditor.stored), to: shape, step: step) {
         case .done:
             hideEditor()
             reload()
@@ -205,7 +207,7 @@ extension FieldFormView {
             if column == 0 {
                 if text == key { return }
                 if text.isEmpty {
-                    pairs.slots[place] = .pair(name: "", value: held.cells[1].shown, taken: false)
+                    pairs.slots[place] = .pair(name: "", value: held.cells[1].typed.stored, taken: false)
                     drafts[list] = pairs
                     writer.remove(at: list.key(key), of: shape, step: step)
                 } else if Self.isTaken(text, among: pairs.slots, except: place) {

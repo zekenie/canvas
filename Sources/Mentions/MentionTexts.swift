@@ -72,8 +72,7 @@ public struct MentionTextsPlugin: ListedPlugin {
 
     /// The shape a `@[name]` stands for among those a mention may name (and `scope` admits), found as the rest of the
     /// script finds a title, or the refusal a text's mention is given: a blank name, none called so, two, one that
-    /// can't be mentioned. (A string of `fieldValues` that is a whole `@[Title]` is stored as the text it is and reaches
-    /// no lookup: `FieldValuesDraw` hands the value writer `merge:` alone.)
+    /// can't be mentioned.
     private static func shape(named name: String, in context: DrawTextContext, scope: JSONObject?) throws(DrawError) -> DrawTextShape {
         guard !name.allSatisfy(\.isWhitespace) else {
             throw explained(DrawError("@[] is a mention with no title in it", reason: "invalid_value",

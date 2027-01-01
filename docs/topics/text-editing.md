@@ -108,7 +108,7 @@ In the guide, `docs/plugin-system.md`: [TextEditing](../plugin-system.md#textedi
   A list at the caret follows one rule: Tab picks the highlighted row; with nothing highlighted the list closes (`CaretList.Action.closeAndPass`) and the key
   goes on; ⇧Tab always closes and goes on.
   `EditingTextView.keyDown` closes the list, then offers the key to `onKeyDown` (a note's hop to the next note), then the text;
-  `doCommand` closes it for a command sent with no key.
+  `doCommand` closes it for a command sent with no key; a subclass whose commands are its host's offers each to the list first (`listTakes(_:)`).
   `closesListOnTab` is false for a list that stays open whatever is pressed (Jump To's palette, where ⇧Tab moves the highlight up):
   `.closeAndPass` then leaves the list open and the key still goes on to the text view (Tab always moves on), unless the view answers the key first,
   as the palette's field does.

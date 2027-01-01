@@ -23,7 +23,7 @@ public enum FieldTitling {
             }
         }
         guard source.reads.isEmpty || source.reads.contains(where: { values.value(at: FieldPath(field: $0)) != nil }) else { return nil }
-        let world = TitleWorld(values: values, names: source.names)
+        let world = TitleWorld(values: values.plain(), names: source.names)
         guard let answer = try? evaluator.evaluate(source.formula, reading: source.tree, for: TitleWorld.shape, in: world).value else { return nil }
         switch answer {
         case .text(let text): return TitleProperty.folded(text)

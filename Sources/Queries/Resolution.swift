@@ -288,7 +288,7 @@ private struct Resolver {
                     readers.append(AttributeReader(kinds: [entry.kind], source: source, test: typed))
                 }
                 if attribute.isName { uses.names = true }
-                if let mediaType = attribute.mediaType {
+                for mediaType in attribute.textTypes {
                     uses.textFormats.insert(mediaType)
                     if vocabulary.textFormats[mediaType]?.reads.contains(.editor) == true { uses.noteEditorWord("[\(test.name)]") }
                 }

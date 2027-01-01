@@ -319,9 +319,11 @@ public struct DetailTextBox<Content: DetailTextContent>: View {
 
     /// `standing` is drawn where nothing is typed, in place of `placeholder` and in inks of its own (`EditingTextView.standing`). The box
     /// takes the keyboard as `takesKeyboard` becomes true, or as it is made with it: one a press or a key puts there to be typed in.
+    /// `update` sets the view up again on every update of the box, for what its host may change while it is typed in.
     public init(_ value: Binding<Content.Value>, height: CGFloat = DetailStyle.textAreaHeight, placeholder: String? = nil, standing: NSAttributedString? = nil,
-                takesKeyboard: Bool = false, label: String? = nil, onCommit: (@MainActor () -> Void)? = nil, make: @escaping @MainActor () -> Content) {
-        self.init(value, height: height, placeholder: placeholder, standing: standing, takesKeyboard: takesKeyboard, commitsOnReturn: onCommit != nil, label: label, onCommit: onCommit, make: make)
+                takesKeyboard: Bool = false, label: String? = nil, onCommit: (@MainActor () -> Void)? = nil, make: @escaping @MainActor () -> Content,
+                update: (@MainActor (Content) -> Void)? = nil) {
+        self.init(value, height: height, placeholder: placeholder, standing: standing, takesKeyboard: takesKeyboard, commitsOnReturn: onCommit != nil, label: label, onCommit: onCommit, make: make, update: update)
     }
 
     /// `height` nil: as tall as it's made. `prepare` sets up the view and its scroll view once

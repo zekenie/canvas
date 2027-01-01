@@ -257,6 +257,9 @@ In the guide, `docs/plugin-system.md`: [Mentions](../plugin-system.md#mentions),
   while the picker is open the view holds keys (`holdsKeys`: Return and Tab pick, Escape or ⌘. closes it, a second leaves the panel); read-only (a lock,
   `detailUpdating`) it's dimmed as one, text and pills (`showEnabled`, by `alphaValue`), opens no picker (a lock landing closes it),
   and its menu has no Remove Mention, while a click still selects a pill and a double-click on one still goes.
+  Text of which only some takes mentions says so (`takesMentions`: where it doesn't, `@` is a letter and a mention pasted as text is its characters);
+  a view made before its text is known is given the shape and the style later (`host(_:owner:style:)`), and a subclass whose text stands for more than its
+  characters overrides `mentionText`: Types' row field and its form's cell editor are both ([types](types.md#mentions-in-a-value)).
   A subboard's Description tab is the one shipped kind's ([subboards](subboards.md)); MentionsTests' fixtures hold it: `Jot`'s Text, and `Brief`'s Blocked By,
   which commits.
   `MentionValidationPlugin` (Mentions', on Validation, after `ValidationContentsPlugin` in the shipped list: one rule,
@@ -475,6 +478,11 @@ In the guide, `docs/plugin-system.md`: [Mentions](../plugin-system.md#mentions),
   `MentionText.appending(_:)` puts the added words on a line of their own.
   Sticky notes are the one shipped: a new note keeps the rectangle's height as the least it is and grows past it with its words,
   and words written grow it as typing would (`noteTextCardTests`).
+
+- Mention text a plugin draws on shapes of kinds it doesn't define (Types' rows, under a note's words) is registered by that plugin,
+  `registrar.forShapes(…).mentionTexts(in: "values") { record, editor in placements }` (`MentionTextsBeside`), and it draws exactly those placements:
+  `mentionPills(of:)` reads the kind's own first and then these, so their pills are faces, parts, lights and stops of ⌥Tab as the kind's own are.
+  A leaf of text that stands under a name says it (`CaptionedMentionText`), and the quote of what mentions a shape begins with it (`owner: @Ann`).
 
 ## Layout by names
 

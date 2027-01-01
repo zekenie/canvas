@@ -279,7 +279,8 @@ Related: [digest](digest.md) (the skill that measures, lays out and draws what `
   `Repo(root, commit="HEAD")` (below; the folder is kept private, `_root`,
   so a lens isn't invited to read the working tree), `Graph` (`node(key, kind, props=None, *, in_=None, layout=None, **more)` for any kind,
   `edge(source, target, props=None, *, from_row=None, to_row=None, key=None, layout=None, **more)` between nodes or keys, `get(key)`, `warn`, `finish()`,
-  which checks the structure and gathers the warnings into the document; builder.py), `text` (`as_text`, `mention` (by key), `whole`,
+  which checks the structure and gathers the warnings into the document; builder.py), `text` (`as_text`,
+  `as_value` (the same for a value of `fieldValues`, at any depth), `mention` (by key), `whole`,
   `file_text` (`length=False` leaves out the length, for a File that holds it as a value), `declares`, `words` per language),
   `default.digest(scan, repo=None, **overrides)` (and `default.build`, the same before `finish()`, for a lens that changes the document), `yaml` and `sql`.
   **The default lens's overrides** are spec.py's names as keyword arguments, taking the values those took: `drawing`, `bands` (`[(title, [module])]`),

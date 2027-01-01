@@ -169,7 +169,7 @@ extension CanvasEditor {
             let summary = FieldSummary.of(value, field: field, in: book, types: types), text = switch summary {
             case .value(let text): text
             case .items(let items): items.joined(separator: ", ")
-            case .count, .pair, .json: value.compactText
+            case .count, .pair, .json: book.live(value).compactText
             case .empty: ""
             }
             return text.isEmpty ? nil : (FieldName.words(of: field.field), text)

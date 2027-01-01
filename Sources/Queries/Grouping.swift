@@ -293,8 +293,8 @@ extension Evaluation {
             }
             switch source {
             case .names: held.append(name(id).map(JSONValue.string))
-            case .property(let shape):
-                let value = shownValue(attribute.name, of: entry, shape: shape, isPath: attribute.paths[entry.record.kind] != nil)
+            case .property:
+                let value = shownValue(attribute.name, of: entry, isPath: attribute.paths[entry.record.kind] != nil)
                 held.append(value)
                 naming += attribute.paths[entry.record.kind]?.namedShapes(in: value) ?? []
             }

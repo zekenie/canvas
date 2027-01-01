@@ -17,6 +17,7 @@ import References
 import ShippedTesting
 import TestKit
 import Titles
+import Types
 
 // `canvas apply` as shipped: a document drawn by key, every board it reaches in one step, again by key, and the drawing's
 // record kept in the file. Run in-process, as the app's server runs `apply`.
@@ -100,6 +101,23 @@ private func json(_ result: DocumentResult) -> JSON { (try? JSON(encoding: resul
         let titles = editor.file[.root].shapes.compactMap { $0.propertiesJSON?["title"]?.stringValue }
         expect(!titles.contains("Ship it"), "the note whose key is gone is deleted")
         expect(titles.contains("Mine"), "a shape outside the drawing stays")
+    },
+    test("a value of a document mentions a node by its key, as a text does, in a list too, and again it is unchanged") {
+        let editor = emptyEditor()
+        let plan = document(["drawing": "Owners", "nodes": [
+            ["key": "person:ann", "kind": "sticky-note", "props": ["title": "Ann"], "place": ["at": [0, 0]]],
+            ["key": "note:a", "kind": "sticky-note",
+             "props": ["title": "Write it", "fieldValues": ["owner": "@[person:ann]", "asked": ["@[person:ann]", #"\@[person:ann]"#]]], "place": ["at": [400, 0]]],
+        ], "edges": []])
+        _ = try apply(document: plan, dryRun: false, on: nil, program: "canvas", in: editor)
+        let ann = try require(editor.document.shapes.first { $0[TitleProperty.self] == "Ann" }).id
+        let values = try require(editor.document.shapes.compactMap { $0[FieldValuesProperty.self] }.first)
+        var named: [ShapeID] = []
+        values.forEachNamedShape { named.append($0) }
+        expectEqual(named, [ann, ann])
+        expectEqual(values.plain().values, ["owner": "@Ann", "asked": ["@Ann", "@[person:ann]"]])
+        let again = try apply(document: plan, dryRun: false, on: nil, program: "canvas", in: editor)
+        expectEqual(json(again)["nodes"]?.arrayValue?.map { $0["did"]?.stringValue }, ["unchanged", "unchanged"])
     },
     test("two edges of one pair on two channels are two arrows, each kept by a key of its own, and one edge keeps the key it had") {
         let editor = emptyEditor()

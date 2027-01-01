@@ -38,6 +38,10 @@ extension NSPasteboard.PasteboardType {
 ///   is one it can take. The `@` picker's keys come first while it's open, so Return in the picker
 ///   picks. With no owner it may host them for another target (`hostSlashCommands(for:)`: the command
 ///   bar's field, typing for the shapes selected, which the `@` picker then lists for).
+/// - Text of which only some takes mentions (a form's one editor, over a number and then a name) says so (`takesMentions`): where it
+///   doesn't, `@` is a letter and a mention pasted as text is its characters. A host that makes the view before it knows whose text it
+///   holds gives it the shape and the style later (`host(_:owner:style:)`), and a subclass whose text stands for more than its
+///   characters (a row's field, whose spaces may be line breaks) says what it holds (`mentionText`).
 /// - It may be one line (`isOneLine`, the command bar's field): Return and line breaks insert
 ///   nothing, one pasted is a space, and `onEmptied` hears the text emptied.
 /// - Copy writes the stored form (`.mentionText`) and the plain one ("@Label"); paste reads the
@@ -54,7 +58,7 @@ extension NSPasteboard.PasteboardType {
 ///   `show(_:)`. On the canvas, where nothing of the panel's is set, it's the text view it always
 ///   was.
 @MainActor
-public final class MentionTextView<Scope: MentionScope>: EditingTextView {
+open class MentionTextView<Scope: MentionScope>: EditingTextView {
     /// The shape the text is on: the picker measures nearness from it, and may offer it.
     public private(set) var owner: ShapeID?
     public private(set) weak var mentions: MentionState?
@@ -82,6 +86,10 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
     /// break or tab put in some other way (a paste, a drop) is a space, a pill staying a pill. Its
     /// container's lines are its host's to set.
     public var isOneLine = false
+    /// Whether `@` opens the picker, and a mention pasted as plain text is a pill. A pill the text already holds stays one.
+    public var takesMentions = true {
+        didSet { if !takesMentions { closePicker() } }
+    }
     /// The text was emptied, while it's one line (the command bar closes as its `/` goes).
     public var onEmptied: (@MainActor () -> Void)?
     /// A host that takes words as well as shapes (a rule's box, whose words become a query): its
@@ -109,7 +117,7 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
     /// and Tab pick, Escape closes) are the view's own, as every `EditingTextView`'s are, and it
     /// closes as the keyboard or the window goes, or the view is made read-only (a lock landing,
     /// something else writing the text).
-    public override var caretListWindow: CaretListWindow? { pickerWindow ?? slashCommands?.window }
+    open override var caretListWindow: CaretListWindow? { pickerWindow ?? slashCommands?.window }
 
     /// What the host last heard the text is, to tell after an undo whether it changed.
     private var reported: ScopedMentionText<Scope>?
@@ -121,7 +129,9 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
     private var toolTipTags: [NSView.ToolTipTag] = []
     private var toolTipsAreStale = true
 
-    public init(frame: CGRect, text: ScopedMentionText<Scope>, style: MentionTextStyle, owner: ShapeID?, mentions: MentionState?) {
+    /// `hostsSlashCommands`, unless false (text that is a value, where `/` is a letter), has a `/` typed in an owner's text list its commands.
+    public init(frame: CGRect, text: ScopedMentionText<Scope>, style: MentionTextStyle, owner: ShapeID?, mentions: MentionState?,
+                hostsSlashCommands: Bool = true) {
         super.init(frame: frame)
         self.owner = owner
         self.mentions = mentions
@@ -131,7 +141,7 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
         textStorage?.setAttributedString(style.attributedString(text, width: pillWidth, flow: .edited(count: nil)) { [weak mentions] in mentions?.resolve($0) ?? .missing })
         reported = mentionText
         observeTargets()
-        if let owner, let commands = mentions?.slashCommandState {
+        if hostsSlashCommands, let owner, let commands = mentions?.slashCommandState {
             slashCommands = SlashCommandTyping(over: self, owner: owner, commands: commands,
                                                arguments: { [weak self] in self?.arguments(in: $0) ?? SlashArguments([]) },
                                                shapes: { [weak self] in self?.shapes(matching: $0) ?? [] })
@@ -143,6 +153,15 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
     public override init(frame: CGRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
         setUp()
+    }
+
+    /// Whose text a view made without it holds from now on, and in what style: before the text is shown (`show(_:)`), and again as it is
+    /// moved to another's. It hosts no slash commands.
+    public func host(_ mentions: MentionState?, owner: ShapeID?, style: MentionTextStyle) {
+        self.mentions = mentions
+        self.owner = owner
+        self.style = style
+        typingAttributes = style.attributes
     }
 
     public required init?(coder: NSCoder) {
@@ -172,7 +191,7 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
 
     /// The text, from its storage (never `string`, which holds a raw U+FFFC for each pill), written
     /// canonically: each pill named as it shows now.
-    public var mentionText: ScopedMentionText<Scope> {
+    open var mentionText: ScopedMentionText<Scope> {
         MentionTextStyle.mentionText(from: textStorage ?? NSAttributedString())
     }
 
@@ -257,7 +276,7 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
         return should
     }
 
-    public override func didChangeText() {
+    open override func didChangeText() {
         if isOneLine { foldLineBreaks() }
         isChangingText = false
         reported = mentionText
@@ -638,12 +657,12 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
 
     /// An `@` typed where a word starts opens the picker, and a `/` typed on an empty line the slash
     /// commands' list; nothing else does (a paste, an undo, what an input method is still composing).
-    public override func insertText(_ string: Any, replacementRange: NSRange) {
+    open override func insertText(_ string: Any, replacementRange: NSRange) {
         let wasComposing = hasMarkedText()
         super.insertText(string, replacementRange: replacementRange)
         let typed = (string as? String) ?? (string as? NSAttributedString)?.string ?? ""
         if !wasComposing, !hasMarkedText() { slashCommands?.didType(typed) }
-        guard !wasComposing, !hasMarkedText(), typed.hasSuffix("@"), picker == nil, let storage = textStorage else { return }
+        guard takesMentions, !wasComposing, !hasMarkedText(), typed.hasSuffix("@"), picker == nil, let storage = textStorage else { return }
         let at = selectedRange().location - 1
         guard selectedRange().length == 0, MentionPicker.opens(in: storage.string as NSString, at: at),
               slashCommands?.listsChoices(at: at) != true else { return }
@@ -670,7 +689,7 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
 
     /// A Return that runs a command line, or picks from the slash commands' list, is the commands'
     /// before the view's own; the `@` picker's keys come first while it's open.
-    public override func keyDown(with event: NSEvent) {
+    open override func keyDown(with event: NSEvent) {
         if picker == nil, slashCommands?.takesKey(event) == true { return }
         super.keyDown(with: event)
     }
@@ -835,7 +854,7 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
 
     /// The keyboard leaving ends the pointer's hover (and closes the picker, as it closes every
     /// caret list).
-    public override func resignFirstResponder() -> Bool {
+    open override func resignFirstResponder() -> Bool {
         let resigned = super.resignFirstResponder()
         if resigned {
             endPointerHover()
@@ -846,7 +865,7 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
 
     /// The keyboard arriving makes this the text the pill commands (Go to Mention, Show What Mentions,
     /// Remove Mention) act on.
-    public override func becomeFirstResponder() -> Bool {
+    open override func becomeFirstResponder() -> Bool {
         let became = super.becomeFirstResponder()
         if became { mentions?.enter(self) }
         return became
@@ -988,9 +1007,9 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
         switch type {
         case .mentionText:
             guard let stored = pboard.string(forType: type) else { return false }
-            text = ScopedMentionText(stored: stored)
+            text = takesMentions ? ScopedMentionText(stored: stored) : ScopedMentionText(plain: ScopedMentionText<Scope>.plainText(stored: stored))
         case .string, .legacyString:
-            guard style != nil, let plain = pboard.string(forType: type) else { return super.readSelection(from: pboard, type: type) }
+            guard style != nil, takesMentions, let plain = pboard.string(forType: type) else { return super.readSelection(from: pboard, type: type) }
             let parsed = ScopedMentionText<Scope>(stored: plain)
             guard !parsed.mentioned.isEmpty else { return super.readSelection(from: pboard, type: type) }
             text = parsed

@@ -118,7 +118,8 @@ In the guide, `docs/plugin-system.md`: [The detail panel](../plugin-system.md#th
   and `DetailStatusLine` (a tone's symbol or, `isBusy`, a spinner, one width so the text doesn't move, then the text,
   which takes no tone and can be selected and copied (a line whose selected text has the keyboard as it goes hands it back to the canvas),
   with `DetailStatusAction` buttons under it).
-  Text that isn't a string edits in a `DetailTextBox(value, height:placeholder:onCommit:make:)`, a box as a text area's (the panel's own,
+  Text that isn't a string edits in a `DetailTextBox(value, height:placeholder:onCommit:make:update:)` (`update` sets the view up again on each
+  update, for what its host may change while it is typed in), a box as a text area's (the panel's own,
   `DetailCodeEditor` and `DetailTextArea`, with `onCommit:` or without, are boxes over `PlainTextView`, on TextKit 1 as they always were:
   a text area's words checked as the app checks spelling, a code editor's code never), over the view `make` returns:
   a subclass of `EditingTextView` (TextEditing's: [text editing](text-editing.md)) that adopts `DetailTextContent` (`value`,

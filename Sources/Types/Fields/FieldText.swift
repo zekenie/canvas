@@ -1,11 +1,14 @@
 import Canvas
 import CanvasRPC
 import Foundation
+import Mentions
 
 // What typed text is stored as, and how a stored value shows: the one place rows, cards and the panel
 // call, so they cannot disagree. Nothing is refused, clamped or changed: what does not fit is stored as
 // typed, and the check calls it wrong. Pure; every function takes the locale dates are read and shown
-// in, so a test pins one.
+// in, so a test pins one. What is typed is mention text in its stored form, which is the text itself but where an
+// `@[` is in it, and what shows is plain: a mention `@` and the name it holds (`JSONValue.plain(label:)` first, for the
+// name its shape has now).
 
 public enum FieldText {
     /// What `typed` is stored as in a field of this plain kind. Nil: empty, which clears the field.
@@ -96,6 +99,7 @@ public enum FieldText {
             default: return nil
             }
         case .choice(let options):
+            let typed = MentionText.plainText(stored: typed)
             return (options.first { $0.label == typed } ?? options.first { generic($0.value) == typed })?.value
         }
     }
@@ -307,19 +311,19 @@ public enum FieldText {
 
     // MARK: Showing
 
-    /// A value as its own type shows: text with each line break one space (the stored value keeps them), a
+    /// A value as its own type shows: text with each line break one space (the stored value keeps them) and each mention its name, a
     /// number by its value, a `Bool` as `true` or `false`, anything else as compact JSON.
     private static func generic(_ value: JSONValue) -> String {
         switch value {
-        case .string(let text): return oneLine(text)
+        case .string(let text): return oneLine(MentionText.plainText(stored: text))
         case .number(let number): return shortest(number)
         case .bool(let bool): return bool ? "true" : "false"
         case .null: return ""
-        case .array, .object: return compact(value)
+        case .array, .object: return compact(value.plain())
         }
     }
 
-    private static func oneLine(_ text: String) -> String {
+    static func oneLine(_ text: String) -> String {
         text.replacingOccurrences(of: "\r\n", with: " ").replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\r", with: " ")
     }
 

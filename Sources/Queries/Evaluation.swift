@@ -66,6 +66,8 @@ final class Evaluation {
         let boardName: String?
         /// Its attributes but its name: what a row lists and `:contains` reads.
         let readable: [QueryVocabulary.AttributeEntry]
+        /// Where each of them that holds text a format reads has it.
+        let texts: [String: TextPlaces]
         /// Those of them that aren't read as they are kept.
         let readings: [QueryReading]
         /// What its shapes' live values are read from, and what those are called; nil for a kind that has none.
@@ -77,6 +79,7 @@ final class Evaluation {
             label = entry.label
             boardName = entry.boardName
             readable = entry.attributes.filter { !$0.isName }
+            texts = Dictionary(readable.compactMap { attribute in attribute.texts.map { (attribute.name, $0) } }, uniquingKeysWith: { first, _ in first })
             readings = entry.attributes.compactMap(\.reading)
             self.live = live
             liveNames = live.map { Set($0.source.values.map(\.name)) } ?? []
@@ -1635,9 +1638,9 @@ final class Evaluation {
         // A test that reads a value as the name of the shape it names (an endpoint's body, its type note's name now) reads those names first.
         var named: [ShapeID] = []
         for id in pool {
-            guard let entry = entry(id), let index = readerOf[entry.record.kind], case .property(let shape) = readers[index].source,
+            guard let entry = entry(id), let index = readerOf[entry.record.kind], case .property = readers[index].source,
                   case .path(let path) = readers[index].test.comparison, path.namedBy != nil else { continue }
-            named += path.namedShapes(in: value(attribute, of: entry, shape: shape))
+            named += path.namedShapes(in: value(attribute, of: entry))
         }
         if !named.isEmpty {
             for id in named { reading?.note(id) }
@@ -1655,7 +1658,7 @@ final class Evaluation {
             case .names:
                 if reader.test.holds(name: name(id)) { found.insert(id) }
             case .property(let shape):
-                let value = shownValue(attribute, of: entry, shape: shape, isPath: isPath)
+                let value = shownValue(attribute, of: entry, isPath: isPath)
                 if reader.test.holds(value, shape: shape, names: { self.name($0) }) { found.insert(id) }
             }
         }
@@ -1687,7 +1690,7 @@ final class Evaluation {
             }
             let json = properties(of: entry)
             if kind.readable.contains(where: { attribute in
-                json[attribute.name].map { formatted($0, of: id, shape: attribute.shape).containsString(where: holds) } ?? false
+                json[attribute.name].map { formatted($0, as: attribute.name, of: entry).containsString(where: holds) } ?? false
             }) {
                 found.insert(id)
                 continue
@@ -1774,9 +1777,9 @@ final class Evaluation {
         reading?.noteMissing(id, why)
     }
 
-    /// A property's value as it reads, its text (or its items') through its media type's format.
-    private func value(_ attribute: String, of entry: Entry, shape: KindSchema.PropertyShape) -> JSONValue? {
-        properties(of: entry)[attribute].map { formatted($0, of: entry.record.id, shape: shape) }
+    /// A property's value as it reads, its text, wherever in it, through its media type's format.
+    private func value(_ attribute: String, of entry: Entry) -> JSONValue? {
+        properties(of: entry)[attribute].map { formatted($0, as: attribute, of: entry) }
     }
 
     /// Whether shapes show more members of an attribute than they hold, which a path into it reads (`readShown` first).
@@ -1784,37 +1787,27 @@ final class Evaluation {
 
     /// An attribute's value as a test reads it: what the shape holds, with what it shows that it doesn't; noted as read, and as passed over
     /// where nobody has said it.
-    func shownValue(_ attribute: String, of entry: Entry, shape: KindSchema.PropertyShape, isPath: Bool) -> JSONValue? {
+    func shownValue(_ attribute: String, of entry: Entry, isPath: Bool) -> JSONValue? {
         let id = entry.record.id
         read.insert(id)
-        var value = value(attribute, of: entry, shape: shape)
+        var value = value(attribute, of: entry)
         if isPath, showsMembers(of: attribute), let more = shownValues[id], !more.isEmpty {
             value = .object((value?.objectValue ?? [:]).filter { $0.value != .null }.merging(more) { typed, _ in typed })
         } else if value == nil, let shown = vocabulary.shown, vocabulary.shownProperties[attribute] != nil, let prepared = snapshot.shownValues {
             // A property a shape holds none of, and shows: what a plugin worked out.
-            value = shown.property(entry.record, prepared, attribute).map { formatted($0, of: id, shape: shape) }
+            value = shown.property(entry.record, prepared, attribute).map { formatted($0, as: attribute, of: entry) }
         }
         passOver(entry, for: attribute)
         return value
     }
 
-    private func formatted(_ value: JSONValue, of id: ShapeID, shape: KindSchema.PropertyShape) -> JSONValue {
-        switch shape {
-        case .string(_, let mediaType?, _):
-            guard let text = value.stringValue, let read = reader(mediaType, of: id) else { return value }
-            return .string(read(text))
-        case .array(.string(_, let mediaType?, _)):
-            guard case .array(let items) = value, let read = reader(mediaType, of: id) else { return value }
-            return .array(items.map { item in item.stringValue.map { .string(read($0)) } ?? item })
-        default:
-            return value
+    /// A property's value with the text in it as its formats read it, with what each took; as it is where a property holds none.
+    private func formatted(_ value: JSONValue, as attribute: String, of entry: Entry) -> JSONValue {
+        guard let texts = entry.kind.texts[attribute] else { return value }
+        return texts.mapping(value) { mediaType, text in
+            guard let format = vocabulary.textFormats[mediaType], let prepared = snapshot.formats[mediaType] else { return nil }
+            return format.read(text, entry.record.id, prepared)
         }
-    }
-
-    /// How a shape's text of a media type reads, with what its format took; nil for text read as stored.
-    private func reader(_ mediaType: String, of id: ShapeID) -> ((String) -> String)? {
-        guard let format = vocabulary.textFormats[mediaType], let prepared = snapshot.formats[mediaType] else { return nil }
-        return { format.read($0, id, prepared) }
     }
 
     // MARK: Containment
@@ -2566,7 +2559,7 @@ final class Evaluation {
             if case .only(let fields) = wanted, !fields.contains(attribute.name) { continue }
             passOver(entry, for: attribute.name)
             guard let raw = json[attribute.name] else { continue }
-            var value = formatted(raw, of: entry.record.id, shape: attribute.shape)
+            var value = formatted(raw, as: attribute.name, of: entry)
             if case .all = wanted {
                 let shortened = value.cut(at: QueryBudget.cut)
                 value = shortened.value

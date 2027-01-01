@@ -182,6 +182,10 @@ extension RowBook {
             FieldLines.draw(line, at: value.minX, midY: midY, in: cg)
             if look == .wrong { drawWave(from: value.minX, to: value.minX + line.width, midY: midY, to: cg) }
             FieldLines.draw(FieldLines.line("›", .kind), at: value.minX + line.width + TypesStyle.partGap, midY: midY, in: cg)
+        case .mentioning(let mentions):
+            context.drawMentionText(placement(of: mentions, in: row, style: RowMentionStyle.of(look)))
+            if look == .wrong { drawWave(from: value.minX, to: value.minX + mentions.width, midY: midY, to: cg) }
+            if mentions.hasMore { FieldLines.draw(FieldLines.line("›", .kind), at: value.minX + mentions.width + TypesStyle.partGap, midY: midY, in: cg) }
         case .gone(let target):
             guard let types = editor?.types else { return }
             let label = TypeChips.label(for: TypeLink(target), in: types)
@@ -345,6 +349,7 @@ extension RowBook {
         case .worked(let worked): width = self.width(of: worked) ?? 0
         case .draft(let text, let equals, _): width = draftWidth(text, equals: equals)
         case .summary(let text): width = FieldLines.width(of: text, .value) + Self.chevronRoom
+        case .mentioning(let mentions): width = mentions.width + (mentions.hasMore ? Self.chevronRoom : 0)
         case .gone(let target):
             width = editor?.types.map { TypeChips.label(for: TypeLink(target), in: $0).contentSize.width } ?? 0
         case .related(let pills, let more):

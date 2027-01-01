@@ -3,6 +3,7 @@ import Canvas
 import CanvasRPC
 import DetailPanel
 import Formulas
+import Mentions
 import SwiftUI
 import TextEditing
 
@@ -272,17 +273,19 @@ struct OwnValueName: View {
 }
 
 /// The line that adds a value to a shape, typed as it will read (`NewValueLine`): Return, and the keyboard leaving, add it and the box is
-/// empty again, or it says why not and keeps what was typed.
+/// empty again, or it says why not and keeps what was typed. `@` lists what can be mentioned, and the first mention begins the value.
 struct NewValueRow: View {
     let id: ShapeID
     let writer: FieldWriter
-    @State private var line = ""
+    @State private var line: MentionText = ""
     @State private var problem: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: TypesStyle.valueSpacing) {
-            FittedBox(text: line) { height in
-                DetailTextArea($line, height: height, placeholder: FieldWords.addValue, asTyped: true, label: FieldWords.addValue, onCommit: add)
+            FittedBox(text: line.plainText()) { height in
+                DetailTextBox($line, height: height, placeholder: FieldWords.addValue, label: FieldWords.addValue, onCommit: add, make: {
+                    MentionTextView<AnyMentionable>.ofValue(line, on: id, mentions: writer.editor?.mentions)
+                })
             }
             .onChange(of: line) { problem = nil }
             if let problem { DetailStatusLine(DetailStatus(problem, tone: .error)) }
@@ -290,7 +293,7 @@ struct NewValueRow: View {
     }
 
     private func add() {
-        switch writer.addValue(NewValueLine.read(line), to: id) {
+        switch writer.addValue(NewValueLine.read(line.stored), to: id) {
         case .done: line = ""
         case .waiting: break
         case .refused(let said): problem = said

@@ -17,7 +17,7 @@ import Titles
 import Types
 
 // The live evaluation's third file (scripts/query-prompts, QueryLiveTests), for the questions about a
-// note's field values: two types and six notes on one board, built with the shipped kinds as the other
+// note's field values: three types and eight notes on one board, built with the shipped kinds as the other
 // two files are, with fixed ids, `00000000-0000-4000-8000-0000000F00NN`. Each note's `is` and its
 // `fieldValues` are set on its record, so the file needs no draw.
 //
@@ -34,6 +34,9 @@ import Types
 //     Order 14 …23 an Order for Ann Lee: draft, no due and no lines, a gift with no giftNote (so it needs
 //                  its due, and is not wrong)
 //     Standup …31  a note: "sync with @Ann Lee", a mention (not a link)
+//     Launch  …05  a type: owner (text) and reviewers (a list of text), which mention people
+//     Spring launch …32 a Launch: owner @Ann Lee, reviewers @Bo Park and "the board"
+//     Autumn launch …33 a Launch: owner @Bo Park, reviewers @Ann Lee
 //
 // And two relationship types, their ends and the relationships between the notes:
 //
@@ -57,17 +60,17 @@ enum QueryFieldsBoard {
         ShapeID(UUID(uuidString: String(format: "00000000-0000-4000-8000-0000000F00%02X", nn))!)
     }
 
-    static let person = id(0x01), order = id(0x02)
+    static let person = id(0x01), order = id(0x02), launch = id(0x05)
     static let annLee = id(0x11), boPark = id(0x12)
     static let order12 = id(0x21), order13 = id(0x22), order14 = id(0x23)
-    static let standup = id(0x31)
+    static let standup = id(0x31), spring = id(0x32), autumn = id(0x33)
     static let placedBy = id(0x03), friendship = id(0x04)
     /// The relationship types' ends, then the relationships.
     static let placedByFrom = id(0x41), placedByTo = id(0x42), friendshipFrom = id(0x43), friendshipTo = id(0x44)
     static let order12Placed = id(0x51), order13Placed = id(0x52), annAndBo = id(0x53), standupAndBo = id(0x54)
 
     /// Every shape, in file order.
-    static let fileOrder = [person, order, placedBy, friendship, annLee, boPark, order12, order13, order14, standup,
+    static let fileOrder = [person, order, placedBy, friendship, annLee, boPark, order12, order13, order14, standup, launch, spring, autumn,
                             placedByFrom, placedByTo, friendshipFrom, friendshipTo, order12Placed, order13Placed, annAndBo, standupAndBo]
 
     static let personSchema = """
@@ -88,6 +91,10 @@ enum QueryFieldsBoard {
             "allOf": [{"if": {"properties": {"gift": {"const": true}}}, "then": {"required": ["giftNote"]}}]}
             """
     }
+
+    static let launchSchema = """
+        {"type": "object", "properties": {"owner": {"type": "string"}, "reviewers": {"type": "array", "items": {"type": "string"}}}}
+        """
 
     static let placedBySchema = """
         {"type": "object", "properties": {"via": {"type": "string", "enum": ["web", "phone", "store"]}}}
@@ -123,6 +130,7 @@ enum QueryFieldsBoard {
             record[FieldValuesProperty.self] = FieldValues(values)
             return AnyShapeRecord(record)
         }
+        func mention(_ id: ShapeID, _ name: String) -> JSONValue { .string(MentionText([.mention(id, label: name)]).stored) }
         let notes: [AnyShapeRecord] = [
             type(person, "Person", personSchema),
             type(order, "Order", orderSchema),
@@ -142,6 +150,9 @@ enum QueryFieldsBoard {
                 "number": "14", "status": "draft", "gift": true,
             ]),
             AnyShapeRecord(note(standup, "Standup", MentionText([.text("sync with "), .mention(annLee, label: "Ann Lee")]))),
+            type(launch, "Launch", launchSchema),
+            instance(spring, "Spring launch", of: launch, ["owner": mention(annLee, "Ann Lee"), "reviewers": [mention(boPark, "Bo Park"), "the board"]]),
+            instance(autumn, "Autumn launch", of: launch, ["owner": mention(boPark, "Bo Park"), "reviewers": [mention(annLee, "Ann Lee")]]),
         ]
         /// An arrow made by the shipped connector between two of the notes, as a connection made by name is.
         func arrow(_ id: ShapeID, _ from: ShapeID, _ to: ShapeID, is relation: ShapeID? = nil, says: String = "", rule: EndRule? = nil,
@@ -183,7 +194,7 @@ enum QueryFieldsBoard {
 }
 
 @MainActor let queryFieldsBoardTests = Suite("Query fields board", [
-    test("the fields board: four types and six notes in file order, one incomplete, one wrong, a customer's name and a mention told apart, and the relationships") {
+    test("the fields board: five types and eight notes in file order, one incomplete, one wrong, a customer's name and a mention told apart, in words and in values, and the relationships") {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
         let h = try QueryFieldsBoard.harness(pasteboard: pasteboard)
@@ -192,7 +203,7 @@ enum QueryFieldsBoard {
             try awaitResult { try await queries.run(QueryRequest(query, limit: QueryRequest.every, properties: .none)) }.rows.map(\.id)
         }
         expectEqual(try ids("*"), QueryFieldsBoard.fileOrder)
-        expectEqual(try ids("sticky-note[schema]"), [QueryFieldsBoard.person, QueryFieldsBoard.order, QueryFieldsBoard.placedBy, QueryFieldsBoard.friendship])
+        expectEqual(try ids("sticky-note[schema]"), [QueryFieldsBoard.person, QueryFieldsBoard.order, QueryFieldsBoard.placedBy, QueryFieldsBoard.friendship, QueryFieldsBoard.launch])
         expectEqual(try ids("sticky-note[relationship]"), [QueryFieldsBoard.placedBy, QueryFieldsBoard.friendship])
         expectEqual(try ids(#":is-a("Order")"#), [QueryFieldsBoard.order12, QueryFieldsBoard.order13, QueryFieldsBoard.order14])
         expectEqual(try ids(#":is-a("Person")"#), [QueryFieldsBoard.annLee, QueryFieldsBoard.boPark])
@@ -202,9 +213,11 @@ enum QueryFieldsBoard {
         expectEqual(try ids(":incomplete"), [QueryFieldsBoard.order14])
         expectEqual(try ids(":invalid"), [QueryFieldsBoard.order13, QueryFieldsBoard.standupAndBo])
 
-        // The orders' customers are text, Standup's Ann Lee a mention: the one edge.
-        expectEqual(try ids(#":mentions("Ann Lee")"#), [QueryFieldsBoard.standup])
-        expectEqual(try ids(#":edge-to("Ann Lee", mention)"#), [QueryFieldsBoard.standup])
+        // The orders' customers are text; Standup's Ann Lee is a mention, and so are a launch's people: an edge each.
+        expectEqual(try ids(#":mentions("Ann Lee")"#), [QueryFieldsBoard.standup, QueryFieldsBoard.spring, QueryFieldsBoard.autumn])
+        expectEqual(try ids(#":edge-to("Ann Lee", mention)"#), [QueryFieldsBoard.standup, QueryFieldsBoard.spring, QueryFieldsBoard.autumn])
+        expectEqual(try ids(#"[fieldValues.owner="@Ann Lee"]"#), [QueryFieldsBoard.spring])
+        expectEqual(try ids(#"[fieldValues.reviewers="@Ann Lee"]"#), [QueryFieldsBoard.autumn])
         expectEqual(try ids(#"[fieldValues.customer="Ann Lee"]"#), [QueryFieldsBoard.order12])
 
         // What the values say, as the queries read them.

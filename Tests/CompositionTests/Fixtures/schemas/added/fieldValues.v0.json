@@ -1,16 +1,30 @@
 {
   "examples": [
     {
-      "any": "text",
-      "more": {
-        "list": [true, "item"],
-        "n": 2.5
+      "any name": {
+        "any": "text",
+        "more": {
+          "list": [true, "item"],
+          "n": 2.5
+        }
       }
     }
   ],
   "schema": {
     "$defs": {
+      "types.field-value": {
+        "additionalProperties": {
+          "$ref": "#/$defs/types.field-value"
+        },
+        "contentMediaType": "text/x-canvas-mentions",
+        "items": {
+          "$ref": "#/$defs/types.field-value"
+        }
+      },
       "types.field-values": {
+        "additionalProperties": {
+          "$ref": "#/$defs/types.field-value"
+        },
         "type": "object"
       }
     },

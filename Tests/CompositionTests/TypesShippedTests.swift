@@ -739,7 +739,7 @@ private let petAnswer = """
         expectEqual(editor.document[bo]?[IsAProperty.self]?.map(\.shape), [person.id])
         expectEqual(editor.document[bo]?[TitleProperty.self], "Robert", "a title is never replaced")
     },
-    test("a board written when a field named a note opens with no alert: the old schema reads as text, the token in it is that text, no pill is drawn, no check calls it wrong and no edge comes of it") {
+    test("a board written when a field named a note opens with no alert: the old schema reads as text, and the token in it is a mention in that text, a pill in its row and an edge; no check calls it wrong") {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
         try configureBoards(pasteboard: pasteboard)
@@ -763,12 +763,15 @@ private let petAnswer = """
         expect(reopened.loadReport.isEmpty, "no alert")
         let editor = reopened.editor
         let row = try require(editor.rowBook?.rows(of: held.id).first { $0.name == "customer" }, "a row customer")
-        expectEqual(row.content, .text(token), "the token is text")
+        let words: RowMentions? = if case .mentioning(let said) = row.content { said } else { nil }
+        expectEqual(words?.spoken, "@Ann Lee")
+        expectEqual(editor.mentionPills(of: held.id).map(\.target.shape), [ann.id])
         expectEqual(try require(editor.fieldChecks).check(of: try require(editor.document[held.id])), .clean)
         expectEqual(editor.validation?.results.isEmpty, true, "nothing is wrong")
         let edges = editor.topology?.edges(of: held.id, .either).filter { $0.type != IsAEdge.id }
-        expectEqual(edges?.isEmpty, true, "the token names no shape, as a mention in a text would")
+        expectEqual(edges?.map(\.type), [MentionEdge.id])
+        expectEqual(edges?.map(\.target), [ann.id])
         editor.transact("Delete") { $0.delete([ann.id]) }
-        expectEqual(editor.document[held.id]?[FieldValuesProperty.self]?["customer"], .string(token), "a note deleted leaves the text")
+        expectEqual(editor.document[held.id]?[FieldValuesProperty.self]?["customer"], .string(token), "a note deleted leaves the text, its pill dashed")
     },
 ])

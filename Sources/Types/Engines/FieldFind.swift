@@ -71,7 +71,8 @@ enum FieldFind {
                       workedOut: Set<String>) -> [FindableText] {
         var texts: [FindableText] = []
         for field in fields {
-            guard let held = values[field.field.name].flatMap(FieldValues.pruned) else { continue }
+            // A mention is found by the name its shape has now, as the row shows it.
+            guard let held = values[field.field.name].flatMap(FieldValues.pruned).map(book.live) else { continue }
             switch book.kind(of: field) {
             case .typeFields(let target), .listOfTypeFields(let target):
                 if types?.isType(target) != true { continue }

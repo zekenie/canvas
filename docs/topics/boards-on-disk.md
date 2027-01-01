@@ -116,8 +116,10 @@ In the guide, `docs/plugin-system.md`: [Boards on disk](../plugin-system.md#boar
   so it's never shorter than a new one, as it was ([editing](editing.md)).
 - A field once named a note (a pointer: a mention token in a string of `fieldValues`, its type's schema a string of media type `text/x-canvas-link`):
   no field does now, and nothing was migrated.
-  The token stays in the file as the text it is (a text row shows it, no check calls it wrong, no edge comes of it),
-  and a schema that held the media type reads as a text field; no encoding changed, so no fixture was made or edited (TypesShippedTests opens such a board).
+  A schema that held the media type reads as a text field, and the token is a mention in its text, as any text of a value may hold one
+  ([types](types.md#mentions-in-a-value)): a pill in the row, an edge, and no check that calls it wrong (TypesShippedTests opens such a board).
+- A mention in a value is stored in the value's own string, in mention text's form (`@[label](shape:UUID)`), so values grew mentions with no migration and
+  no fixture edited; a string typed before that has `@name` in it is those characters still.
 
 ## Changing what is stored
 

@@ -1,12 +1,14 @@
 import AppKit
+import Canvas
+import Mentions
 import TextEditing
 
-// The one-line editor of a row's value: an `EditingTextView` on TextKit 2, as every editor in the app is (so
-// `placeSelection(at:)` and `caretFrame` work), made for a value: no wrapping, no autocorrect, no smart
-// quotes or dashes, no replacement, no spelling marks, no mentions and no slash commands (`@` and `/` are
-// letters here). Its keys are the rows' (`RowsView` decides what each does); the text view never holds a
-// real line break, whatever is pasted: a value that holds one has, in its place, a space that carries the
-// break it stands for.
+// The one-line editor of a row's value: Mentions' text view, as a note's words have, made for a value: no wrapping, no
+// autocorrect, no smart quotes or dashes, no replacement, no spelling marks and no slash commands (`/` is a letter here, and `@`
+// is one where the value is a number, a date or a choice). What it holds and is shown is mention text in its stored form, which is
+// the text itself where nothing is mentioned. Its keys are the rows' (`RowsView` decides what each does), but while the `@` picker
+// is open; the text view never holds a real line break, whatever is pasted: a value that holds one has, in its place, a space that
+// carries the break it stands for.
 
 /// What a key does in a row's field: the table of the rows' keys.
 enum RowKey {
@@ -23,7 +25,7 @@ enum RowKey {
 }
 
 @MainActor
-final class RowField: EditingTextView {
+final class RowField: MentionTextView<AnyMentionable> {
     /// The attribute of a space that stands for a line break: its value is the break it stands for.
     static let lineBreak = NSAttributedString.Key("RowField.lineBreak")
 
@@ -40,15 +42,17 @@ final class RowField: EditingTextView {
     /// The list of notes a relation row's field finds in while it is typed in, and its window: the keys are the list's first.
     var picking: (picker: any NotePicking, window: CaretListWindow)?
 
-    override var caretListWindow: CaretListWindow? { picking?.window }
+    override var caretListWindow: CaretListWindow? { picking?.window ?? super.caretListWindow }
 
     /// What every character of the text is drawn in: nothing typed or pasted ever takes another look.
-    private let plain: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: TypesStyle.rowFontSize), .foregroundColor: TypesStyle.rowInk]
+    private let plain = RowMentionStyle.plain.attributes
     private var isShowing = false
 
-    init() {
+    /// The field of a value of `note`, or of a list of notes that is typed in over one (with no `mentions`, `@` is a letter).
+    init(of note: ShapeID? = nil, mentions: MentionState? = nil) {
         // `init(frame:)` calls `init(frame:textContainer:)` on the view, which sets it up.
-        super.init(frame: .zero)
+        super.init(frame: .zero, text: "", style: RowMentionStyle.plain, owner: note, mentions: mentions, hostsSlashCommands: false)
+        takesMentions = mentions != nil
     }
 
     /// What NSTextView's `init(frame:)` calls on itself, with the text system it makes.
@@ -92,14 +96,12 @@ final class RowField: EditingTextView {
 
     // MARK: The text
 
-    /// Shows `value` as the field's text: a line break becomes the stand-in space that carries it.
+    /// Shows `value`, mention text in its stored form, as the field's text: a line break becomes the stand-in space that carries it.
     func show(_ value: String) {
         isShowing = true
         defer { isShowing = false }
-        let range = selectedRange()
-        textStorage?.setAttributedString(standIns(in: value))
-        let length = textStorage?.length ?? 0
-        setSelectedRange(NSRange(location: min(range.location, length), length: 0))
+        super.show(MentionText(stored: value))
+        replaceLineBreaks()
         if let manager = undoManager {
             if let storage = textStorage { manager.removeAllActions(withTarget: storage) }
             manager.removeAllActions(withTarget: self)
@@ -107,14 +109,18 @@ final class RowField: EditingTextView {
     }
 
     /// What the field holds, each stand-in put back as the break it stands for.
-    var value: String {
-        guard let storage = textStorage else { return string }
-        var result = ""
-        storage.enumerateAttribute(Self.lineBreak, in: NSRange(location: 0, length: storage.length)) { found, range, _ in
-            if let found = found as? String { result += found } else { result += (storage.string as NSString).substring(with: range) }
+    override var mentionText: MentionText {
+        guard let storage = textStorage else { return "" }
+        let text = NSMutableAttributedString(attributedString: storage)
+        storage.enumerateAttribute(Self.lineBreak, in: NSRange(location: 0, length: storage.length), options: .reverse) { found, range, _ in
+            guard let found = found as? String else { return }
+            text.replaceCharacters(in: range, with: String(repeating: found, count: range.length))
         }
-        return result
+        return MentionTextStyle.mentionText(from: text)
     }
+
+    /// The same as it is stored.
+    var stored: String { mentionText.stored }
 
     private func standIn(for text: String) -> NSAttributedString {
         var attributes = plain
@@ -122,28 +128,8 @@ final class RowField: EditingTextView {
         return NSAttributedString(string: " ", attributes: attributes)
     }
 
-    /// `text` as the field holds it: every line break (`\n`, `\r\n`, `\r`, `\u{2028}`, `\u{2029}`) one stand-in.
-    private func standIns(in text: String) -> NSAttributedString {
-        let result = NSMutableAttributedString()
-        var plainRun = ""
-        func flush() {
-            if !plainRun.isEmpty { result.append(NSAttributedString(string: plainRun, attributes: plain)) }
-            plainRun = ""
-        }
-        for character in text {
-            // A `Character` is one grapheme: "\r\n" is one.
-            if character.isNewline {
-                flush()
-                result.append(standIn(for: String(character)))
-            } else {
-                plainRun.append(character)
-            }
-        }
-        flush()
-        return result
-    }
-
-    /// A paste or a drop brings real line breaks; each is replaced by a stand-in, the selection kept.
+    /// Each real line break (`\n`, `\r\n`, `\r`, `\u{2028}`, `\u{2029}`), which a value shown, a paste or a drop brings, is replaced by a
+    /// stand-in, the selection kept.
     private func replaceLineBreaks() {
         guard let storage = textStorage, storage.string.contains(where: \.isNewline) else { return }
         let selection = selectedRange()
@@ -203,6 +189,8 @@ final class RowField: EditingTextView {
                 return
             }
         }
+        // The `@` picker's keys are its own while it is open; Tab with nothing to pick closes it and goes on.
+        if picking == nil, listTakes(selector) { return }
         switch reading?.meaning {
         case .next: onKey?(.next)
         case .previous: onKey?(.previous)

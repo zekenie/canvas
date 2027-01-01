@@ -65,6 +65,8 @@ extension FieldFormView {
         cellEditor.font = font
         cellEditor.textColor = TypesStyle.formValueInk
         cellEditor.typingAttributes = [.font: font, .foregroundColor: TypesStyle.formValueInk]
+        // What is typed is a query, where `@` is a letter.
+        cellEditor.takesMentions = false
         cellEditor.string = typed
         cellEditor.setSelectedRange(NSRange(location: (typed as NSString).length, length: 0))
         isLoadingEditor = false

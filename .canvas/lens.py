@@ -35,7 +35,7 @@ What its conventions don't read:
 import re
 
 from lenskit import default
-from lenskit.text import as_text
+from lenskit.text import as_text, as_value
 
 # ---- the rules -----------------------------------------------------------------------------------------------------------
 
@@ -740,7 +740,7 @@ def plugin_system(d, system):
         if card is None:
             d.warn(f"{title} is declared in {path}, which no board of the drawing holds: left out")
             return None
-        props = {"title": title, "is": [default.type_key(kind)], "fieldValues": {k: v for k, v in values.items() if v not in (None, "", [])}}
+        props = {"title": title, "is": [default.type_key(kind)], "fieldValues": {k: as_value(v) for k, v in values.items() if v not in (None, "", [])}}
         if doc:
             props["text"] = as_text(doc)
         if color(card):
@@ -769,7 +769,7 @@ def plugin_system(d, system):
         a, b = note.get(start), note.get(end)
         if a is not None and b is not None:
             there = color(b) if a['in'] != b['in'] else None
-            d.edge(a, b, {"is": [default.type_key(relationship)], **({"fieldValues": values} if values else {}), "color": there})
+            d.edge(a, b, {"is": [default.type_key(relationship)], **({"fieldValues": as_value(values)} if values else {}), "color": there})
 
     for pid, what, key in system.declares:
         join(("plugin", pid), (what, key), "declares")

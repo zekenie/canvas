@@ -33,12 +33,13 @@ public enum RowLook: Equatable, Sendable {
             return mark == .needed ? .needed : .empty
         case .gone, .kind, .relationType, .formula, .worked, .draft:
             return .plain
-        case .box, .text, .choice, .summary, .fold, .related:
+        case .box, .text, .choice, .summary, .mentioning, .fold, .related:
             switch mark {
             case .wrong?: return .wrong
             case .needed?:
                 switch content {
                 case .summary, .fold: return .neededInside
+                case .mentioning(let mentions) where mentions.hasMore: return .neededInside
                 default: return .plain
                 }
             case .warning?, nil: return .plain     // a warning draws nothing on a row
@@ -113,7 +114,7 @@ extension RowBook {
                 } else if !typed, !isTypedIn, let draft = kept?.draft {
                     shown = draftContent(draft, named: !field.isUnnamed, of: record)
                 } else {
-                    shown = content(of: field, held: held, width: value.width, types: subject.list)
+                    shown = content(of: field, held: held, width: value.width, types: subject.list, on: record.id)
                 }
                 // What the type's formula comes to stands beside what the shape says over it, typed or worked out by a formula of its own.
                 let isOver = field.isWorked && (typed || kept?.formula != nil)
@@ -168,7 +169,7 @@ extension RowBook {
     }
 
     /// What a field's row says of the value it holds (nil: none).
-    private func content(of field: FieldRowTemplate, held: JSONValue?, width: CGFloat, types: [ShapeID]) -> ShownRow.Content {
+    private func content(of field: FieldRowTemplate, held: JSONValue?, width: CGFloat, types: [ShapeID], on note: ShapeID) -> ShownRow.Content {
         guard let editor, let book = editor.fieldBook else { return .empty(FieldWords.add(field.name)) }
         let value = held.flatMap(FieldValues.pruned)
         let empty = ShownRow.Content.empty(FieldWords.add(field.name))
@@ -188,6 +189,7 @@ extension RowBook {
         if case .plain(.number(_)) = field.kind, case .number(let number) = value {
             return .text(clipped(FieldNumbers.text(of: number, grouped: editor.fieldNumbers?.isGrouped(field.resolved) == true)))
         }
+        if value.mayMention, let mentions = mentioning(value, of: field, width: width, types: types, in: book, on: note) { return .mentioning(mentions) }
         let summary = FieldSummary.of(value, field: field.resolved, in: book, types: types)
         switch field.kind {
         case .plain, .either(.plain(_), .plain(_)):
@@ -195,6 +197,16 @@ extension RowBook {
         default:
             guard case .items(let items) = summary else { return .summary(clipped(summary.text)) }
             return .summary(Self.cut(items, toFit: width - Self.chevronRoom))
+        }
+    }
+
+    /// The same of a value with an `@[` in it: nil where what its row says of it mentions nothing (a look-alike, a list of groups' count).
+    private func mentioning(_ value: JSONValue, of field: FieldRowTemplate, width: CGFloat, types: [ShapeID], in book: FieldBook,
+                            on note: ShapeID) -> RowMentions? {
+        switch (FieldSummary.of(value, field: field.resolved, in: book, types: types, keepingMentions: true), field.kind) {
+        case (.value(let text), .plain), (.value(let text), .either(.plain(_), .plain(_))): mentioning(text, width: width, hasMore: false, on: note)
+        case (.items(let items), _): mentioning(items, width: width, on: note)
+        case (let summary, _): mentioning(summary.text, width: width, hasMore: true, on: note)
         }
     }
 

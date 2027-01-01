@@ -283,7 +283,8 @@ public final class MentionState {
             guard quote == nil else { return }
             value.forEachNamingLeaf { leaf in
                 guard quote == nil, let text = leaf as? any MentionTextHolding else { return }
-                var runs: [MentionRun] = []
+                // A text that stands under a name is quoted with it first.
+                var runs: [MentionRun] = text.caption.map { [.text("\($0): ")] } ?? []
                 text.forEachMentionRun { runs.append($0) }
                 // Every shape the file mentions is tracked, so its name is kept.
                 quote = MentionQuote.quote(runs, around: target, length: MentionStyle.quoteLength) { kept(of: $0).appearance?.label }

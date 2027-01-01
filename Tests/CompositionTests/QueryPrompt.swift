@@ -46,7 +46,7 @@ enum QueryPrompt {
         "[locked]", "[locked=false]", #"[title=""]"#, #"sticky-note[title=""]"#, "sticky-note:not([title])", #"arrow[channel=""]"#,
         "[channel=note-link]", #"[title="api gateway" i]"#, #"[text*="retry"]"#, #"[text^="TODO"]"#,
         #"[text$="?"]"#, #"[title^="API"]"#, #"[text*="rate limit"]"#, #"[text*="@Checkout"]"#,
-        #"[fieldValues.started<"2025-01-01"]"#, #"[fieldValues.teams.name="search"]"#,
+        #"[fieldValues.started<"2025-01-01"]"#, #"[fieldValues.teams.name="search"]"#, #"[fieldValues.author*="Kim"]"#,
         // Text.
         #":contains("retry")"#, #":contains("tokens")"#,
         // Inside.

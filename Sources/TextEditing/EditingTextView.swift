@@ -222,26 +222,29 @@ open class EditingTextView: NSTextView {
     /// text's. Escape leaves the panel. Both are taken as the command comes, before the delegate's
     /// turn: a view with no list and no `onExit` answers every command exactly as a text view does.
     open override func doCommand(by selector: Selector) {
-        if let listWindow = openCaretList {
-            let (taken, action) = listWindow.list.perform(selector)
-            if taken {
-                switch action {
-                case .pick: listWindow.pickHighlighted()
-                case .close: listWindow.closeList()
-                case .closeAndPass:
-                    // The key always goes on (Tab moves on); the list closes unless it stays open whatever is pressed.
-                    if closesListOnTab { listWindow.closeList() }
-                    return super.doCommand(by: selector)
-                default: break
-                }
-                return
-            }
-        }
+        if listTakes(selector) { return }
         if selector == #selector(cancelOperation(_:)), let onExit, !holdsKeys {
             onExit()
             return
         }
         super.doCommand(by: selector)
+    }
+
+    /// Gives a command to the list open at the caret: true where it was the list's. What a subclass whose keys are its host's asks
+    /// first. Tab with nothing to pick closes the list, unless it stays open whatever is pressed, and is not the list's: it goes on.
+    public func listTakes(_ selector: Selector) -> Bool {
+        guard let listWindow = openCaretList else { return false }
+        let (taken, action) = listWindow.list.perform(selector)
+        guard taken else { return false }
+        switch action {
+        case .pick: listWindow.pickHighlighted()
+        case .close: listWindow.closeList()
+        case .closeAndPass:
+            if closesListOnTab { listWindow.closeList() }
+            return false
+        default: break
+        }
+        return true
     }
 
     // MARK: Tab

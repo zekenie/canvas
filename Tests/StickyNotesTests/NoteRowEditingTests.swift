@@ -8,10 +8,12 @@ import Geometry
 import LanguageModels
 import Mentions
 import Selection
+import SlashCommands
 import StickyNotes
 import TestKit
 import TextEditing
 import Titles
+import Topology
 import Types
 
 // Typing in a row of a note that is one: the note's one editing session has two places for the caret, the
@@ -965,5 +967,174 @@ extension Bench {
         field.doCommand(by: #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)))
         expectEqual(b.editor.editingShapeID, nil, "Option-Return ends editing")
         expectEqual(b.value(id, "name"), "Ann")
+    },
+])
+
+extension Bench {
+    /// A note titled `title`, out of the way of the one with the rows, for a value to mention.
+    func target(_ title: String, at origin: CGPoint = CGPoint(x: 420, y: 40)) -> ShapeID {
+        var record = AnyShapeRecord(ShapeRecord(StickyNote(frame: CGRect(origin: origin, size: CGSize(width: 160, height: 120)), text: "")))
+        record[TitleProperty.self] = title
+        editor.transact { $0.insert(record) }
+        return record.id
+    }
+
+    /// The field of the row with the caret, as what mentions.
+    func mentioning() throws -> MentionTextView<AnyMentionable> { try require(field as? MentionTextView<AnyMentionable>, "the row's field has the keyboard") }
+
+    /// The middle of the first pill in the note's rows.
+    func pill(_ id: ShapeID) throws -> CGPoint {
+        let frame = try require(editor.mentionPills(of: id).first?.frame, "a pill in the rows")
+        return CGPoint(x: frame.midX, y: frame.midY)
+    }
+}
+
+private func mention(_ id: ShapeID, _ label: String) -> JSONValue { .string(MentionText([.mention(id, label: label)]).stored) }
+
+@MainActor let noteRowMentionTests = Suite("Mentions in a row", [
+    test("@ in a row of text lists what can be mentioned, Return picks it and the caret stays in the row; the value is kept as mention text, one step, and its row shows a pill") {
+        let b = try Bench()
+        let bea = b.target("Bea"), id = b.note(of: [FieldFixtures.personID])
+        expect(try b.begin(id, on: "name"))
+        b.editor.undoHistory.seal()
+        b.window.type("with @be")
+        let field = try b.mentioning()
+        expectEqual(try require(field.picker, "the list is open").highlightedCandidate?.id, bea)
+        b.window.pressReturn()
+        expect(field.picker == nil, "a pick closes the list")
+        expectEqual(b.focused, "name", "and the caret is where it was, not in the next row")
+        expectEqual(b.value(id, "name"), .string("with @[Bea](shape:\(bea.rawValue.uuidString)) "))
+        b.window.pressReturn()
+        expectEqual(b.editor.editingShapeID, nil, "with no list Return is the row's")
+        expectEqual(b.editor.mentionPills(of: id).map(\.target.shape), [bea])
+        expectEqual(b.editor.undoHistory.undoName, "Change Name")
+        let row = try b.row(id, "name")
+        guard case .mentioning(let words) = row.content else { throw Failure("a row with a pill, not \(row.content)") }
+        expectEqual(words.spoken, "with @Bea")
+        expect(row.valueRect.contains(try b.pill(id)), "the pill is on the row's value")
+        b.editor.undo()
+        expectEqual(b.value(id, "name"), nil)
+        expectEqual(b.editor.mentionPills(of: id).count, 0)
+    },
+    test("Tab picks what the list has lit, and with no list goes to the next row; Escape closes the list alone; ⇧Tab closes it and goes back") {
+        let b = try Bench()
+        let bea = b.target("Bea"), id = b.note(of: [FieldFixtures.kindsAID])
+        expect(try b.begin(id, on: "name"))
+        b.window.type("@be")
+        b.window.press(.tab)
+        expectEqual(b.value(id, "name")?.stringValue, MentionText([.mention(bea, label: "Bea"), .text(" ")]).stored)
+        expectEqual(b.focused, "name")
+        b.window.type("@be")
+        b.window.pressEscape()
+        expectEqual(b.focused, "name", "Escape closes the list, and the row is still typed in")
+        expect(try b.mentioning().picker == nil)
+        let rows = b.book.rows(of: id).map(\.name), at = try require(rows.firstIndex(of: "name"))
+        b.window.type(" @be")
+        expect(try b.mentioning().picker != nil)
+        b.backtab()
+        expect(b.focused != "name", "⇧Tab closes it and goes to the row before, or the words")
+        expectEqual(b.value(id, "name")?.stringValue, MentionText([.mention(bea, label: "Bea"), .text(" @be @be")]).stored, "what was typed stays")
+        expect(try b.begin(id, on: "name"))
+        b.tab()
+        expectEqual(b.focused, rows[at + 1])
+    },
+    test("in a date and a number @ is a letter, and / is one everywhere") {
+        let b = try Bench()
+        _ = b.target("Ann")
+        let id = b.note(of: [FieldFixtures.kindsAID])
+        expect(try b.begin(id, on: "due"))
+        b.window.type("@an")
+        expect(try b.mentioning().picker == nil, "no list")
+        expectEqual(b.field?.string, "@an")
+        expect(try b.begin(id, on: "name"))
+        b.window.type("/an")
+        expectEqual(b.field?.string, "/an")
+        expect(try b.mentioning().slashCommands?.window == nil, "no commands in a value")
+    },
+    test("a click on a pill types in its row with the pill selected, a double-click goes to its shape and Back returns; on a locked note a double-click goes too") {
+        let b = try Bench()
+        let ann = b.target("Ann"), id = b.note(of: [FieldFixtures.personID], [:])
+        b.set(id, ["name": mention(ann, "Ann")])
+        b.click(try b.pill(id))
+        expectEqual(b.editor.editingShapeID, id)
+        expectEqual(b.focused, "name")
+        let field = try b.mentioning()
+        expectEqual(field.selectedRange(), NSRange(location: 0, length: 1), "the pill, whole")
+        let screen = field.firstRect(forCharacterRange: NSRange(location: 0, length: 1), actualRange: nil)
+        let point = b.canvas.convert(b.window.convertFromScreen(screen), from: nil)
+        field.mouseDown(with: b.window.mouse(.leftMouseDown, at: CGPoint(x: point.midX, y: point.midY), clicks: 2, time: 2))
+        b.h.scheduler.advance(by: .milliseconds(1))
+        expectEqual(b.editor.selection, ann, "a double-click goes to the shape")
+        expectEqual(b.editor.editingShapeID, nil)
+        b.editor.goBack()
+        expectEqual(b.editor.selection, id)
+        b.h.scheduler.advance(by: .seconds(1))
+        b.editor.freeze([id])
+        b.editor.selectedShapeIDs = []
+        b.click(try b.pill(id))
+        b.click(try b.pill(id), count: 2)
+        expectEqual(b.editor.selection, ann, "and from a note that can't be edited")
+        expectEqual(b.value(id, "name"), mention(ann, "Ann"), "nothing was written")
+    },
+    test("a renamed shape's pill shows its name now and the row is as wide as that; one gone shows the name the value holds, dashed; nothing is written") {
+        let b = try Bench()
+        let ann = b.target("Ann"), id = b.note(of: [FieldFixtures.personID], [:])
+        b.set(id, ["name": mention(ann, "Ann")])
+        let short = try b.row(id, "name").content, revision = b.editor.revision
+        b.editor.transact { $0.update(ann) { $0[TitleProperty.self] = "Ann Marie" } }
+        guard case .mentioning(let was) = short, case .mentioning(let now) = try b.row(id, "name").content else { throw Failure("a pill in the row") }
+        expectEqual(now.spoken, "@Ann Marie")
+        expect(now.width > was.width + 10, "\(now.width) after \(was.width)")
+        expectEqual(b.editor.revision, revision + 1, "only the rename")
+        b.editor.transact { $0.delete([ann]) }
+        expectEqual(b.editor.mentionPills(of: id).map(\.isLive), [false])
+        guard case .mentioning(let gone) = try b.row(id, "name").content else { throw Failure("a pill in the row") }
+        expectEqual(gone.spoken, "@Ann")
+        b.editor.undo()
+        expectEqual(b.editor.mentionPills(of: id).map(\.isLive), [true])
+    },
+    test("a list's row says each, a pill for one that is a shape, and how many more there is no room for") {
+        let b = try Bench()
+        let ann = b.target("Ann"), sam = b.target("Sam", at: CGPoint(x: 420, y: 200)), id = b.note(of: [FieldFixtures.kindsAID])
+        b.editor.transact { $0.update(id, as: StickyNote.self) { $0.props.frame.size.width = 320 } }
+        b.set(id, ["tags": [mention(ann, "Ann"), "x", mention(sam, "Sam")]])
+        guard case .mentioning(let few) = try b.row(id, "tags").content else { throw Failure("pills in the row") }
+        expectEqual(few.spoken, "@Ann, x, @Sam")
+        expectEqual(b.editor.mentionPills(of: id).map(\.target.shape), [ann, sam], "in the order they are said")
+        b.set(id, ["tags": .array((1...9).map { mention(ann, "Ann number \($0)") })])
+        let row = try b.row(id, "tags")
+        guard case .mentioning(let many) = row.content else { throw Failure("pills in the row") }
+        expect(many.hasMore)
+        expect(row.valueRect.maxX <= 360, "it stays in the note")
+        b.set(id, ["name": .string(MentionText([.text("with "), .mention(b.target("The print shop on the corner of the square"), label: "x"), .text(" ")]).stored)])
+        let pill = try require(b.editor.mentionPills(of: id).first, "one there is no room for whole is a pill too")
+        expect(pill.label.hasSuffix("…") && pill.label.hasPrefix("The"), pill.label)
+        expect(b.editor.mentionPills(of: id).count < 9, "only those there is room for are pills")
+    },
+    test("a value longer than its row, typed on, keeps the caret at the row's end and what was typed last beside it, a pill or words") {
+        for mentions in [false, true] {
+            let b = try Bench()
+            let ann = b.target("Ann"), id = b.note(of: [FieldFixtures.personID], [:])
+            b.set(id, ["name": mentions ? .string(MentionText([.text("ask "), .mention(ann, label: "Ann"), .text(" and then ")]).stored) : "ask somebody and then "])
+            expect(try b.begin(id, on: "name"))
+            let field = try b.mentioning()
+            field.setSelectedRange(NSRange(location: (field.string as NSString).length, length: 0))
+            for word in ["whoever ", "is ", "around ", "that ", "day"] { b.window.type(word) }
+            let clip = try require(field.superview), caret = try require(field.caretFrame).offsetBy(dx: field.frame.minX, dy: 0)
+            expect(field.frame.minX < 0, "the text is slid")
+            expect(caret.maxX <= clip.bounds.width + 1 && caret.maxX > clip.bounds.width - 12, "mentions \(mentions): the caret at \(caret.maxX) of \(clip.bounds.width)")
+        }
+    },
+    test("typed back over or emptied, a value that mentioned names nothing any more") {
+        let b = try Bench()
+        let ann = b.target("Ann"), id = b.note(of: [FieldFixtures.personID], [:])
+        b.set(id, ["name": mention(ann, "Ann")])
+        expectEqual(b.editor.topology?.edges(of: ann, .incoming).filter { $0.type == MentionEdge.id }.map(\.source), [id])
+        expect(try b.begin(id, on: "name"))
+        b.field?.selectAll(nil)
+        b.window.type("Ann")
+        expectEqual(b.value(id, "name"), "Ann", "the word, and no mention")
+        b.editor.endEditing()
+        expectEqual(b.editor.topology?.edges(of: ann, .incoming).filter { $0.type == MentionEdge.id }.count, 0)
     },
 ])

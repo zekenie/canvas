@@ -50,6 +50,6 @@ Details: [docs/topics/types.md](../../docs/topics/types.md), 334k characters. Se
 
 - Every list that installs `StickyNotesPlugin` installs `TypesPlugin`, and one that installs `TypesPlugin` installs `ContextMenusPlugin` too (the registry refuses an owner not installed).
 - `ShapeID` itself must not be `ShapeNaming` (an arrow's bindings are ids).
-- A string in `fieldValues` is only text: no lookup and no warning.
+- Text in `fieldValues` is stored mention text: read it by `plain` or `FieldBook.live`, never raw.
 - The field's path and below are left out of `check(of:)`, so a half-typed value is never red and never rings.
 - A `$title` inside a group's `properties` is a member of that group, never a directive.

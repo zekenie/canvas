@@ -8861,6 +8861,10 @@ Ask @[Ship the beta](shape:0A1B2C3D-4E5F-4061-8293-A4B5C6D7E8F9) first
   MentionsTests hold by building a text's names from its mentions (20,000 fuzzed texts through
   `resolvingNames`, 5,000 more of them mentioning rows through `resolvingMentions`) and against a
   scan from every `@[` that takes no short cuts.
+- **On shapes of kinds a plugin doesn't define** (a note's values, in the rows Types draws under its
+  words), `registrar.forShapes(adopting: …) { $0.mentionTexts(in: "values") { record, editor in … } }`
+  says the placements the plugin draws there, and their pills are faces, parts and lights as the kind's
+  own are.
 - **A pill's label.** `MentionResolution.shownLabel(stored:)` is what a pill reads: the live label, else the name it
   holds, else `Deleted` or `Not available`.
 - **The migration.** A note's text became `MentionText` in its third step,
@@ -9261,6 +9265,10 @@ func textDidChange(_ notification: Notification) {
   asks (a panel's box let go before its view leaves the window), when each question gets the answer
   a text view with no delegate gets. A host's delegate method outside that list isn't handed on
   until it's added there.
+- **Text of which only some takes mentions.** `takesMentions` false makes `@` a letter and a mention
+  pasted as text its characters, for a form's one editor over a number and then a name. A view made
+  before its text is known is given its shape and style later (`host(_:owner:style:)`), and a subclass
+  overrides `mentionText` where its characters stand for more: Types' row field and form editor.
 
 A note's render and its editor lay the pills out alike: each pill's lines in the editor are the
 canvas's (StickyNotesTests' `noteEditorTests`), so nothing moves when editing starts.
@@ -15169,7 +15177,7 @@ Draw knows no title, port, validity, mention or group. `draw` takes each from a 
 
 `TypeNamesPlugin` ([TypeNames.swift](../Sources/Types/Engines/TypeNames.swift)) writes `is: "Employee card"`, on a shape and on an edge, as the id of the type that title names (`TypeLink.mediaType`), admitting what `TypeIndex.canBeNamed(_:registry:writing:)` says, a pure function of the record and the registry (a type that is no pill), and refuses any other shape "which isn't a type or a shape", and the shape itself (`DrawTextContext.owner`); a quoted value for a list of text is a list of that one item (Draw's, `KindVocabulary.value(of:)`), several are JSON.
 
-`FieldValuesPlugin` ([FieldValuesDraw.swift](../Sources/Types/Engines/FieldValuesDraw.swift)) writes `fieldValues: {…}` as a note's or arrow's own value joined with what it holds, member by member at every depth: a list is replaced whole, `null` clears the member it is written at, an object left empty is pruned (`FieldValuesMerge.merged`, pure, then `FieldValues.pruned`), and an object that sets nothing over a text or a list held leaves it, as the one writer does, and reports on each shape a run draws: its row's `problems` (what its values still need and what's wrong, by the check of the run, over types the script draws too) and each member of the written object no field of its types names.
+`FieldValuesPlugin` ([FieldValuesDraw.swift](../Sources/Types/Engines/FieldValuesDraw.swift)) writes `fieldValues: {…}` as a note's or arrow's own value joined with what it holds, member by member at every depth: a list is replaced whole, `null` clears the member it is written at, an object left empty is pruned (`FieldValuesMerge.merged`, pure, then `FieldValues.pruned`), and an object that sets nothing over a text or a list held leaves it, as the one writer does, and reports on each shape a run draws: its row's `problems` (what its values still need and what's wrong, by the check of the run, over types the script draws too) and each member of the written object no field of its types names. The text in the values is mention text, written by its format before the join, so `@[Title]` in one mentions that shape.
 
 `GroupDrawPlugin` ([GroupDraw.swift](../Sources/Grouping/GroupDraw.swift)) writes Grouping's groups (a shape's `groups`, outermost first), read from the transaction's shapes by `BoardGroups`, which counts a group while it holds two parts or more on the board: `group` writes exactly the shapes named one new group (a fresh id), flat, each leaving the groups it was in, unless they already are one group that counts and nothing else (nothing is written); `ungroup` clears the `groups` of each shape named that is in a group that counts, at every level. A shape that holds only the id of a group that no longer counts is in none.
 
@@ -16247,6 +16255,23 @@ if let block = layout.block { context.drawTypeRows(of: shape, in: block) }
   long to rewrite`; the rows above it are the last good ones, and while a read is out they stay with no bars). A
   layout asked mid-transaction (a draw, a paste, a type and its instance written
   together) resolves over the shapes as the transaction leaves them.
+
+### Mentions in a value
+
+Text in a value mentions shapes as a note's words do: typed with `@` in the row, the card or the panel, or written by
+a script (`fieldValues: {"owner": "@[Ann]", "reviewers": ["@[Ann]", "@[Bea]"]}`). It is stored in the value's own string, in
+mention text's form, and the property's schema says so, so each plugin that reads text by its schema (Draw, Queries)
+reads it with no word of Types. In Swift, read a value as a person does:
+
+```swift
+let owner = values.values["owner"]?.plain()       // "@Ann", by the name the mention holds
+let shown = editor.fieldBook?.live(value)          // by the name its shape has now
+```
+
+Everything that reads values reads one of the two, never the string as it is stored. What answers in plain text about
+values it was told plain (the fill, a value typed over on a frame's tab) is joined with `FieldBook.keepingMentions(in:of:)`,
+which leaves each mention whose name still stands. A field takes no kind of shape and none is a link: how notes of two
+types relate is a relationship's to say. The parts are in [types](topics/types.md#mentions-in-a-value).
 
 ### References between types
 
@@ -19268,7 +19293,7 @@ grouping               property groups · property groups → every shape · ser
 clipboard              service ClipboardState · pasteboard · command cut · shortcut ⌘X → command cut · command copy · shortcut ⌘C → command copy · acts on items: cut · acts on items: copy · command paste · shortcut ⌘V → command paste · command pasteAtPointer after paste in EditMenu.CutCopyPaste · shortcut ⇧⌘V → command pasteAtPointer · image source · command pasteAsNote after pasteAtPointer in EditMenu.CutCopyPaste · shortcut ⌥⇧⌘V → command pasteAsNote · command duplicate after pasteAsNote in EditMenu.CutCopyPaste · shortcut ⌘D → command duplicate · DragCopies · CanvasContextMenu in ClipboardMenuGroup
 locking                property locked · property locked → every shape · read-only shapes · service LockState · command lock · command unlock · shortcut ⇧L → command lock or unlock · page chip → * · adornment LockChip last → every shape holding locked · parts LockChip → every shape holding locked · ContentsMarks → every shape holding locked · CanvasContextMenu in StateMenuGroup before SelectionMenuGroup → every shape holding locked · accessibility → every shape holding locked · /lock /unlock → every shape holding locked
 publishing             property private · property private → every shape · public dials · service PublishingState · command makePublic · command makePrivate · CanvasContextMenu in PublishMenuGroup after StateMenuGroup · adornment PrivateChip last → every shape holding private · parts PrivateChip → every shape holding private · ContentsMarks → every shape holding private · /public /private → every shape holding private
-types                  property schema · key hint ⇥ or ⇧⇥ Next or Previous Field · property is · property fieldValues · property fieldOrder · property autofill · property relationship · property endRule · edge type is-a · edges → every shape holding is · service TypeIndex · service RelationshipIndex · service FieldBook · service TypeSync<TypeSchemaProperty> · service FieldWriter · service FieldFill · service FieldDefiner · service FieldChecks · service FieldCards · service DefinitionCards · service RelationshipHooks · service OwnNames · service FieldNumbers · service RowBook · layout input type-rows · layout input type-pill · service EndArrows · layout input end-arrow · CanvasContextMenu in ShapeMenuGroup first · DecorationHits · outlines · parts RowFace → every shape holding schema · parts RowFace → every shape holding is · ShapeFaces · parts DefinitionFace → every shape holding relationship · ShapeFaces · command openFields · CanvasContextMenu in ShapeMenuGroup first · command retryTypeSync · CanvasContextMenu in ShapeMenuGroup first → every shape holding schema · accessibility → every shape holding is · accessibility → every shape holding schema · ShapeFaces · parts RelateFace → every shape holding schema · willDelete · ShapePopovers · /is-a → every shape holding is · CanvasContextMenu in ShapeMenuGroup first · CanvasContextMenu in StateMenuGroup before SelectionMenuGroup → every shape holding is · CanvasContextMenu in StateMenuGroup before SelectionMenuGroup · adornment TypeChips after TitlePill → every shape holding is · parts TypeChips → every shape holding is · service RelationshipOffers · SelectionObservers · adornment RelationshipPill → every shape holding is · parts RelationshipPill → every shape holding is · adornment RelationshipOfferPill after ChannelPill → every shape holding is · parts RelationshipOfferPill → every shape holding is · title pill look → every shape holding schema · title pill look → every shape holding is
+types                  property schema · key hint ⇥ or ⇧⇥ Next or Previous Field · property is · property fieldValues · property fieldOrder · property autofill · property relationship · property endRule · edge type is-a · edges → every shape holding is · service TypeIndex · service RelationshipIndex · service FieldBook · service TypeSync<TypeSchemaProperty> · service FieldWriter · service FieldFill · service FieldDefiner · service FieldChecks · service FieldCards · service DefinitionCards · service RelationshipHooks · service OwnNames · service FieldNumbers · service RowBook · layout input type-rows · layout input type-pill · service EndArrows · layout input end-arrow · CanvasContextMenu in ShapeMenuGroup first · DecorationHits · outlines · parts RowFace → every shape holding schema · parts RowFace → every shape holding is · ShapeFaces · mention text in values → every shape with rows · parts DefinitionFace → every shape holding relationship · ShapeFaces · command openFields · CanvasContextMenu in ShapeMenuGroup first · command retryTypeSync · CanvasContextMenu in ShapeMenuGroup first → every shape holding schema · accessibility → every shape holding is · accessibility → every shape holding schema · ShapeFaces · parts RelateFace → every shape holding schema · willDelete · ShapePopovers · /is-a → every shape holding is · CanvasContextMenu in ShapeMenuGroup first · CanvasContextMenu in StateMenuGroup before SelectionMenuGroup → every shape holding is · CanvasContextMenu in StateMenuGroup before SelectionMenuGroup · adornment TypeChips after TitlePill → every shape holding is · parts TypeChips → every shape holding is · service RelationshipOffers · SelectionObservers · adornment RelationshipPill → every shape holding is · parts RelationshipPill → every shape holding is · adornment RelationshipOfferPill after ChannelPill → every shape holding is · parts RelationshipOfferPill → every shape holding is · title pill look → every shape holding schema · title pill look → every shape holding is
 type-validation        ValidationRules → every shape holding schema · ValidationRules → every shape holding is · ValidationRules → every shape holding schema
 type-details           ShapeDetails in Schema after Connections → every shape holding schema · ShapeDetails in Types → every shape holding is · service FieldsPanelState · ShapeDetails in Types → every shape holding is · ShapeDetails in Types → every shape holding autofill · ShapeDetails in Schema after Connections → every shape holding schema · ShapeDetails in Types → every shape holding endRule
 issue-row-values       IssueRowValues → every shape holding fieldValues

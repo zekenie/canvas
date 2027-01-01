@@ -55,6 +55,10 @@ public struct QueryVocabulary: Sendable {
         public let reads: String?
         /// The media type of its text (its items', for a list), when a text format reads it.
         public let mediaType: String?
+        /// Where its values hold text a format reads, for an object too; nil where they hold none.
+        let texts: TextPlaces?
+        /// The media types of that text that a format reads.
+        let textTypes: Set<String>
         /// What reads it, where it isn't read as it is kept.
         let reading: QueryReading?
         /// What it says, for one no board keeps (`registrar.liveValues`): it is asked and never written. Nil for a property.
@@ -155,15 +159,17 @@ public struct QueryVocabulary: Sendable {
                 && !(names != .none && name == naming?.attribute) {
                 guard let shape = schema.shape(of: name) else { continue }
                 let mediaType = shape.mediaType.flatMap { formats[$0] == nil ? nil : $0 }
+                let texts = schema.textPlaces(of: name), textTypes = Set((texts?.mediaTypes ?? []).filter { formats[$0] != nil })
                 attributes.append(AttributeEntry(name: name, shape: shape, compactType: schema.compactType(of: name), isName: false,
-                                                 reads: mediaType.flatMap { formats[$0]?.describes }, mediaType: mediaType,
+                                                 reads: textTypes.min().flatMap { formats[$0]?.describes }, mediaType: mediaType,
+                                                 texts: textTypes.isEmpty ? nil : texts, textTypes: textTypes,
                                                  reading: readings[name], live: said[name]))
             }
             if names != .none, let naming {
                 let own = schema.properties[naming.attribute] != nil
                 attributes.append(AttributeEntry(name: naming.attribute, shape: .string(format: nil, mediaType: nil, choices: nil),
                                                  compactType: own ? schema.compactType(of: naming.attribute) : "text", isName: true,
-                                                 reads: nil, mediaType: nil, reading: nil, live: nil))
+                                                 reads: nil, mediaType: nil, texts: nil, textTypes: [], reading: nil, live: nil))
             }
             attributes.sort { $0.name < $1.name }
             let boardName = holdsBoard ? boardNaming?.placeholder(kind, registry) ?? label : nil

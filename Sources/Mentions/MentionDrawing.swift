@@ -112,6 +112,41 @@ extension PluginRegistrar {
     }
 }
 
+// MARK: Beside a kind's own
+
+/// Where a plugin draws mention text on shapes of kinds it doesn't define, beside what each kind draws itself (a note's values, in the rows
+/// Types draws under its words). The plugin draws exactly these, and their pills are faces and parts as the kind's own are
+/// (`mentionPills(of:)`). Find asks the plugin for the texts, by its own contribution, as it asks the kind for its.
+public enum MentionTextsBeside {}
+
+extension MentionTextsBeside: KeyedExtensionPoint {
+    public typealias Contribution = MentionTextsBesideContribution
+    public static var owner: PluginID { .mentions }
+    public static func uniqueKeys(of contribution: MentionTextsBesideContribution, for target: ShapeTarget) -> [AnyHashable] {
+        [[AnyHashable(contribution.name), AnyHashable(target)]]
+    }
+    public static func summary(of contribution: MentionTextsBesideContribution, for target: ShapeTarget) -> String {
+        "mention text in \(contribution.name) → \(target)"
+    }
+}
+
+/// What `MentionTextsBeside` keeps: what they are, for the report, and the placements on a shape of the board shown.
+@MainActor
+public struct MentionTextsBesideContribution {
+    nonisolated let name: String
+    let place: @MainActor (AnyShapeRecord, CanvasEditor) -> [MentionTextPlacement]
+}
+
+extension ScopedRegistrar {
+    /// Where this plugin draws mention text on these shapes, beside their kind's own: it draws exactly these (`drawMentionText`). Asked
+    /// as the pointer moves over a shape, so it answers from what the plugin keeps.
+    ///
+    ///     registrar.forShapes(adopting: .showingFieldValues) { $0.mentionTexts(in: "values") { record, editor in … } }
+    public mutating func mentionTexts(in name: String, _ place: @escaping @MainActor (AnyShapeRecord, CanvasEditor) -> [MentionTextPlacement]) {
+        contribute(MentionTextsBesideContribution(name: name, place: place), to: MentionTextsBeside.self)
+    }
+}
+
 extension Registry {
     /// Where a shape draws mention text: its kind's placements, none for a kind without. `context`
     /// is where the shape is (the editor's `shapeContext`).
@@ -199,13 +234,16 @@ public struct MentionPillFrame: Hashable, Sendable {
 
 extension CanvasEditor {
     /// Where each pill of a shape's mention text is drawn, in world units, in text order: every
-    /// placement of its kind's (`MentionTexts`), each pill string drawing shows. A pill on a last
+    /// placement of its kind's (`MentionTexts`) and then of other plugins' (`MentionTextsBeside`), each pill string drawing shows. A pill on a last
     /// line that's cut short, where the "…" takes its place, and one on a line past the box, aren't
     /// shown, so they have none. Laid out only for the shape asked about, and kept with its text.
     public func mentionPills(of shape: ShapeID) -> [MentionPillFrame] {
         guard let record = document[shape] else { return [] }
-        let placements = registry.mentionTextPlacements(of: record, in: shapeContext)
-        guard !placements.isEmpty else { return [] }
+        var placements = registry.mentionTextPlacements(of: record, in: shapeContext)
+        if !record.isOpaque {
+            for beside in registry.contributions(to: MentionTextsBeside.self, for: record.kind) { placements += beside.place(record, self) }
+        }
+        guard placements.contains(where: \.hasMentions) else { return [] }
         var resolver = MentionResolver(registry: registry, lookup: { [unowned self] in self.shape(inFile: $0) })
         var frames: [MentionPillFrame] = []
         for placement in placements where placement.hasMentions {

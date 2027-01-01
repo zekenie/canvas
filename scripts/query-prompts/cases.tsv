@@ -77,9 +77,12 @@ f05	fields	orders for Ann Lee	-	Order 12	types	:start-of(arrow:is-a("Placed by")
 f06	fields	orders for Bo Park	-	Order 13	types	:start-of(arrow:is-a("Placed by"):ends-at("Bo Park"))
 f07	fields	people born before 2000	-	Ann Lee	types	:is-a("Person")[fieldValues.dob<"2000-01-01"]
 f08	fields	orders with a priority above 3	-	UNANSWERABLE	unanswerable	-
-f09	fields	which notes mention Ann Lee?	-	Standup	mentions	:mentions("Ann Lee")
+f09	fields	which notes mention Ann Lee?	-	Standup, Spring launch, Autumn launch	mentions	:mentions("Ann Lee")
 f10	fields	what do all the orders add up to?	-	UNANSWERABLE	unanswerable	-
 f11	fields	the average order total	-	UNANSWERABLE	unanswerable	-
+f12	fields	which launches does Ann Lee own?	-	Spring launch	mentions	[fieldValues.owner="@Ann Lee"]
+f13	fields	what is Ann Lee reviewing?	-	Autumn launch	mentions	[fieldValues.reviewers="@Ann Lee"]
+f14	fields	launches that have anything to do with Bo Park	-	Spring launch, Autumn launch	mentions	:is-a("Launch"):mentions("Bo Park")
 r01	fields	who is Ann Lee friends with?	-	Bo Park	types	:end-of(arrow:is-a("Friendship"):starts-at("Ann Lee")), :start-of(arrow:is-a("Friendship"):ends-at("Ann Lee"))
 r02	fields	which orders did Ann Lee place?	-	Order 12	types	:start-of(arrow:is-a("Placed by"):ends-at("Ann Lee"))
 r03	fields	who placed Order 12?	-	Ann Lee	types	:end-of(arrow:is-a("Placed by"):starts-at("Order 12"))

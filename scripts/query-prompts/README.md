@@ -13,9 +13,9 @@ whatever its form.
 
 - `cases.tsv` is the cases: 54 on the story file (s52 to s54: subboards of no type, and what a subboard is) (`QueryStory.swift`, the file every query example
   runs on), 19 on the eval board (`QueryEvalBoard.swift`, 59 shapes on six boards, with
-  look-alike titles, plain arrows, and a note mentioned from two boards away), 21 on the fields
-  board (`QueryFieldsBoard.swift`: two types, two relationship types (Placed by, Friendship) and six notes
-  with field values, a mention, the relationships between them and one that is a misfit) and 19 on the
+  look-alike titles, plain arrows, and a note mentioned from two boards away), 24 on the fields
+  board (`QueryFieldsBoard.swift`: three types, two relationship types (Placed by, Friendship) and eight notes
+  with field values, mentions in words and in values, the relationships between them and one that is a misfit) and 19 on the
   school board (`QuerySchoolBoard.swift`: Teacher, Student and Pet, the relationship types Teaches and Has pet
   between their notes, and a subboard of plain notes and arrows), and 21 on the kit board (`QueryKitBoard.swift`, file
   `kit`, category `engineering`: a database of tables with their keys and rules, a table outside it, two APIs whose
@@ -38,6 +38,9 @@ whatever its form.
   order, which friendships began before 2020, which orders have no customer, which relationships don't fit,
   which relationship types Order has, who has the most friends, a mention that is not a relationship, and
   what an order can be related to); f05 and f06 ask the same of Placed by that they once asked of a field; f10 and f11 ask for a sum and an average, which no query says (`UNANSWERABLE`).
+  f12 to f14 ask who a launch's values mention (an owner, a list of reviewers, anyone): with the prompt as it was, Haiku 5.5 wrote
+  `="Ann Lee"`, which a value that reads `@Ann Lee` is not, and got f12 and f13 wrong 4 of 4; with the bullet on a field that says who or what
+  by name it got them, and 23 of the 24 other cases asked with them, right in each of 2 runs (c14, known to waver, 1 of 2, then 7 of 8).
   The school board's c01 to c19 ask across both relationships to a field at the far end (c01 is the owner's
   "all teachers who have students who have a blue pet beta fish"), of plain notes about animals no Pet's
   species names (c14, c15, c19: words and arrows, not a type's field), and through `/query`: a case whose

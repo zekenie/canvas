@@ -1,6 +1,7 @@
 import Canvas
 import CanvasRPC
 import Foundation
+import Mentions
 
 /// What a row with more in it reads: one line in plain words, then `›`. One place, so the row, the fold
 /// and the card's head say the same.
@@ -19,13 +20,33 @@ public enum FieldSummary: Equatable, Sendable {
     case json
 
     /// The summary of the value `field` holds (nil for none), read by the field's kind. `types` is the
-    /// shape's own list, as `FieldBook.field(at:types:)` takes it.
+    /// shape's own list, as `FieldBook.field(at:types:)` takes it. A mention in it reads as its name, the one its shape has now;
+    /// `keepingMentions`, each text of the summary is mention text in its stored form, for what draws pills.
     @MainActor
     public static func of(_ value: JSONValue?, field: Resolved.Field, in book: FieldBook, types: [ShapeID],
-                          locale: Locale = .autoupdatingCurrent) -> FieldSummary {
+                          keepingMentions: Bool = false, locale: Locale = .autoupdatingCurrent) -> FieldSummary {
         let empty = FieldSummary.empty(FieldWords.add(FieldName.words(of: field.field)))
         guard let value, let value = FieldValues.pruned(value) else { return empty }
-        return summary(of: value, field: field, in: book, locale: locale) ?? empty
+        let words = Words(locale: locale, keepsMentions: keepingMentions)
+        return summary(of: keepingMentions ? value : book.live(value), field: field, in: book, words: words) ?? empty
+    }
+
+    /// How a summary says a plain value: as its row shows it, or as mention text in its stored form.
+    private struct Words {
+        let locale: Locale
+        let keepsMentions: Bool
+
+        func shown(_ value: JSONValue, as kind: PlainKind) -> String { stored(value) ?? said(FieldText.shown(value, as: kind, locale: locale)) }
+
+        func shown(_ value: JSONValue, asOneOf kinds: [PlainKind]) -> String { stored(value) ?? said(FieldText.shown(value, asOneOf: kinds, locale: locale)) }
+
+        /// Words that are no value's (a name, a count), as the rest is said.
+        func said(_ text: String) -> String { keepsMentions ? MentionText(plain: text).stored : text }
+
+        private func stored(_ value: JSONValue) -> String? {
+            guard keepsMentions, case .string(let text) = value, MentionText.mayMention(stored: text) else { return nil }
+            return FieldText.oneLine(text)
+        }
     }
 
     /// The summary as one string, the way a group's summary holds a member that has more in it:
@@ -44,32 +65,32 @@ public enum FieldSummary: Equatable, Sendable {
     // MARK: Reading
 
     @MainActor
-    private static func summary(of value: JSONValue, field: Resolved.Field, in book: FieldBook, locale: Locale) -> FieldSummary? {
+    private static func summary(of value: JSONValue, field: Resolved.Field, in book: FieldBook, words: Words) -> FieldSummary? {
         switch book.kind(of: field) {
         case .plain(let kind):
-            return .value(FieldText.shown(value, as: kind, locale: locale))
+            return .value(words.shown(value, as: kind))
         case .choices(let options):
-            return items(of: value, locale: locale) { FieldText.shown($0, as: .choice(options), locale: locale) }
+            return items(of: value, words: words) { words.shown($0, as: .choice(options)) }
         case .list(let kind):
-            return items(of: value, locale: locale) { FieldText.shown($0, as: kind, locale: locale) }
+            return items(of: value, words: words) { words.shown($0, as: kind) }
         case .group, .typeFields:
-            return group(value, field: field, in: book, locale: locale)
+            return group(value, field: field, in: book, words: words)
         case .listOfGroups, .listOfTypeFields:
-            guard let elements = value.arrayValue else { return .value(FieldText.shown(value, asOneOf: [], locale: locale)) }
+            guard let elements = value.arrayValue else { return .value(words.shown(value, asOneOf: [])) }
             return .count(elements.count)
         case .pairs(let kind):
-            guard let members = value.objectValue else { return .value(FieldText.shown(value, asOneOf: [], locale: locale)) }
+            guard let members = value.objectValue else { return .value(words.shown(value, asOneOf: [])) }
             guard let first = members.keys.sorted().first, let firstValue = members[first] else { return nil }
-            return .pair(first: "\(first): \(FieldText.shown(firstValue, as: kind, locale: locale))", more: members.count - 1)
+            return .pair(first: "\(words.said(first)): \(words.shown(firstValue, as: kind))", more: members.count - 1)
         case .either(let first, let second):
-            return either(value, first, second, field: field, in: book, locale: locale)
+            return either(value, first, second, field: field, in: book, words: words)
         case .other:
             return .json
         }
     }
 
-    private static func items(of value: JSONValue, locale: Locale, shown: (JSONValue) -> String) -> FieldSummary {
-        guard let elements = value.arrayValue else { return .value(FieldText.shown(value, asOneOf: [], locale: locale)) }
+    private static func items(of value: JSONValue, words: Words, shown: (JSONValue) -> String) -> FieldSummary {
+        guard let elements = value.arrayValue else { return .value(words.shown(value, asOneOf: [])) }
         return .items(elements.map(shown))
     }
 
@@ -77,18 +98,18 @@ public enum FieldSummary: Equatable, Sendable {
     /// with more in it as its own summary (`2 items`), one edited as JSON left out (a sentence is not a value), a ticked box as its name. A type that is gone has no
     /// members: the stored object's string and number leaves, in key order.
     @MainActor
-    private static func group(_ value: JSONValue, field: Resolved.Field, in book: FieldBook, locale: Locale) -> FieldSummary? {
-        guard let members = value.objectValue else { return .value(FieldText.shown(value, asOneOf: [], locale: locale)) }
+    private static func group(_ value: JSONValue, field: Resolved.Field, in book: FieldBook, words: Words) -> FieldSummary? {
+        guard let members = value.objectValue else { return .value(words.shown(value, asOneOf: [])) }
         let fields = book.members(of: field)
         var shown: [String] = []
         if fields.isEmpty {
-            shown = leaves(of: value)
+            shown = leaves(of: value, words: words)
         } else {
             for member in fields {
                 guard let held = members[member.field.name] else { continue }
                 if case .plain(.yesNo) = book.kind(of: member) {
-                    if held == .bool(true) { shown.append(FieldName.words(of: member.field)) }
-                } else if let found = summary(of: held, field: member, in: book, locale: locale), found != .json {
+                    if held == .bool(true) { shown.append(words.said(FieldName.words(of: member.field))) }
+                } else if let found = summary(of: held, field: member, in: book, words: words), found != .json {
                     shown.append(found.text)
                 }
             }
@@ -96,12 +117,12 @@ public enum FieldSummary: Equatable, Sendable {
         return shown.isEmpty ? nil : .items(shown)
     }
 
-    private static func leaves(of value: JSONValue) -> [String] {
+    private static func leaves(of value: JSONValue, words: Words) -> [String] {
         switch value {
-        case .string(let text): [text]
+        case .string: [words.shown(value, as: .text)]
         case .number(let number): [FieldText.shortest(number)]
-        case .object(let members): members.keys.sorted().flatMap { leaves(of: members[$0] ?? .null) }
-        case .array(let elements): elements.flatMap(leaves)
+        case .object(let members): members.keys.sorted().flatMap { leaves(of: members[$0] ?? .null, words: words) }
+        case .array(let elements): elements.flatMap { leaves(of: $0, words: words) }
         case .bool, .null: []
         }
     }
@@ -109,16 +130,16 @@ public enum FieldSummary: Equatable, Sendable {
     /// An either, as whichever branch the value is.
     @MainActor
     private static func either(_ value: JSONValue, _ first: FieldKind, _ second: FieldKind, field: Resolved.Field, in book: FieldBook,
-                               locale: Locale) -> FieldSummary? {
+                               words: Words) -> FieldSummary? {
         let branches = book.branches(of: field)
         if case .plain(let a) = first, case .plain(let b) = second {
-            return .value(FieldText.shown(value, asOneOf: [a, b], locale: locale))
+            return .value(words.shown(value, asOneOf: [a, b]))
         }
-        guard branches.count == 2 else { return .value(FieldText.shown(value, asOneOf: [], locale: locale)) }
+        guard branches.count == 2 else { return .value(words.shown(value, asOneOf: [])) }
         for branch in branches where fits(value, book.kind(of: branch)) {
-            return summary(of: value, field: branch, in: book, locale: locale)
+            return summary(of: value, field: branch, in: book, words: words)
         }
-        return .value(FieldText.shown(value, asOneOf: [], locale: locale))
+        return .value(words.shown(value, asOneOf: []))
     }
 
     /// Whether a stored value is the shape of a kind: a list for the kinds of lists, an object for the

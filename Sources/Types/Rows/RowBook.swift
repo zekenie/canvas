@@ -36,6 +36,8 @@ public struct ShownRow: Equatable, Sendable {
         case fold(String)
         // A note that is one:
         case text(String), empty(String), box(Bool), choice(String?), summary(String)
+        /// A text, or the summary of a value with more in it, that mentions shapes.
+        case mentioning(RowMentions)
         /// A row whose type is gone: its dashed chip.
         case gone(ShapeID)
         /// A note that is one, a relation row that holds relationships: their pills as laid out, left to right, and how

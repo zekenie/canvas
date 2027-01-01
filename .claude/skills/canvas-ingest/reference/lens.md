@@ -103,7 +103,7 @@ return g.finish()
 
 **Titles** are what the code calls things: two `index.ts` in two folders are both `index.ts`, two services each have a `syncWorkflow`. Nothing renames one. A title is `props["title"]`.
 
-**`props`** is for the app: any attribute `canvas kinds` lists for the kind, as JSON, with the value `canvas draw` takes (a string, number, boolean, null, list or object: `"is": ["type:File"]`, `"fieldValues": {...}`, `"color": "green"`, `"private": true` (keeps a shape from being stood for, so its `layout` says `pill: false` too), `"schema": {...}`; a text attribute given an object or list takes its JSON text). A new attribute a plugin adds works the day the app has it, with no change to lenskit. A value that names another shape names it **by key**: `"is": ["type:File"]`, a mention `@[table:orders]` in a text (`lenskit.text.mention`). A note's words are `text`, a subboard's `description`; a frame has neither.
+**`props`** is for the app: any attribute `canvas kinds` lists for the kind, as JSON, with the value `canvas draw` takes (a string, number, boolean, null, list or object: `"is": ["type:File"]`, `"fieldValues": {...}`, `"color": "green"`, `"private": true` (keeps a shape from being stood for, so its `layout` says `pill: false` too), `"schema": {...}`; a text attribute given an object or list takes its JSON text). A new attribute a plugin adds works the day the app has it, with no change to lenskit. A value that names another shape names it **by key**: `"is": ["type:File"]`, a mention `@[table:orders]` in a text or a value (`lenskit.text.mention`). A note's words are `text`, a subboard's `description`; a frame has neither.
 
 **`layout`** is for the render layer, never the app: on a node `rank` (a number: rows with the lowest on top, or columns), `pill` (`false`: nothing stands for the node), `stands` (on a node that holds shapes: seen from another board, what points out of it is it), `look` (the color of what is drawn for it on other boards: [Colors](#colors)); on an edge `weight` and `quiet`. Place nothing: no coordinates, no sizes.
 
@@ -114,6 +114,7 @@ A document's limits are canvas-digest's: about 15 shapes a frame, about 150 a bo
 `lenskit.text`, for what a note says:
 
 - `as_text(s)`: text shown as written. `@[` starts a mention, so wrap every text the code gave you (a doc, a name) in it.
+- `as_value(v)`: the same for a value of `fieldValues`, text in a list or a group included: `@[` is a mention there too.
 - `mention(key)`: a mention of the node with that key, `@[key]`, escaped as the app reads one.
 - `whole(s)`: a name with half characters (a file name that isn't UTF-8) read as U+FFFD, which is what writing it would make of it. Apply it to a title or key made from a path.
 - `file_text(file, language, length=True)`: a file's note as the default lens writes it: its doc, what it declares, its length (`length=False` leaves the length out, for a File that holds it as a value: [Files as a type](#files-as-a-type)). `declares(file, most=60)`: what it declares, in a few words. `words(language)`: the words those use (TypeScript says `exports`, Swift `public`). `names(xs, cap=10)`: a list cut to `cap`, with `+N`.

@@ -2,10 +2,13 @@ import Canvas
 import CanvasRPC
 import Formulas
 import Foundation
+import Mentions
 
 // The line that adds a value, typed as it will read: `cost 1480`, `owner: Dana`, `cost = sum(incoming.cost)`. Where the name ends and the
 // value begins is told at an `=`, a `:`, or a space before a number, a currency sign or a day; a line that is nothing but a name waits for its
-// value, and one that is nothing but a value or a formula has no name yet. Read here for every place one is typed in.
+// value, and one that is nothing but a value or a formula has no name yet. Where the line may mention shapes it is mention text in its
+// stored form, and the first mention begins the value as a number does (`owner @Dana`): a name mentions nothing. Read here for every place one
+// is typed in.
 
 public enum NewValueLine {
     /// What a line says: the name, and the text after it, a value or (`isFormula`: it came after an `=`) a formula. Either may be empty.
@@ -26,6 +29,7 @@ public enum NewValueLine {
 
     public static func read(_ line: String) -> Reading {
         let line = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        if line.first != "=", let reading = readingMentions(line) { return reading }
         if line.first == "=" { return Reading(name: "", text: FormulaEntry.text(line), isFormula: true) }
         if let end = nameEnd(in: line) {
             return Reading(name: line[..<end].trimmingCharacters(in: .whitespaces),
@@ -39,6 +43,27 @@ public enum NewValueLine {
             space = line.index(after: next)
         }
         return Reading(name: line, text: "", isPastName: false)
+    }
+
+    /// A line that mentions shapes, mention text in its stored form: the first of them begins the value, as a number does (`owner @Dana`),
+    /// unless the name ended before it. Nil for one that mentions none.
+    private static func readingMentions(_ line: String) -> Reading? {
+        guard MentionText.mayMention(stored: line) else { return nil }
+        var runs = MentionText(stored: line).runs, name = ""
+        guard let first = runs.firstIndex(where: { if case .mention = $0 { true } else { false } }) else { return nil }
+        if first > 0, case .text(let before) = runs[0] {
+            runs.removeFirst()
+            if let end = nameEnd(in: before) {
+                // A formula names shapes in words of its own.
+                if before[end] == "=" { return read(MentionText.plainText(stored: line)) }
+                name = String(before[..<end])
+                let rest = before[before.index(after: end)...].drop(while: \.isWhitespace)
+                if !rest.isEmpty { runs.insert(.text(String(rest)), at: 0) }
+            } else {
+                name = before
+            }
+        }
+        return Reading(name: name.trimmingCharacters(in: .whitespaces), text: MentionText(runs).stored)
     }
 
     /// The first `=` or `:` of a line, where what is before it can be a name: it has a letter in it, which a time (`5:30`) has not. The `:`

@@ -139,6 +139,7 @@ extension FieldFormView {
         let answer = cell.value == nil ? cell.say?.answerWords : nil
         let words = answer ?? (cell.shown.isEmpty ? cell.placeholder : cell.shown)
         var width = textWidth(String(words.prefix(60)), in: font)
+        if !cell.mentions.isEmpty { width = max(width, MentionFit(style: MentionTextStyle(font: font, color: TypesStyle.formValueInk), mentions: editor.mentions).width(of: MentionFit.joined(cell.mentions), upTo: nil)) }
         switch cell.control {
         case .note:
             if let pill = notePill(of: cell, width: nil) { width = max(ceil(pill.attachment.layout.bounds.width), width) }

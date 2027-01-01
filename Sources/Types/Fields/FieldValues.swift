@@ -1,6 +1,7 @@
 import Canvas
 import CanvasRPC
 import Foundation
+import Mentions
 
 // What is typed on a shape, under its types' fields and under names of its own: the values themselves, an added
 // property of the kinds that can be instances (`typeable()`), written by people and agents and read by both.
@@ -9,7 +10,8 @@ import Foundation
 /// is empty is not kept, at any depth: null, text with no characters, a list with no items once its own
 /// empties are dropped, a group with no members after the same. `false`, `0` and text of spaces are
 /// values. Numbers are Doubles, as every JSON number in a board is, so an integer past 2^53 belongs in
-/// a text field of its type.
+/// a text field of its type. Text anywhere in them is mention text in its stored form (`FieldMentions.swift`), and nothing in a schema
+/// says which of it may mention shapes.
 public struct FieldValues: Codable, Hashable, Sendable {
     /// Never holds an empty: every way in prunes.
     public private(set) var values: JSONObject
@@ -86,7 +88,9 @@ extension FieldValues {
             case .string(let text)? where order != nil && OwnShape(of: .string(text)) == .plain(.day):
                 parts.append(said + FieldText.shown(.string(text), as: .date))
             case .string(let text)?:
-                let line = text.split(whereSeparator: \.isNewline).first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
+                // A mention is `@…` in it, as in a note's first line: no other shape's name is in a name.
+                let first = MentionText.mayMention(stored: text) ? MentionText(stored: text).firstLine.map { $0[...] } : text.split(whereSeparator: \.isNewline).first
+                let line = first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
                 if !line.isEmpty { parts.append(said + line) }
             case .number(let number)?:
                 parts.append(said + (number == number.rounded() && abs(number) < 1e15 ? String(Int(number)) : String(number)))
@@ -104,8 +108,20 @@ extension FieldValues {
 
 extension FieldValues: SchemaDescribed {
     public static func schema(in definitions: inout SchemaDefinitions) -> JSONObject {
-        definitions.reference("field-values", of: Self.self) { _ in
-            ["type": "object", "description": "The shape's values, by name."]
+        definitions.reference("field-values", of: Self.self) { definitions in
+            ["type": "object", "description": "The shape's values, by name.", "additionalProperties": .object(FieldValue.schema(in: &definitions))]
+        }
+    }
+}
+
+/// One value, for its schema: any JSON, the text in it, at any depth, mention text. So a script's `@[Title]` in a value is written, and a query
+/// reads one, as in any text that mentions shapes.
+private enum FieldValue {
+    static func schema(in definitions: inout SchemaDefinitions) -> JSONObject {
+        definitions.reference("field-value", of: Self.self) { definitions in
+            let inside = JSONValue.object(schema(in: &definitions))
+            return ["description": "A value: any JSON. Text in it may mention shapes, as a note's text does.",
+                    "contentMediaType": .string(MentionTextFormat.mediaType), "items": inside, "additionalProperties": inside]
         }
     }
 }

@@ -171,7 +171,9 @@ public final class FieldChecker {
 
     // MARK: Checking
 
+    /// Text that mentions shapes is checked as it reads, each mention `@` and the name it holds.
     public func check(_ values: FieldValues) -> FieldCheck {
+        let values = values.plain()
         let value = JSONValue.object(values.values)
         var found = main.violations(of: value).map { (violation: $0, source: ShapeID?.none) }
         for rule in rules { found += rule.validator.violations(of: value).map { (violation: $0, source: rule.source) } }

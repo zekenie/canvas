@@ -1,7 +1,7 @@
 """What a note says: a file's note, and the escapes a note's text needs.
 
-A note's `@[` is a mention to `canvas draw`, so text that is not one is written with `as_text`; a mention of a shape by its
-key is `mention`. `file_text` says what a file declares, in its language's words (`words`)."""
+A note's `@[` is a mention to `canvas draw`, in its words and in its values, so text that is not one is written with `as_text`
+and a value from the code with `as_value`; a mention of a shape by its key is `mention`. `file_text` says what a file declares, in its language's words (`words`)."""
 import re
 
 # How a note says what its file declares, in its language's words: its types by visibility, its public functions.
@@ -21,6 +21,17 @@ def as_text(s):
     """Text a note shows as it is: every @[ in it written so draw reads it as the two characters, not a mention (a run of
     backslashes before it doubled, then one more)."""
     return re.sub(r'(\\*)@\[', lambda m: m.group(1) * 2 + '\\@[', s)
+
+
+def as_value(v):
+    """A value of `fieldValues` shown as it is: `as_text` of each text in it, in a list and in a group too."""
+    if isinstance(v, str):
+        return as_text(v)
+    if isinstance(v, (list, tuple)):
+        return [as_value(x) for x in v]
+    if isinstance(v, dict):
+        return {k: as_value(x) for k, x in v.items()}
+    return v
 
 
 def mention(key):

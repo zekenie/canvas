@@ -38,9 +38,9 @@ struct KindVocabulary {
     let textWords: [String: String]
     /// How the strings of each format of words read (`DrawTextFormatting.plain`), by its media type.
     private let plains: [String: @MainActor (String) -> String]
-    /// The properties that may hold a string a format writes, anywhere inside: those a script's
-    /// value is read for.
-    let textKeys: Set<String>
+    /// The properties that may hold a string a format writes, anywhere inside, those a script's value is read for, with the media
+    /// types of those strings.
+    let textTypes: [String: Set<String>]
     /// What each value writer that takes text says of it (`DrawValueWriting.describes`), by the property it writes: a
     /// quoted value of these is the writer's to read, never refused as JSON written as text.
     let textWriters: [String: String]
@@ -67,11 +67,12 @@ struct KindVocabulary {
         plains = formats.compactMapValues(\.plain)
         let properties = schema.properties
         textWriters = registry.drawValueWriters.compactMapValues(\.describes).filter { properties[$0.key] != nil }
-        let mediaTypes = Set(formats.keys)
-        textKeys = mediaTypes.isEmpty ? [] : Set(schema.properties.filter { _, declared in
-            var seen: Set<String> = []
-            return Self.holds(declared, mediaTypes, in: schema, seen: &seen)
-        }.keys)
+        var texts: [String: Set<String>] = [:]
+        for name in schema.properties.keys {
+            let types = Set((schema.textPlaces(of: name)?.mediaTypes ?? []).filter { formats[$0] != nil })
+            if !types.isEmpty { texts[name] = types }
+        }
+        textTypes = texts
     }
 
     /// The properties that hold a shape's words, the first the one it is said by: `text` when the schema has it (a note's), else
@@ -79,7 +80,7 @@ struct KindVocabulary {
     /// (`DrawTextFormatting.plain`: mention text, and not a color's name): the kind's schema says them, so no kind is named. The
     /// one name the engine prefers is `text`, and only when the schema has it.
     var wordsKeys: [String] {
-        let keys = textKeys.filter { plain(of: $0) != nil }
+        let keys = textTypes.keys.filter { plain(of: $0) != nil }
         let rest = keys.filter { $0 != Self.firstWordsKey }.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
         return (keys.contains(Self.firstWordsKey) ? [Self.firstWordsKey] : []) + rest
     }
@@ -147,10 +148,10 @@ struct KindVocabulary {
         return "\(compact) (\(words))"
     }
 
-    /// What the format that writes a property's strings says of them, if a format does: for text, or
-    /// a list of text.
+    /// What the format that writes a property's strings says of them, if a format does: for text, a
+    /// list of text, or the text inside an object.
     private func textFormatWords(of name: String) -> String? {
-        mediaType(of: name).flatMap { textWords[$0] }
+        textTypes[name]?.min().flatMap { textWords[$0] }
     }
 
     /// The media type of the strings a property holds (or a list of them), if its schema says one.

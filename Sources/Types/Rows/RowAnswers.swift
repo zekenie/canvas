@@ -159,6 +159,7 @@ extension RowBook {
     func valueWidth(of row: ShownRow) -> CGFloat? {
         switch row.content {
         case .text(let text), .summary(let text): FieldLines.width(of: text, .value)
+        case .mentioning(let mentions): mentions.width
         case .choice(let label?): FieldLines.width(of: label, .value)
         case .box: TypesStyle.boxSize
         case .worked(let worked): width(of: worked)

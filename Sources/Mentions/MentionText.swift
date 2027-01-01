@@ -155,6 +155,10 @@ public struct ScopedMentionText<Scope: MentionScope>: Sendable, ExpressibleByStr
         return MentionGrammar.unescapedOpenings(in: stored) > mentions ? MentionGrammar.lookalikes(in: stored) : []
     }
 
+    /// Whether text stored so may hold a mention (it has an `@[` somewhere): one pass over its bytes, with no runs made, for what
+    /// reads many texts that mostly hold none.
+    public static func mayMention(stored: String) -> Bool { MentionGrammar.mayHoldMentions(stored) }
+
     /// What text stored so reads as plain text, as `init(stored:)`'s `plainText(label:)` reads it,
     /// in one pass over its bytes, with no runs made: for what reads many texts once (a query's scan
     /// and its rows). Text without an `@[` reads as it's stored, and costs a pass that finds none.
@@ -331,15 +335,42 @@ protocol MentionTextHolding {
     var scope: any MentionScope.Type { get }
     /// Its look-alikes (`ScopedMentionText.lookalikes`).
     var lookalikes: [String] { get }
+    /// What it stands under, said before it where it's quoted; nil for text that stands alone.
+    var caption: String? { get }
 }
 
 extension ScopedMentionText: MentionTextHolding {
     func forEachMentionRun(_ body: (MentionRun) -> Void) { runs.forEach(body) }
     var scope: any MentionScope.Type { Scope.self }
+    var caption: String? { nil }
 }
 
 /// Mention text that may mention any mentionable shape.
 public typealias MentionText = ScopedMentionText<AnyMentionable>
+
+/// Mention text that stands under a name (a value's field): the leaf a value that holds many such texts hands out
+/// (`forEachNamingLeaf`), so what mentions a shape is quoted with the name first ("owner: @Ann").
+public struct CaptionedMentionText: Sendable {
+    public let text: MentionText
+    public let caption: String?
+
+    public init(_ text: MentionText, caption: String?) {
+        self.text = text
+        self.caption = caption.flatMap { $0.isEmpty ? nil : $0 }
+    }
+}
+
+extension CaptionedMentionText: ShapeNaming {
+    public func forEachNamedShape(_ body: (ShapeID) -> Void) { text.forEachNamedShape(body) }
+    public func renamingShapes(_ rename: (ShapeID) -> ShapeID?) -> Self { Self(text.renamingShapes(rename), caption: caption) }
+    public func renamingParts(_ rename: (PartAddress) -> PartAddress?) -> Self { Self(text.renamingParts(rename), caption: caption) }
+}
+
+extension CaptionedMentionText: MentionTextHolding {
+    func forEachMentionRun(_ body: (MentionRun) -> Void) { text.runs.forEach(body) }
+    var scope: any MentionScope.Type { AnyMentionable.self }
+    var lookalikes: [String] { text.lookalikes }
+}
 
 // MARK: The grammar
 

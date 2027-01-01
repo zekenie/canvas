@@ -5,8 +5,10 @@ import Formulas
 import Foundation
 import AppKit
 import LanguageModels
+import Mentions
 import Selection
 import SwiftUI
+import TextEditing
 
 // The panel's Fields, in the Types tab after the Types rows: each value the shape has, those its types give it and those of its own,
 // a control by its kind, the formula that fills it or stands under it, and a line that adds another. Every write goes through the
@@ -79,8 +81,14 @@ public enum FieldsPanelModel {
         guard let value else { return "" }
         if case .bool(let bool) = value, kinds.count > 1, kinds.contains(.yesNo) { return bool ? "true" : "false" }
         let shown = FieldText.shown(value, asOneOf: kinds)
-        if case .string(let text) = value, text.contains(where: \.isNewline), shown == FieldText.shown(.string(text), asOneOf: []) { return text }
+        if case .string(let text) = value, text.contains(where: \.isNewline), shown == FieldText.shown(.string(text), asOneOf: []) { return MentionText.plainText(stored: text) }
         return shown
+    }
+
+    /// The same as the text of a box that may mention shapes, with the mentions the value has.
+    static func typed(_ value: JSONValue?, as kinds: [PlainKind]) -> MentionText {
+        if case .string(let text)? = value, MentionText.mayMention(stored: text) { return MentionText(stored: text) }
+        return MentionText(plain: shown(value, as: kinds))
     }
 }
 
@@ -431,18 +439,30 @@ final class FieldNeededDot: NSView {
     }
 }
 
+extension MentionTextView where Scope == AnyMentionable {
+    /// The view of a box in the panel that holds a value of `shape`: nothing typed in it is corrected, and `/` is a letter.
+    static func ofValue(_ text: MentionText, on shape: ShapeID, mentions: MentionState?) -> MentionTextView {
+        let view = MentionTextView(frame: .zero, text: text, style: .panel, owner: shape, mentions: mentions, hostsSlashCommands: false)
+        view.usesRuler = false
+        view.usesFontPanel = false
+        view.typeAsKeyed()
+        return view
+    }
+}
+
 /// A box that takes what is typed as it is typed: each keystroke is a write. It holds the text typed
 /// while it has the caret, and takes the stored form's text only when the value was changed from
 /// outside, on Return, and when the keyboard leaves; nothing typed is refused or changed. Where a formula fills the value the
 /// answer stands in it, and a text that starts with `=` begins a formula of the shape's own in the box under it. A value of the shape's own
-/// is read as what it looks like, and one emptied keeps its row for as long as the box has the keyboard.
+/// is read as what it looks like, and one emptied keeps its row for as long as the box has the keyboard. `@` lists what can be mentioned
+/// where the value may be text, and is a letter in a number or a date.
 struct FieldTextBox: View {
     let context: FieldsPanelContext
     let kinds: [PlainKind]
     let stored: JSONValue?
     weak var checks: FieldChecks?
     let label: String
-    @State private var draft: String
+    @State private var draft: MentionText
     /// The draft is being typed, and is as it was typed whatever it is read as.
     @State private var isTyping = false
 
@@ -452,41 +472,50 @@ struct FieldTextBox: View {
         self.stored = stored
         self.checks = checks
         self.label = label
-        _draft = State(initialValue: FieldsPanelModel.shown(stored, as: kinds))
+        _draft = State(initialValue: FieldsPanelModel.typed(stored, as: kinds))
     }
 
     private var isOwn: Bool { context.field.isOwn }
 
     var body: some View {
         // One of the shape's own is of whatever kind it looks like as it is typed, and is as tall as its words all along.
-        FittedBox(text: isOwn ? draft : "") { fitted in
+        FittedBox(text: isOwn ? draft.plainText() : "") { fitted in
             box(height: isOwn ? fitted : kinds == [.text] ? DetailStyle.textAreaHeight / 2 : TypesStyle.fieldLine)
         }
     }
 
+    private var takesMentions: Bool { isOwn || kinds.contains(.text) }
+
     private func box(height: CGFloat) -> some View {
-        DetailTextArea(Binding(get: { draft }, set: { typed($0) }), height: height, standing: stored == nil ? context.say?.standing : nil,
-                       takesKeyboard: context.state.goesBack(to: context.key, of: context.id), asTyped: true, label: label, onCommit: leave)
-            .onChange(of: stored) { if value(of: draft) != stored { draft = FieldsPanelModel.shown(stored, as: kinds) } }
-            .onChange(of: kinds) { if !isTyping { draft = FieldsPanelModel.shown(stored, as: kinds) } }
+        let id = context.id, mentions = context.writer.editor?.mentions, takesMentions = takesMentions
+        return DetailTextBox(Binding(get: { draft }, set: { typed($0) }), height: height, standing: stored == nil ? context.say?.standing : nil,
+                             takesKeyboard: context.state.goesBack(to: context.key, of: context.id), label: label, onCommit: leave, make: {
+            MentionTextView<AnyMentionable>.ofValue(draft, on: id, mentions: mentions)
+        }, update: { view in
+            // A name a type gains while a value is typed under it is that type's field from then on, of its kind.
+            if view.takesMentions != takesMentions { view.takesMentions = takesMentions }
+        })
+            .onChange(of: stored) { if value(of: draft.stored) != stored { draft = FieldsPanelModel.typed(stored, as: kinds) } }
+            .onChange(of: kinds) { if !isTyping { draft = FieldsPanelModel.typed(stored, as: kinds) } }
             .onDisappear(perform: stopTyping)
     }
 
-    /// What typed text is stored as.
+    /// What typed text, mention text in its stored form, is stored as.
     private func value(of text: String) -> JSONValue? {
         isOwn ? FieldText.value(from: text) : FieldText.value(from: text, asOneOf: kinds)
     }
 
     /// The first keystroke tells the check this field is being typed in (its problem waits), then writes.
-    private func typed(_ new: String) {
-        if FormulaEntry.isFormula(new) { return begin(FormulaEntry.text(new)) }
+    private func typed(_ new: MentionText) {
+        let plain = new.plainText()
+        if FormulaEntry.isFormula(plain) { return begin(FormulaEntry.text(plain)) }
         draft = new
         isTyping = true
         if let checks, checks.typing?.shape != context.id || checks.typing?.path != context.path { checks.typing = (context.id, context.path) }
         if isOwn, let typing = context.state.type(in: context.key, of: context.id) {
-            context.writer.set(value(of: new), typedIn: typing)
+            context.writer.set(value(of: new.stored), typedIn: typing)
         } else {
-            context.writer.set(value(of: new), at: context.path, of: context.id)
+            context.writer.set(value(of: new.stored), at: context.path, of: context.id)
         }
     }
 
@@ -498,7 +527,7 @@ struct FieldTextBox: View {
         writer.editor?.undoHistory.seal()
         context.state.begin(key, of: id, before: before)
         if !text.isEmpty { writer.writeOwnFormula(text, ofValue: key, on: id, isDone: false, before: before) }
-        draft = FieldsPanelModel.shown(writer.held(key, of: id).typed, as: kinds)
+        draft = FieldsPanelModel.typed(writer.held(key, of: id).typed, as: kinds)
     }
 
     /// Only the box that set it clears it.
@@ -512,7 +541,7 @@ struct FieldTextBox: View {
     /// value may not have caught up to).
     private func leave() {
         stopTyping()
-        draft = FieldsPanelModel.shown(value(of: draft), as: kinds)
+        draft = FieldsPanelModel.typed(value(of: draft.stored), as: kinds)
     }
 }
 

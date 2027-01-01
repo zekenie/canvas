@@ -347,7 +347,7 @@ struct DrawTextWriter {
     /// such a schema is as it was. It throws what a format throws, as it's thrown; the caller says
     /// where.
     func written(_ value: JSONValue, of key: String, in vocabulary: KindVocabulary, owner: ShapeID?) throws(DrawError) -> JSONValue {
-        guard vocabulary.textKeys.contains(key), let declared = vocabulary.properties[key] else { return value }
+        guard vocabulary.textTypes[key] != nil, let declared = vocabulary.properties[key] else { return value }
         return try written(value, declared: declared, in: vocabulary.schema, owner: owner)
     }
 
@@ -383,23 +383,5 @@ struct DrawTextWriter {
         default:
             return value
         }
-    }
-}
-
-// MARK: Where a kind can hold one
-
-extension KindVocabulary {
-    /// Whether a property's schema holds a string of one of these media types anywhere inside (a
-    /// list's items, an object's members, a `$ref`'s target): what a script's value for it is read
-    /// for. Each `$ref` is looked into once, so a schema that holds itself ends.
-    static func holds(_ declared: JSONValue, _ mediaTypes: Set<String>, in schema: KindSchema, seen: inout Set<String>) -> Bool {
-        if let reference = declared.objectValue?["$ref"]?.stringValue, !seen.insert(reference).inserted { return false }
-        let resolved = schema.resolved(declared)
-        if let mediaType = resolved["contentMediaType"]?.stringValue, mediaTypes.contains(mediaType) { return true }
-        var inside: [JSONValue] = Array(resolved["properties"]?.objectValue?.values ?? [:].values)
-        inside += resolved["prefixItems"]?.arrayValue ?? []
-        if let items = resolved["items"] { inside.append(items) }
-        if let additional = resolved["additionalProperties"], additional.objectValue != nil { inside.append(additional) }
-        return inside.contains { holds($0, mediaTypes, in: schema, seen: &seen) }
     }
 }

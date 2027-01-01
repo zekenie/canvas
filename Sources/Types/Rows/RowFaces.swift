@@ -135,6 +135,8 @@ extension RowBook {
         // (`FormulaPlaces`): a press there is not the row's.
         if hit.onValue, let box = coveredPlace(of: edited.shown.rows[hit.row])?.box, box.contains(local) { return nil }
         if !hit.onValue, edited.field(hit.row)?.isOwn == true { return nil }
+        // A pill among a value's words is Mentions', as one among the note's is: a click edits from it, a double-click goes where it does.
+        if hit.onValue, case .mentioning = edited.shown.rows[hit.row].content, editor?.mentionPills(of: record.id).contains(where: { $0.contains(point) }) == true { return nil }
         if hit.onValue, let pointed = pill(at: local, row: hit.row, in: edited) { return RowFace(shape: record.id, row: hit.row, part: .pill(pointed), at: point) }
         if hit.onValue, isChevron(local, row: hit.row, in: edited) { return RowFace(shape: record.id, row: hit.row, part: .chevron, at: point) }
         if hit.onValue { return [.still, .answer].contains(edited.classes[hit.row]) ? nil : RowFace(shape: record.id, row: hit.row, part: .value, at: point) }

@@ -114,6 +114,8 @@ import TestKit
         expect(out["circle"]?.stringValue?.contains("held by itself") == true && out["self"]?.stringValue?.contains("held by itself") == true, "an `in` in a circle")
         // a mention of a node is by its key, escaped as the app reads one
         expectEqual(strings("mention"), ["@[table:orders]", #"@[file:src/[id\].ts]"#, #"@[a\\b]"#, "@[two  spaces]"])
+        // a value from the code is its characters, at any depth: none of it is a mention
+        expectEqual(out["as_value"], ["doc": #"see \@[orders]"#, "rules": [#"\@[a]"#, 3, .null], "at": ["path": #"src/\@[id].ts"#], "odd": #"\\\@[x]"#])
         expectEqual(out["whole"], true, "half a character reads as U+FFFD")
     },
     test("the default lens and the two worked examples' lenses, run twice in isolation by the runner on their scans, make well-formed graph documents: keyed by the code, titled by name, every `in`, type and mention a key, the drawing named") {

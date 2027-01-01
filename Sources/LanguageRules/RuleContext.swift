@@ -204,11 +204,18 @@ struct RuleContext: Sendable {
             return text.isEmpty ? nil : text
         }
 
+        /// Its values as they read, each mention as its name, each shape mentioned read.
         func values(_ record: AnyShapeRecord) -> JSONValue? {
             // A slot that starts with $ is a property's or a rule's, no value.
             let worked = world.answers.values(of: record.id).filter { !$0.key.hasPrefix("$") }.mapValues(\.json)
-            let values = worked.merging(record[FieldValuesProperty.self]?.values ?? [:]) { _, typed in typed }
+            let values = worked.merging(typed(record)?.values ?? [:]) { _, typed in typed }
             return values.isEmpty ? nil : .object(values)
+        }
+
+        private func typed(_ record: AnyShapeRecord) -> FieldValues? {
+            guard let values = record[FieldValuesProperty.self], values.mayMention else { return record[FieldValuesProperty.self] }
+            values.forEachNamedShape { read.insert($0) }
+            return values.plain(label: world.labels.label(of:))
         }
 
         /// A shape in full: what it is, its title, its types, its words and its values.

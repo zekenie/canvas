@@ -2,6 +2,7 @@ import AppKit
 import Canvas
 import CanvasRPC
 import Foundation
+import Mentions
 import TextEditing
 
 // The form a card and the panel hold: one AppKit view that draws a `FieldSheet` and owns one text editor,
@@ -98,6 +99,12 @@ public final class FieldFormView: NSView {
     var checkRevision = -1
     /// The arrows a row's card shows a line of, and the notes at their other ends: a commit that names one reloads the form.
     public internal(set) var owners: Set<ShapeID> = []
+    /// The shapes its values, and those of its lines' arrows, mention: a commit that renames one reloads the form, which says its name.
+    var mentioned: Set<ShapeID> {
+        var found: Set<ShapeID> = []
+        for id in owners.union([shape]) { editor.shape(inFile: id)?[FieldValuesProperty.self]?.forEachNamedShape { found.insert($0) } }
+        return found
+    }
     /// Whose values the cell with the caret is, when not the shape's own (an arrow's).
     var typingOwner: ShapeID?
     /// The formula the keyboard is in, whose it is, and what the value held before: what one emptied and left goes back to.
@@ -462,7 +469,7 @@ public final class FieldFormView: NSView {
         }
     }
 
-    /// What the stored value of a text cell is for the text in the editor.
+    /// What the stored value of a text cell is for the text in the editor, mention text in its stored form.
     func typedValue(_ text: String, for cell: FieldCell) -> JSONValue? {
         switch cell.control {
         // One of the shape's own is what it looks like, as in its row.
@@ -505,15 +512,15 @@ public final class FieldFormView: NSView {
         }
         // Its text stays, unless its own cell's stored value was written by something else. A formula's line and the line that adds a
         // value hold no stored value: what is typed in them is their own.
-        let typed = typedValue(cellEditor.string, for: cell)
-        if typed != cell.value, cellEditor.string != cell.shown, conflict != stop { setEditorText(cell.shown) }
+        let text = cellEditor.mentionText, typed = typedValue(text.stored, for: cell)
+        if typed != cell.value, !text.says(cell.typed), conflict != stop { setEditorText(cell.typed) }
         if cellEditor.frame.height != rect.height { cellEditor.frame.size.height = rect.height }
     }
 
-    private func setEditorText(_ text: String) {
+    private func setEditorText(_ text: MentionText) {
         isLoadingEditor = true
-        cellEditor.string = text
-        cellEditor.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        cellEditor.show(text)
+        cellEditor.setSelectedRange(NSRange(location: (cellEditor.string as NSString).length, length: 0))
         isLoadingEditor = false
     }
 
@@ -522,12 +529,12 @@ public final class FieldFormView: NSView {
         isLoadingEditor = true
         cellEditor.font = font
         cellEditor.textColor = TypesStyle.formValueInk
-        cellEditor.typingAttributes = [.font: font, .foregroundColor: TypesStyle.formValueInk]
-        cellEditor.string = cell.shown
+        cellEditor.load(cell.typed, font: font, owner: owner(of: cell), mentions: editor.mentions, takesMentions: cell.takesMentions)
         let isFormula = cell.control.isFormula
         if isFormula, let key = cell.path.field, formula?.owner != owner(of: cell) || formula?.typing.key != key { holdFormula(key, of: owner(of: cell)) }
         // A formula's caret is at its end, a value's selects it whole.
-        cellEditor.setSelectedRange(NSRange(location: isFormula ? (cell.shown as NSString).length : 0, length: isFormula ? 0 : (cell.shown as NSString).length))
+        let length = (cellEditor.string as NSString).length
+        cellEditor.setSelectedRange(NSRange(location: isFormula ? length : 0, length: isFormula ? 0 : length))
         cellEditor.frame = NSRect(origin: .zero, size: cellClip.frame.size)
         cellClip.isHidden = false
         isLoadingEditor = false

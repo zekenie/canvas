@@ -242,7 +242,8 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   below) and `DrawTextFormats` (`registrar.drawTextFormat(mediaType:describes:write:)`: `MentionTextsPlugin`, for mention text;
   a string whose schema says `contentMediaType` of the format's media type, wherever it is in a value (`DrawTexts.swift`: an attribute's, a style's,
   an edge's own, a string inside an object or a list, found by walking the value beside the property's schema, `$ref`s followed,
-  and only for the properties that can hold one, `KindVocabulary.textKeys`), is handed to `write` as the script wrote it,
+  and only for the properties that can hold one, `KindVocabulary.textTypes`, worked out by the core's `TextPlaces`),
+  is handed to `write` as the script wrote it,
   with a `DrawTextContext` (the registry; the string's schema as declared, `$ref` unfollowed, so an annotation beside it reads; and `shape(called:admitting:)`,
   which finds the shape a title names, among those `admitting` takes, a nil admitting and a string saying why not, as a clause after its kind:
   the script's own shapes first, one drawn further down too, and one renamed to the title (`title: "New"`, the old title too); else the board the run draws on;
@@ -1464,7 +1465,10 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   or, for an edge, with the connection as the maker left it in `DrawCommit`, before `alreadyHas`, so a run again is `unchanged`;
   a join that comes to `null` over a shape that holds nothing is no change); without a writer a value replaces.
   `FieldValuesMerge.merged` is the pure merge.
-  A string of `fieldValues` is only text: `@[Title]` there is those characters, with no lookup and no warning, and no field names a note.
+  Text in `fieldValues`, at any depth, is mention text (the property's schema says so, `types.field-value`): the format has written each `@[Title]` as the
+  mention of that shape before the writer joins the value, so it is found, refused and run again as one in `text:` is, and `canvas kinds` says
+  `JSON {…} (@[Title] mentions)`; in an app with no plugin that writes mention text it is its characters.
+  ValueMentionsShippedTests (CompositionTests) hold it on a note, a frame, a subboard and an arrow, and ApplyTests a node's key in a value.
   A wrong value of a note is in `warnings` too, against a type the board holds or the script draws ([types](types.md#checks)).
   Draw's `drawReports` (`DrawReports`, one plugin; `DrawShapeReport`: warnings, Queries' `ShapeProblem`s and `members`,
   the keys declared by `drawReports(members:)`, which go flat on the row beside its own, after an edge's attributes,

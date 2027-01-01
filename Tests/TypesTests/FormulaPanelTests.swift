@@ -6,6 +6,7 @@ import CanvasTesting
 import DetailPanel
 import Formulas
 import Foundation
+import Mentions
 import Queries
 import Selection
 import TestKit
@@ -234,6 +235,22 @@ extension TypePanelWindow {
         expectEqual(try require(try say(panel, id, "total")).answer, .value("2960"))
         let record = try require(panel.editor.document[id])
         expectEqual(record[FieldOrderProperty.self], ["area", "cost", "owner", "total"], "in the order they were added")
+    },
+    test("@ in the line that adds a value lists what can be mentioned: Return picks it, and Return again adds the value that mentions it") {
+        let (panel, id) = try plainPanel(values: ["area": 3])
+        let ann = panel.editor.addInstance("Ann", of: [])
+        panel.window.spin { panel.addBox != nil }
+        let box = try require(panel.addBox as? MentionTextView<AnyMentionable>)
+        panel.focus(box)
+        panel.window.type("owner @ann")
+        expectEqual(try require(box.picker, "the list is open").highlightedCandidate?.id, ann)
+        panel.window.pressReturn()
+        expect(held(panel, id, "owner").typed == nil, "a pick adds nothing yet")
+        panel.window.pressReturn()
+        let owner = try require(held(panel, id, "owner").typed?.stringValue)
+        expectEqual(MentionText(stored: owner).mentioned, [ann])
+        panel.window.settle()
+        expectEqual(box.string, "")
     },
     test("a name another value has, or a word formulas use, is refused and the line keeps what was typed; a value with no name yet is kept as a draft") {
         let (panel, id) = try plainPanel(values: ["cost": 1])

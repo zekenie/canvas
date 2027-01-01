@@ -1198,8 +1198,10 @@ Types' `RowsView` (`makeRowsView`, which StickyNotes' `NoteEditor` adds over the
 
 - **A typed value** (text, a number, a date, either of two such kinds) is edited by a `RowField` (`RowField.swift`):
   an `EditingTextView` on TextKit 2 with a container that never wraps, no autocorrect, smart quotes or dashes, replacement or spelling marks,
-  no mentions and no slash commands (`@` and `/` are letters), laid over the value in a clip view as wide as the text hugs it (`fieldFocusMinimum` to the
-  value's column, 4 points out each side) and slid so the caret stays in it.
+  no slash commands (`/` is a letter) and, where the value may hold them, mentions ([below](#mentions-in-a-value)),
+  laid over the value in a clip view as wide as the text hugs it (`fieldFocusMinimum` to the
+  value's column, 4 points out each side) and slid so the caret stays in it (`RowsView.scrollCaret`, from where the field is,
+  not from where it was last slid to).
   The view draws the outline (`fieldFocusWidth`, the accent).
   Its text is a text value as it is, a number or a date as the row shows it (`RowsView.text(of:kinds:)`);
   while it has the caret it holds what was typed (`9.50`), and the row shows the stored form (`9.5`) once it leaves.
@@ -1279,6 +1281,44 @@ Types' `RowsView` (`makeRowsView`, which StickyNotes' `NoteEditor` adds over the
   but a row with more opens its card to be read (`isReadOnly: true`, `closed` and `tabbedOut` nothing) and does not shake: reading is no try.
   `doubleClick` on a value is the click again (two clicks on a box are two writes), so the second press of a fast pair begins no edit by accident.
   The cursor over a value stays the arrow on the canvas; it is the I-beam only once the row is edited.
+
+## Mentions in a value
+
+Text in a value may mention shapes, as a note's words may: a text field's, an item of a list, a member of a group, a pair's value, the text of an either,
+and a value of the shape's own.
+It is part of the text: no field is of a kind that names a note, and nothing says which shapes a field takes (a relationship does that).
+In a number, a date or a choice, and in a pair's name, `@` is a letter.
+
+- **Stored** in the value's own string, in mention text's form, with no migration.
+  The property's schema says it (`field-values`' members are `types.field-value`, a definition that holds itself, `contentMediaType` mention text),
+  so Draw, Queries and `canvas kinds` know it by the schema ([properties and schemas](properties-and-schemas.md), `TextPlaces`) and name no Types.
+  `FieldValues` is `ShapeNaming` (`FieldMentions.swift`): a copy mentions the copies, and each mention is an edge, quoted in Connections with the field's
+  name first (`owner: @Ann`, Mentions' `CaptionedMentionText`).
+- **Read** as `@` and the name: `JSONValue.plain(label:)`, by the name the mention holds, and `FieldBook.live(_:)`, by the name the shape has now.
+  What shows a value says the live name (rows, the card, the panel, summaries, Find, a queries' row, a rule's facts, a prompt's card);
+  a check, a title and a formula read the name it holds, as they read the record alone, so a rename works nothing out again.
+  Nothing that reads values shows a token, an id or an escape.
+- **Written by who was told it plain** (the fill's answer, a value typed over on a frame's tab or an arrow's pill): `keepingMentions(of:label:)` leaves each
+  mention the held value has wherever its `@name` still stands, the longest name first, and writes every other `@[` as the characters.
+  Of two shapes of one name, a member takes those the same member held, each in turn, so two people called Ann stay two.
+- **In a row** the content is `.mentioning(RowMentions)` (`RowMentions.swift`): `MentionFit` lays the text on the row's one line, as many of a list's items as
+  fit with the rest counted, and a pill the line is too short for cut with `…`, where string drawing would leave all of it out.
+  It drops the space a pick leaves at the end, which a line no wider than its pill has no room for.
+  The pills are those of a note's words (the shape's surface), and `registerRowMentions` tells Mentions where they are (`mentionTexts(in:)`),
+  so a double-click goes to the shape, hovering lights it, ⌥Tab stops at it and VoiceOver names it, as in the words; a click elsewhere in the value edits it.
+  `RowMentionStyle` pins the line's height to the font's: a line of words and a pill is otherwise a point taller where pills are looked for than where they
+  are drawn, and the pill is drawn but never found.
+  A rename finds the rows that say the shape by `pillLabels` and `holders`, as a relation row's pills do.
+  An open card or a list in the panel is made again for it too (`FieldFormView.mentioned`, which `FieldCards` asks at a commit).
+- **Typed** in Mentions' own view: `RowField` in a row, `FieldCellEditor` over a cell of a card, and a `DetailTextBox` over a `MentionTextView` in the panel,
+  each with `takesMentions` by the value's kind, so there is one `@` picker and one way to make a note of a name nothing has.
+  A box whose value changes kind while it is typed in stays the same view (`DetailTextBox`'s `update:` sets `takesMentions`), so it keeps the keyboard.
+  The line that adds a value of the shape's own reads `name value`: the first mention begins the value (`NewValueLine`).
+  The field a formula is written in on a frame's tab or an arrow's pill ([values where a note's rows are not](#values-where-a-notes-rows-are-not)) opens no
+  picker: `@` there is a letter, and the mentions the value has stay.
+- TypesTests' `fieldMentionsTests` (the reading, the merge, the fit, titles, checks, formulas, the fill) and `fieldFormMentionTests` (a card's cells),
+  StickyNotesTests' `noteRowMentionTests` (the row: its pill, its clicks, typing, the picker, a rename, undo), CompositionTests'
+  ValueMentionsShippedTests (the command line, a copy) and the gallery's `value-mentions-*` hold it.
 
 ## Cards and the form
 
@@ -2336,7 +2376,8 @@ and neither engine knows Types.
   cycle through shapes of the file, by the index's `graph.reaches`, read through `DrawTextContext.service`: "is already built on this shape,
   which would make a cycle"; a cycle between shapes a single script draws isn't checked, `reaches` is cycle-safe).
   A quoted value for a list of text is a list of one (Draw's `KindVocabulary.value(of:)`), several are JSON.
-  A string in `fieldValues: {…}` is only text: `"@[Ann Lee]"` is ten characters, with no lookup and no warning ([command line](command-line.md)).
+  Text in `fieldValues: {…}` mentions shapes as a note's text does, `"@[Ann Lee]"` ([command line](command-line.md),
+  [mentions in a value](#mentions-in-a-value)).
   Queries: `:is-a(S)` is `queryRelation(… reads: .file, transitive: true, namesTypes: true)` over `TypeFacts`, a `QueryFileFact` of `TypeIndex.graph`,
   a `TypeGraph` (`links` and `names`, copy on write, kept by the index beside its own tables, so a query takes it up in O(1); its revision,
   for a standing query, is `TypeIndex.graphRevision`, which moves when a type comes, goes, is renamed, remarked or its schema changes,
@@ -2570,7 +2611,7 @@ which words say which part of the schema (the highlights), and a note's values f
   Nothing for a type (its words are its schema's), a read-only shape, empty words, or types that give no fields; with no model at all it fails saying so.
   The model is told the fields (`fields(_:book:)`: a JSON Schema object of the fields in row order,
   another type's fields written out in place of a `urn:uuid:` reference, two deep), what they hold, today (`FillPrompts.day(of:)`,
-  the weekday and the day in the person's calendar; `FieldFill.now` is the clock a test sets) and the words, mentions as their names,
+  the weekday and the day in the person's calendar; `FieldFill.now` is the clock a test sets) and the words, mentions in both as their names,
   with the words the values were last filled from (`filled`, by shape; a shape seen first is taken as filled from the words it had when the person first edited
   them; a fill from the words whole sends none, and takes nothing away): what changed between the two is what it is asked for.
   Its answer is the changes (`FillPrompts.parse`: a JSON object, unwrapped, `NO_CHANGE` none; a refusal is "Claude declined" with no Retry,
@@ -2867,7 +2908,8 @@ the shipped list's tests (CompositionTests) hold what needs StickyNotes, Clipboa
   CompositionTests' `drawTypesTests` (a type drawn public and an instance by `canvas` over its own socket, one undo step each,
   a type drawn with `private: true` private, the queries).
 - TypeNamesTests' `fieldValuesDrawTests` (the merge alone and run again, a join that comes to nothing, a dry run's report,
-  a row carrying what its note still needs and what is wrong, a member no field names kept and warned of, `@[Title]` stored as the text it is,
+  a row carrying what its note still needs and what is wrong, a member no field names kept and warned of,
+  `@[Title]` its characters where no plugin writes mentions,
   and a restated type giving a restated note its new problem in the same run) and TypeQueriesTests' `incompleteTests` (`:incomplete`, Validation's word,
   over Types' rule: the rows, a row's `problems`, both words on one shape, a board not shown, an edit,
   the vocabulary naming Validation as its owner and Types registering none), `fieldPathQueryTests` (the `unknown_field` warning for a path into `fieldValues` no

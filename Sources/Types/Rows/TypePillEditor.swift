@@ -1,4 +1,5 @@
 import AppKit
+import Mentions
 import TextEditing
 
 // The view laid over a relationship type's pill while its name is edited: one line of text in the pill's font and ink, the

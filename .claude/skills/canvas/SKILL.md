@@ -179,7 +179,7 @@ right of board    inside view top-right           board: everything there; view:
 - **A note's title is the pill above it, and names the thing.** That's often enough. `text:` is for a few words the name, its fields and its lines can't say.
 - **Two shapes with one title are told apart by a path**: `"Cart" > "Checkout"` is the Checkout in the frame or subboard Cart.
 - **The user's own shapes are often untitled.** Find one by its words, `sticky-note:not([title])[text*="launch"]`, and name it by the `id` in its row: `right of #<id>`.
-- **`@[API]` in a `text:`, an arrow's too, or a `description:` mentions the shape called API**, as a live pill. A title nobody has is refused. To write the characters, `\\@[`.
+- **`@[API]` in a `text:`, an arrow's too, `description:` or value mentions the shape called API**, as a live pill. A title nobody has is refused. To write the characters, `\\@[`.
 
 ## Shapes
 

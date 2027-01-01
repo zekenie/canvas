@@ -3,7 +3,7 @@
 import json, sys
 sys.path.insert(0, sys.argv[1])
 from lenskit import Graph
-from lenskit.text import mention, whole
+from lenskit.text import as_value, mention, whole
 
 def refused(call):
     try:
@@ -67,5 +67,7 @@ out["self"] = refused(g.finish)
 
 # a mention names a node by its key, escaped as the app reads one
 out["mention"] = [mention("table:orders"), mention("file:src/[id].ts"), mention("a\\b"), mention("two  spaces")]
+# a value from the code is shown as it is, a text in a list and a group too: no @[ in it is a mention
+out["as_value"] = as_value({"doc": "see @[orders]", "rules": ["@[a]", 3, None], "at": {"path": "src/@[id].ts"}, "odd": "\\@[x]"})
 out["whole"] = whole("ok\udc80") == "ok�"
 print(json.dumps(out, indent=1))

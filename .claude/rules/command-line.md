@@ -51,7 +51,7 @@ Details: [docs/topics/command-line.md](../../docs/topics/command-line.md), 180k 
 - A shape bound (`ShapeReferencing`) to one not on the board is refused.
 - A rename (`title:`) is refused only for a title a shape directly beside it has already, or that another statement gives a shape there (`claim`).
 - A shape that could change as the run began is written though the run has made it read-only since (`AttributeWriting.isOpen`): a type drawn `locked: true`.
-- A string of `fieldValues` is only text: no lookup and no warning.
+- Text in `fieldValues` is mention text: `@[Title]` in it names a shape, and one nobody has is refused, as in `text:`.
 
 ## Sections
 

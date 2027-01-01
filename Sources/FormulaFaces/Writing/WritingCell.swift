@@ -229,7 +229,9 @@ extension InPlaceWriting {
             writeFormula(session, isDone: false)
         } else {
             writing {
-                let value = value(of: session.text, for: session), step = step(of: session)
+                // The field shows a mention as the name it reads: one still there is still a mention.
+                let typed = value(of: session.text, for: session), step = step(of: session)
+                let value = typed.map { book?.keepingMentions(in: $0, of: session.before.typed) ?? $0 }
                 if let typing = session.typing {
                     writer?.set(value, typedIn: typing, step: step)
                 } else {

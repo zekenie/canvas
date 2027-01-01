@@ -192,6 +192,12 @@ public struct MentionTextStyle: @MainActor Hashable {
         return .chip(String(word), fill: RGB(0.5, 0.5, 0.5))
     }
 
+    /// How wide a text is on one line of its own (`MentionTextPlacement` of one line), its pills as `resolve` says they show now, none
+    /// wider than `width`.
+    public func lineWidth<S>(of text: ScopedMentionText<S>, width: CGFloat?, resolve: (PartAddress) -> MentionResolution) -> CGFloat {
+        ceil(attributedString(text, width: width, flow: .cut, resolve: resolve).size().width)
+    }
+
     /// Where each of `ranges` of `string` (made by `attributedString`) is when the canvas draws it
     /// in a box of `size` (`drawMentionText`): a rect a line the range is on, from the box's
     /// top-left (down is +y), as wide as its glyphs and pills there and as tall as the line; none

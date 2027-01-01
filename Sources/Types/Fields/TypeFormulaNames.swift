@@ -33,7 +33,8 @@ public struct TypeFormulasPlugin: ListedPlugin {
         registrar.formulaNames(givers: { TypeFormulaNames.givers(in: $0) },
                                key: { TypeFormulaNames.key(of: $0) },
                                names: { key, editor in TypeFormulaNames.names(of: key, in: editor) },
-                               typed: { record, key in record[FieldValuesProperty.self]?[key] },
+                               // A mention in it is `@` and the name it holds: the record is all that's read, so a rename works nothing out again.
+                               typed: { record, key in record[FieldValuesProperty.self]?[key]?.plain() },
                                typedKeys: { OwnValues.typedKeys(of: $0) })
         // A formula fills a value on one shape wherever a value can be typed.
         registrar.forShapes(holding: FieldValuesProperty.self) { $0.optIn(to: FormulasProperty.self) }

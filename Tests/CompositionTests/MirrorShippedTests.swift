@@ -5,6 +5,7 @@ import CanvasUI
 import Foundation
 import Geometry
 import Locking
+import Mentions
 import References
 import Selection
 import ShippedTesting

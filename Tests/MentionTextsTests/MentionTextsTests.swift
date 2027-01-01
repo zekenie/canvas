@@ -169,7 +169,7 @@ private let frame = CGRect(x: 0, y: 0, width: 100, height: 80)
         let editor = try mentionTextsEditor()
         let dispatch = try require(kindsListed(named: "dispatch", in: editor.registry).arrayValue?.first)
         for key in ["body", "to", "tags"] { expectEqual(dispatch["attributes"]?[key], "text (@[Title] mentions)", key) }
-        expectEqual(dispatch["attributes"]?["steps"], "JSON [{text}]")
+        expectEqual(dispatch["attributes"]?["steps"], "JSON [{text}] (@[Title] mentions)", "and one with mention text inside it")
         let json = try refused(#"dispatch "Plan" body: [1]"#, on: editor)
         expectEqual(json.reason, "invalid_value")
         expectEqual(json.hint, "body: takes text (@[Title] mentions)")

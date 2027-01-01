@@ -125,7 +125,7 @@ Called Frame, placed by the Frame tool
 |---|---|
 | `asks` | text |
 | `color` | text (a color's name or #RRGGBB) |
-| `fieldValues` | JSON {…} |
+| `fieldValues` | JSON {…} (@[Title] mentions) |
 | `formulas` | JSON {…} (a formula for each value; on a type, for every shape of it) |
 | `is` | JSON [text] (<Title> of a type or shape) |
 | `locked` | true\|false |
@@ -169,7 +169,7 @@ Called Inbox, placed by the Inbox tool
 |---|---|
 | `asks` | text |
 | `color` | text (a color's name or #RRGGBB) |
-| `fieldValues` | JSON {…} |
+| `fieldValues` | JSON {…} (@[Title] mentions) |
 | `formulas` | JSON {…} (a formula for each value; on a type, for every shape of it) |
 | `is` | JSON [text] (<Title> of a type or shape) |
 | `locked` | true\|false |
@@ -345,7 +345,7 @@ Called Sticky note, placed by the Note tool
 |---|---|
 | `autofill` | true\|false |
 | `color` | text (a color's name or #RRGGBB) |
-| `fieldValues` | JSON {…} |
+| `fieldValues` | JSON {…} (@[Title] mentions) |
 | `formulas` | JSON {…} (a formula for each value; on a type, for every shape of it) |
 | `is` | JSON [text] (<Title> of a type or shape) |
 | `locked` | true\|false |
@@ -377,7 +377,7 @@ Called Subboard, placed by the Subboard tool
 | `autofill` | true\|false |
 | `color` | text (a color's name or #RRGGBB) |
 | `description` | text (@[Title] mentions) |
-| `fieldValues` | JSON {…} |
+| `fieldValues` | JSON {…} (@[Title] mentions) |
 | `formulas` | JSON {…} (a formula for each value; on a type, for every shape of it) |
 | `is` | JSON [text] (<Title> of a type or shape) |
 | `locked` | true\|false |
@@ -430,7 +430,7 @@ Not drawn on its own: it joins two shapes: write edge "A" -> "B".
 | `diff` | added\|removed\|modified |
 | `endArrowhead` | true\|false |
 | `endRule` | JSON {needed, onlyOne} |
-| `fieldValues` | JSON {…} |
+| `fieldValues` | JSON {…} (@[Title] mentions) |
 | `formulas` | JSON {…} (a formula for each value; on a type, for every shape of it) |
 | `is` | JSON [text] (<Title> of a type or shape) |
 | `labelPosition` | number 0…1 |

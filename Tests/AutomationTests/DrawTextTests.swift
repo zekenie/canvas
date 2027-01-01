@@ -455,13 +455,13 @@ func refFormat(mediaType: String = refsMediaType, id: PluginID = "refs") -> Cont
         expectEqual(kept(Remark.self, of: "Plan", in: other)?.stored, "<Nobody>")
     },
 
-    test("kinds says what a text takes after its type, in a message's hint too: text, a list of texts, and not what's inside an object") {
+    test("kinds says what a text takes after its type, in a message's hint too: text, a list of texts, and the texts inside an object") {
         let editor = try refsEditor()
         let tile = try require(run(["kinds", "tile"], on: nil, registry: editor.registry).get().arrayValue?.first)
         expectEqual(tile["attributes"]?["remark"], "text (<Title> names)")
         expectEqual(tile["attributes"]?["pinnedTo"], "text (<Title> names)")
         expectEqual(tile["attributes"]?["lines"], "JSON [text] (<Title> names)")
-        expectEqual(tile["attributes"]?["says"], "JSON [{text, to}]")
+        expectEqual(tile["attributes"]?["says"], "JSON [{text, to}] (<Title> names)")
         expectEqual(tile["attributes"]?["finish"], "matte|glossy")
         let card = try require(run(["kinds", "card"], on: nil, registry: editor.registry).get().arrayValue?.first)
         expectEqual(card["attributes"]?["text"], "text", "a plain string has no format")

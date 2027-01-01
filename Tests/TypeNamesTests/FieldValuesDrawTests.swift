@@ -195,9 +195,9 @@ private let orderSchema = #"""
         expectEqual(unnamed(try drawn(#"memo "Haunted" fieldValues: {"anything": 1}"#, on: editor)), [], "while a type is gone no key is called unnamed")
     },
 
-    // MARK: @[Title] is text
+    // MARK: @[Title] where nothing writes mentions
 
-    test("a string that is exactly @[Title], at the top and in a list, is stored as the ten characters it is, with no lookup, no warning and no problem, in a run and a dry run") {
+    test("with no plugin that writes mention text, a string that is exactly @[Title], at the top and in a list, is stored as the characters it is, with no warning and no problem, in a run and a dry run") {
         let editor = try typeNamesEditor()
         editor.addType("Order", schema: #"{"type": "object", "properties": {"customer": {"type": "string"}, "cc": {"type": "array", "items": {"type": "string"}}}}"#)
         let script = #"memo "O1" is: "Order" fieldValues: {"customer": "@[Ann Lee]", "cc": ["@[Bo]", "@[Nobody]"]}"#

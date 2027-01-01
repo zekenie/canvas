@@ -316,7 +316,8 @@ public final class RowsView: NSView {
 
     private func makeField(row: Int, key: String, kinds: [PlainKind], in edited: EditedRows) -> RowField {
         let path = FieldPath(field: key)
-        let field = RowField()
+        let field = RowField(of: shape, mentions: book?.editor?.mentions)
+        field.takesMentions = Self.takesMentions(read(kinds, row: row, in: edited))
         field.setAccessibilityLabel(edited.shown.rows[row].name)
         let stored = edited.record[FieldValuesProperty.self]?.value(at: path)
         written = stored
@@ -358,12 +359,16 @@ public final class RowsView: NSView {
     /// The kinds what is typed is read by: none for a value of the shape's own, which is what it looks like, whatever it was.
     private func read(_ kinds: [PlainKind], row: Int, in edited: EditedRows) -> [PlainKind] { edited.field(row)?.isOwn == true ? [] : kinds }
 
-    /// The field's text for a stored value: a text as it is (its line breaks the field's to keep), a number or a
-    /// date as its row shows it.
+    /// Whether what is typed may mention shapes: text may, a value of the shape's own (`kinds` none) among it; in a number, a date or a
+    /// choice `@` is a letter.
+    static func takesMentions(_ kinds: [PlainKind]) -> Bool { kinds.isEmpty || kinds.contains(.text) }
+
+    /// The field's text for a stored value, mention text in its stored form: a text as it is (its line breaks the field's to keep), a number
+    /// or a date as its row shows it.
     static func text(of value: JSONValue?, kinds: [PlainKind]) -> String {
         guard let value else { return "" }
         if case .string(let text) = value, FieldText.date(from: text) == nil || !kinds.contains(where: { $0 == .date || $0 == .dateTime }) { return text }
-        return kinds.count == 1 ? FieldText.shown(value, as: kinds[0]) : FieldText.shown(value, asOneOf: kinds)
+        return MentionText(plain: kinds.count == 1 ? FieldText.shown(value, as: kinds[0]) : FieldText.shown(value, asOneOf: kinds)).stored
     }
 
     /// Takes the field away; the keyboard goes to this view first, so the field resigns as it goes. A value of the shape's own left with
@@ -525,12 +530,11 @@ public final class RowsView: NSView {
     private func scrollCaret() {
         guard let field, let clip, let caret = field.caretFrame else { return }
         let outset = TypesStyle.fieldFocusOutset
-        // The caret in the text's own coordinates, whatever the slide.
-        let at = caret.offsetBy(dx: slide, dy: 0)
         let limit = clip.frame.width - 1
         var next = slide
-        if at.maxX - next > limit { next = at.maxX - limit }
-        if at.minX - next < outset { next = max(0, at.minX - outset) }
+        // (The caret's place is in the field's own coordinates, whatever the slide.)
+        if caret.maxX - next > limit { next = caret.maxX - limit }
+        if caret.minX - next < outset { next = max(0, caret.minX - outset) }
         guard next != slide else { return }
         slide = next
         field.frame.origin.x = -slide
@@ -539,8 +543,9 @@ public final class RowsView: NSView {
     private func fieldChanged() {
         guard let book, let field, case .field(let key)? = focus else { return }
         // What it writes is what the commit's notice will find stored, so the field does not take it back.
-        written = book.stored(field.value, kinds: fieldKinds)
-        book.write(field.value, key: key, of: shape, kinds: fieldKinds)
+        let text = field.stored
+        written = book.stored(text, kinds: fieldKinds)
+        book.write(text, key: key, of: shape, kinds: fieldKinds)
         layoutField()
         needsDisplay = true
     }
@@ -933,6 +938,12 @@ public final class RowsView: NSView {
         case (.typed, .text(let text)):
             element.setAccessibilityRole(.textField)
             element.setAccessibilityValue(text)
+        case (.typed, .mentioning(let mentions)):
+            element.setAccessibilityRole(.textField)
+            element.setAccessibilityValue(mentions.spoken)
+        case (_, .mentioning(let mentions)):
+            element.setAccessibilityRole(.button)
+            element.setAccessibilityValue(mentions.spoken)
         case (.typed, .empty(let placeholder)):
             element.setAccessibilityRole(.textField)
             element.setAccessibilityValue("")
@@ -1109,7 +1120,7 @@ public final class RowsView: NSView {
 
     private func pickQueryChanged() {
         guard let picking, let field else { return }
-        picking.picker.setQuery(field.value)
+        picking.picker.setQuery(field.string)
         layoutField()
         needsDisplay = true
     }
