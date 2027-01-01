@@ -255,6 +255,8 @@ In the guide, `docs/plugin-system.md`: [The module graph](../plugin-system.md#th
   Comments and strings are blanked first, so neither can trip a rule or satisfy one.
 - And in the docs: a link whose file, heading or anchor isn't there, and a code fence that never closes (the records in `history/` are left as they were said);
   a card over 2,500 characters, its `paths:` aside, as Claude Code leaves them out when it loads one; a line of a topic over 160 characters, but a table's row;
+  `CLAUDE.md` over 17,000, as every request carries it (it had grown from 15,000 to 42,700 in the eleven weeks to 2026-12-20);
+  a card its map doesn't name, or a name in it with no card (the map says names and not links, whose paths were 2,500 characters of it);
   a card with no `paths:`, a path that matches no file, and a source no card's paths match, whose rules nobody who opens it would see.
 - `python3 scripts/lint.py --landing [COMMIT]` checks a commit (HEAD) about to land on main:
   that its `Session:` trailer names a record, and that the commit holds it.

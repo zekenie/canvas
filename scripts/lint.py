@@ -20,6 +20,8 @@ from urllib.parse import unquote
 
 CARD_LIMIT = 2500   # characters of a card, less its `paths:` list, which Claude Code leaves out as it loads one
 LINE_LIMIT = 160    # characters of a line of a topic's text
+GUIDE = "CLAUDE.md"
+GUIDE_LIMIT = 17000 # characters of CLAUDE.md, which every request carries
 CARDS = ".claude/rules/"
 TOPICS = "docs/topics/"
 CODE = ("Sources/", "Examples/")
@@ -314,7 +316,11 @@ def check_links(pages):
 
 def check_lengths(files):
     for file in files:
-        if file.startswith(CARDS) and file.endswith(".md"):
+        if file == GUIDE:
+            length = len(read(file))
+            if length > GUIDE_LIMIT:
+                problem(file, 1, f"{length:,} characters, over {GUIDE_LIMIT:,}, and every request carries them: move what one subsystem needs to its card or its text")
+        elif file.startswith(CARDS) and file.endswith(".md"):
             body = read(file).split("---\n", 2)[-1].strip()
             if len(body) > CARD_LIMIT:
                 problem(file, 1, f"a card of {len(body):,} characters without its paths, over {CARD_LIMIT:,}: move what isn't a rule to its text")
@@ -323,6 +329,26 @@ def check_lengths(files):
                 # A table keeps a row on one line, however long.
                 if len(line) > LINE_LIMIT and not line.lstrip().startswith("|"):
                     problem(file, number, f"a line of {len(line)} characters, over {LINE_LIMIT}: break it, so that a search prints only what it hits")
+
+
+MAPPED = re.compile(r"^- ([a-z0-9-]+): ")
+
+
+def check_map(files):
+    """The map in CLAUDE.md names each card by its file's name, a line each, and no card that isn't there."""
+    if GUIDE not in files:
+        return
+    cards = {f[len(CARDS):-len(".md")] for f in files if f.startswith(CARDS) and f.endswith(".md")}
+    lines, named = read(GUIDE).split("\n"), set()
+    start = lines.index("## Map") if "## Map" in lines else len(lines)
+    for number, line in enumerate(lines[start:], start + 1):
+        entry = MAPPED.match(line)
+        if entry:
+            named.add(entry.group(1))
+            if entry.group(1) not in cards:
+                problem(GUIDE, number, f"the map names {entry.group(1)}, and there is no {CARDS}{entry.group(1)}.md")
+    for card in sorted(cards - named):
+        problem(f"{CARDS}{card}.md", 1, f"a card the map in {GUIDE} doesn't name: add its line there, `- {card}: ` and a few words")
 
 
 def glob_pattern(glob):
@@ -404,6 +430,7 @@ def check_checkout():
     # The records keep what was said as it was said, and the tests' pages are fixtures.
     check_links([f for f in files if f.endswith(".md") and not f.startswith(("history/", "Tests/"))])
     check_lengths(files)
+    check_map(files)
     check_paths(files)
     return f"lint passed: {len(files):,} files"
 

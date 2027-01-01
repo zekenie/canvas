@@ -21,10 +21,10 @@ import TestKit
         for role in roles where role.tag != "core" {
             // **Platform**, engines (work that other modules ask for), and for the verticals **Product** (the verticals, the kinds)
             let heading = try require(map.components(separatedBy: "\n").first { $0.hasPrefix("**") && $0.lowercased().contains(role.name.lowercased() + "s ") || $0.hasPrefix("**Product**") && role.tag == "product" }, "no heading for \(role.name)")
-            let topics = map.components(separatedBy: heading + "\n")[1].components(separatedBy: "\n\n")[0].matches(of: #/- \[([^\]]+)\]\((\.claude/rules/[^)]+)\)/#)
+            let topics = map.components(separatedBy: heading + "\n")[1].components(separatedBy: "\n\n")[0].matches(of: #/(?m)^- ([a-z0-9-]+): /#)
             expect(!topics.isEmpty, "no topic under \(heading)")
             for topic in topics {
-                let paths = try text(String(topic.2)).components(separatedBy: "\n---")[0]   // the sources and tests the card is for
+                let paths = try text(".claude/rules/\(topic.1).md").components(separatedBy: "\n---")[0]   // the sources and tests the card is for
                 let modules = paths.matches(of: #/"(?:Sources|Examples)/(\w+)/#).map { String($0.1) }
                 expect(modules.contains { tags[$0] == role.tag }, "\(topic.1) is under \(role.name), and its card is for \(Set(modules).sorted().map { "\($0) (\(tags[$0] ?? "?"))" }.joined(separator: ", "))")
             }

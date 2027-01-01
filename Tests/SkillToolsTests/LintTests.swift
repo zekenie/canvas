@@ -101,6 +101,22 @@ import TestKit
             "docs/topics/kit.md:6: a code fence that never closes",
         ])
     },
+    test("CLAUDE.md: its length, a card its map doesn't name, and a name in it with no card; a line before the map, a link and a sentence are no names") {
+        let kept = [
+            "CLAUDE.md": "# App\n\n- build: not the map's\n\n## Map\n\n**Core**\n- kit: what a kit is\n- [notes](docs/notes.md): a page\n- Lines have no card: see kit.\n",
+            ".claude/rules/kit.md": "---\npaths:\n  - \"Sources/Kit/**\"\n---\n\n# Kit\n",
+            "Sources/Kit/Kit.swift": "let kit = 1\n",
+            "docs/notes.md": "# Notes\n",
+        ]
+        expectFound(try lint(kept), [])
+        var gone = kept
+        gone["CLAUDE.md"] = "# App\n\n## Map\n\n- kits: what a kit is\n" + String(repeating: "⌘ rule. ", count: 2200)
+        expectFound(try lint(gone), [
+            ".claude/rules/kit.md:1: a card the map in CLAUDE.md doesn't name",
+            "CLAUDE.md:1: 17,637 characters, over 17,000",
+            "CLAUDE.md:5: the map names kits, and there is no .claude/rules/kits.md",
+        ])
+    },
     test("a card's paths however YAML writes them, with braces too; three backticks round words on a line are no fence") {
         let kept = [
             ".claude/rules/one.md": "---\npaths: [\"Sources/One/**\", 'Tests/One{Tests,Bench}/**']\n---\n# One\n\n```canvas draw``` draws: [two](two.md).\n",

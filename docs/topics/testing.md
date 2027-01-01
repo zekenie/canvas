@@ -8,6 +8,19 @@ Related: [build](build.md), [drawing](drawing.md), [editing](editing.md), [undo]
 
 In the guide, `docs/plugin-system.md`: [Testing plugins](../plugin-system.md#testing-plugins).
 
+## Running the tests
+
+- `./test.sh` builds every module but the app (debug, `-D DEBUG`) and runs the test executables, as many at once as there are cores (`TEST_JOBS=N`),
+  the longest first, and prints each one's output whole, in order.
+  One that took long runs as several processes, each a share of its suites (TestKit's `TEST_SHARD`).
+- One that passed isn't run again while it and what it reads are as they were then; they're named at the end, and `TEST_ALL=1` runs them.
+  The script's header lists what it reads.
+- `TEST_UI_MENUS=1` adds the tests that open real (on-screen) menus, and runs the executables one at a time.
+- Run by hand, a test executable takes `TEST_TIMES=1`: each test's seconds, on standard error.
+- A time budget in a test measures the test thread's CPU time (TestKit's `threadCPUTime`), never the wall clock, which counts whatever else the machine runs.
+  That time is about half again as long with every core busy, so test.sh runs the tests that measure it after the rest,
+  as many at once as half the machine's performance cores.
+
 ## Verifying UI changes
 
 - Screen capture isn't permitted here.

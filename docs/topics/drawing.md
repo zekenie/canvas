@@ -112,6 +112,10 @@ In the guide, `docs/plugin-system.md`: [Skeletons](../plugin-system.md#skeletons
   and what an overlay draws for it goes with it where it is (`OverlayContext.opacity(of:at:)`, 1 for a marked one: Adornments' chips).
 - A picture of some of a board's shapes (`drawnShapes`) merges none, and a board preview, the minimap and a mirror draw every shape.
 - CanvasTests' `mergingTests` hold it over CanvasTesting's `MergesPlugin`, which merges what a test says, with no arrow.
+- A skeleton's constants sit beside its kind's full look's, in the module's style enum (`NoteStyle.skeletonFill`, `SubboardStyle.skeletonBorderWidth`,
+  `ReferenceStyle.skeletonFill`, `ArrowStyle.skeletonLineWidth`).
+  The core's are internal (`Style.skeletonZoom`, `Style.skeleton`, `Style.skeletonText`, `Style.drawingPad`): a plugin goes by `editor.drawsSkeletons`,
+  never the number, and one that simplifies further farther out reads `context.zoom`.
 
 ## What a frame costs
 
