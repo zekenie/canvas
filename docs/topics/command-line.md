@@ -284,6 +284,9 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   and SKILL.md's description to 1,024 characters.
   SKILL.md is read whole for any drawing, so it holds only what every drawing needs, under 24,000 bytes, and says when to read each page in `reference/`,
   where the rest goes (SkillTests hold both).
+  It opens with what makes a board good: six principles, then a piece each of two boards the owner judged good, a wedding's seating and an app's commits.
+  The two come out opposite ways on purpose, one picture and several, so neither reads as a rule about every board.
+  The page's later examples go on with the wedding.
   The skill teaches few queries, by example: an agent asks in English (`canvas query --ask`), and one that writes a query by hand
   has `canvas query-guide` (QueryCommands': the prompt `--ask` sends, `Shipped/ask-prompt.txt`, said as it is) and `canvas query-vocabulary`.
   A change to draw's language, its messages or the shipped kinds changes the skill too, and one to the query language, its words or edge types
