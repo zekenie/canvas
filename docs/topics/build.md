@@ -198,6 +198,8 @@ In the guide, `docs/plugin-system.md`: [The module graph](../plugin-system.md#th
   What it reads of each module is kept in `build/audit` and read again only for a module that changed, and a pass is kept by every input's name, size and mtime,
   so auditing what already passed costs one stat; after an edit, every check is one pass over all the modules' code (the shipped plugins' declarations are found
   in one read, and an id's uses by the pieces between quotes of each line, looked up), a few seconds.
+  A check that looks for a regex in all the code (`matching`) gives the words a hit must hold after it, and only the lines with one are tried:
+  over 67 MB of code, a regex that lists every module took seconds without them (an edit's audit 11 s, and 5 with).
   It fails on a cycle, on an edge the layers or the roles forbid, on a platform line with no role or a word that is none, or a role on any other line,
   on a module that is neither private nor a test importing a private one, `private` off the core,
   or an executable on the core that isn't private, or on the wire importing anything or the command line anything but the wire (by name: `WIRE_MODULE`,

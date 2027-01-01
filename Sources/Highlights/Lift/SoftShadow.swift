@@ -1,3 +1,4 @@
+import Accelerate
 import CoreGraphics
 import Foundation
 
@@ -110,9 +111,11 @@ final class SoftShadow {
                        shouldInterpolate: true, intent: .defaultIntent)
     }
 
-    @inline(__always)
     private static func add(_ values: UnsafeBufferPointer<Float>, from start: Int, times weight: Float, to sums: UnsafeMutableBufferPointer<Float>, from first: Int,
                             count: Int) {
-        for i in 0..<count { sums[first + i] += weight * values[start + i] }
+        assert(start >= 0 && start + count <= values.count && first >= 0 && first + count <= sums.count, "a row past the picture's")
+        guard let values = values.baseAddress, let sums = sums.baseAddress else { return }
+        var weight = weight
+        vDSP_vsma(values + start, 1, &weight, sums + first, 1, sums + first, 1, vDSP_Length(count))
     }
 }

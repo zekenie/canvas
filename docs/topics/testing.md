@@ -28,6 +28,13 @@ In the guide, `docs/plugin-system.md`: [Testing plugins](../plugin-system.md#tes
   its `bitsPerComponent` is 0) that Core Animation renders on the GPU while the window is on screen and the display awake (headless, or with the display asleep,
   it replays it on the CPU), so what a drawing change costs on screen is seen only in the app on screen,
   and a clip of many rects is the known trap (the dot grid's, some 400 ms a frame, is why it clips only into a bitmap).
+- A view as large as a window (500 points square) paints at a tenth of a pixel a point in a test
+  (`paintWindowsCoarsely`, TestKit, at `CALayer.contentsScale`'s setter).
+  Each turn of the run loop replays what changed on the CPU, a whole window at two pixels a point, and that was most of what a test with a window took.
+  So the canvas's own layer shows nothing in a test: look at what it draws with `renderBitmap`, whose bitmap has a scale of its own;
+  `cacheDisplay` takes SwiftUI's drawing from its layers, and the small ones are as they were.
+  The views draw as often as they would, and `backingScaleFactor` is the screen's.
+  The benchmarks paint in full, as they measure it (`paintsCoarsely: false`, `runTests`).
 - Drive a headless editor with `EditorHarness` (CanvasTesting), with `KeyboardPlugin()` and `SelectionPlugin()` first in its plugins when the test presses,
   drags or selects as a user does (without Selection the default tool is Hand, and without Keyboard no key does anything).
   `EditorHarness(plugins:file:)` starts on a file of boards (with `PocketsPlugin()` for a kind that owns them),

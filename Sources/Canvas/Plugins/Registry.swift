@@ -144,7 +144,8 @@ public struct Registry {
         try Self.check(contributions, installed: ids)
         pluginIDs = ids
         // Stable: contributions keep plugin order within each point.
-        all = ids.flatMap { id in contributions.filter { $0.pluginID == id } }
+        let byPlugin = Dictionary(grouping: contributions, by: \.pluginID)
+        all = ids.flatMap { byPlugin[$0] ?? [] }
         byPoint = Dictionary(grouping: all, by: \.point)
         forAnyKind = byPoint.mapValues { $0.filter { $0.target == .any } }
         forKind = byPoint.mapValues { point in
@@ -380,9 +381,11 @@ public struct Registry {
         }
         for point in Set(scoped.map(\.point)) {
             let contributions = byPoint[point] ?? []
+            let owns = Dictionary(grouping: contributions, by: \.target)
+            let rest = contributions.filter { if case .kind = $0.target { false } else { true } }
             var table: [ShapeKind: [RawContribution]] = [:]
             for kind in kinds {
-                let reaching = contributions.filter {
+                let reaching = rest.filter {
                     switch $0.target {
                     case .kind: false
                     case .any: true
@@ -390,7 +393,7 @@ public struct Registry {
                     case .adopting(let capability): picked[capability]?.contains(kind) == true
                     }
                 }
-                let own = contributions.filter { $0.target == .kind(kind) }
+                let own = owns[.kind(kind)] ?? []
                 // A kind no scope reaches, with none of its own, reads every kind's (`forAnyKind`).
                 guard !own.isEmpty || reaching.contains(where: \.target.isScoped) else { continue }
                 table[kind] = own + reaching

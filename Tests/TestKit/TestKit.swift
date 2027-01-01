@@ -171,6 +171,24 @@ public final class TestApplication: NSApplication {
     }
 }
 
+/// Has every layer as large as a window paint at a tenth of a pixel a point, whatever scale it's given. Each turn of the run loop paints
+/// again, on the processor, every view that changed, and the canvas is its whole window at the screen's two pixels a point: that was most of
+/// what the tests with a window took (the reach census, run alone, 249 s and then 29). Nobody sees an unshown window, and what a test looks at of the
+/// canvas it draws into a bitmap, at the bitmap's own scale; a small layer (a control's, a line of text's) is as it was, since `cacheDisplay`
+/// takes what SwiftUI draws from its layers. The views draw as often as they did, and a window's own scale (`backingScaleFactor`), which what
+/// they draw goes by, is as it was. At the setter, as AppKit gives the layer it paints a view into the window's scale again each time it paints.
+@MainActor
+private func paintWindowsCoarsely() {
+    let setter = #selector(setter: CALayer.contentsScale)
+    guard let method = class_getInstanceMethod(CALayer.self, setter) else { return }
+    typealias Setter = @convention(c) (CALayer, Selector, CGFloat) -> Void
+    let original = unsafeBitCast(method_getImplementation(method), to: Setter.self)
+    let coarse: @convention(block) (CALayer, CGFloat) -> Void = { layer, scale in
+        original(layer, setter, layer.bounds.width * layer.bounds.height > 250_000 ? min(scale, 0.1) : scale)
+    }
+    method_setImplementation(method, imp_implementationWithBlock(coarse))
+}
+
 /// Runs every test (TEST_FILTER=substring runs the matching ones; empty means all), prints failures
 /// with file:line, ends with "N passed, M failed" (test.sh reads it), and exits 1 if any failed.
 /// TEST_TIMES=1 writes each test's seconds to standard error ("0.123 Suite: test"). `afterEach` runs
@@ -186,14 +204,17 @@ public final class TestApplication: NSApplication {
 /// while `holdsBudgets`; test.sh keeps them for the next run's shares as TEST_WEIGHTS. TEST_BUDGETS=skip
 /// runs only the tests they don't mark so, and TEST_BUDGETS=only only those they do, each suite's in
 /// its order, before any share is dealt. A process whose measures are reports, not budgets
-/// (BenchmarkTests in a debug build) says `holdsBudgets: false`.
+/// (BenchmarkTests in a debug build) says `holdsBudgets: false`, and one that measures what painting
+/// a window costs (BenchmarkTests) `paintsCoarsely: false`.
 @MainActor
-public func runTests(_ suites: [Suite], closing: [Suite] = [], holdsBudgets: Bool = true, afterEach: @MainActor () -> Void = {}) -> Never {
+public func runTests(_ suites: [Suite], closing: [Suite] = [], holdsBudgets: Bool = true, paintsCoarsely: Bool = true,
+                     afterEach: @MainActor () -> Void = {}) -> Never {
     // The application exists before the first test, as it does in the app: what a test fires through `NSApp` (a menu item's action, an event)
     // otherwise works only if an earlier test in the process happened to make it, so it failed alone, and when another suite's order changed.
     // It's `TestApplication`, so whatever makes the application first must be this.
     _ = TestApplication.shared
     precondition(NSApp is TestApplication, "something made the application before runTests did")
+    if paintsCoarsely { paintWindowsCoarsely() }
     // Line-buffered even into a file (test.sh sends this to one), so a crash doesn't swallow what came before.
     setvbuf(stdout, nil, _IOLBF, 0)
     budgetsHeld = holdsBudgets

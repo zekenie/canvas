@@ -597,6 +597,14 @@ SCHEMA_KEYWORDS='(prefixItems|items|contains|additionalProperties|properties|pat
 strip_comments() {
     awk -v conditional=$1 '
         FNR == 1 { nested = 0; depth = 0 }
+        # A line with no comment on it is all code (most are), and only one that says #if, #endif or import needs its strings told apart.
+        !nested && !index($0, "//") && !index($0, "/*") && (!index($0, "\"") || !/#if|#endif|import/) {
+            print FILENAME ":" FNR ":" $0
+            if (/^[ \t]*#if/) depth++
+            else if (/^[ \t]*#endif/) depth--
+            else if (depth > 0 && /(^|[^A-Za-z0-9_])import([^A-Za-z0-9_]|$)/) print FILENAME ":" FNR ":" $0 > conditional
+            next
+        }
         {
             code = ""; bare = ""; quoted = 0          # bare: code without string contents
             for (i = 1; i <= length($0); i++) {
@@ -663,8 +671,13 @@ read_module() {
 
 # Prints `file:line` of a `file:line:code` line.
 at() { print -r -- "${1%%:*}:${${1#*:}%%:*}" }
-# The lines of $CODE that match an extended regex.
-matching() { grep -E -- $1 $CODE || true }
+# The lines of $CODE that match the extended regex $1. The words after it: a line that matches holds one of them, so only the lines that
+# do are tried (grep takes seconds over all the code for a regex that lists every module, and a tenth of one for a few words).
+matching() {
+    local word words=()
+    for word in "${@:2}"; do words+=(-e $word); done
+    if (( ${#words} )); then grep -F $words -- $CODE | grep -E -- $1 || true; else grep -E -- $1 $CODE || true; fi
+}
 
 audit_sources() {
     typeset -aU problems=()     # unique: two checks may report the same line
@@ -688,10 +701,10 @@ audit_sources() {
     for hit in ${(f)"$(cat -- $AUDITED/modules/${^NAMES}.conditional(N) /dev/null)"}; do
         problems+="$hit  <- an import inside #if; imports must not depend on the build"
     done
-    for hit in ${(f)"$(matching "canImport\([[:space:]]*(${(j:|:)NAMES})([^A-Za-z0-9_]|\$)")"}; do
+    for hit in ${(f)"$(matching "canImport\([[:space:]]*(${(j:|:)NAMES})([^A-Za-z0-9_]|\$)" canImport)"}; do
         problems+="$hit  <- canImport of a project module; depend on it in Package.swift instead"
     done
-    for hit in ${(f)"$(matching '@(_exported|_implementationOnly|testable)([^A-Za-z0-9_]|$)')"}; do
+    for hit in ${(f)"$(matching '@(_exported|_implementationOnly|testable)([^A-Za-z0-9_]|$)' @_exported @_implementationOnly @testable)"}; do
         problems+="$hit  <- this attribute hides or bends a dependency edge; use a plain import"
     done
 
@@ -728,7 +741,7 @@ audit_sources() {
     # with nothing behind it would be found only when the product starts.
     # (One read of the code for every such struct, then each plugin looked up among them.)
     typeset -A LISTED       # a struct's name: the files that declare it so
-    for hit in ${(f)"$(matching '^[^:]*:[0-9]+:[[:space:]]*public[[:space:]]+struct[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]*:[^{]*[^A-Za-z0-9_](ListedPlugin|OutwardPlugin)([^A-Za-z0-9_]|$)')"}; do
+    for hit in ${(f)"$(matching '^[^:]*:[0-9]+:[[:space:]]*public[[:space:]]+struct[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]*:[^{]*[^A-Za-z0-9_](ListedPlugin|OutwardPlugin)([^A-Za-z0-9_]|$)' ListedPlugin OutwardPlugin)"}; do
         [[ ${hit#*:*:} =~ 'struct[[:space:]]+([A-Za-z_][A-Za-z0-9_]*)' ]] && LISTED[$match[1]]+=" ${hit%%:*}"
     done
     for plugin in $SHIPPED_PLUGINS; do
@@ -737,7 +750,7 @@ audit_sources() {
     done
 
     SHADOWING="${(j:|:)NAMES}|${(j:|:)RESERVED_TYPE_NAMES}"
-    for hit in ${(f)"$(matching "^[^:]+:[0-9]+:[[:space:]]*(@[A-Za-z]+[[:space:]]+)*(public|open)[[:space:]]+(final[[:space:]]+)?(struct|class|enum|protocol|actor|typealias)[[:space:]]+($SHADOWING)([^A-Za-z0-9_]|\$)")"}; do
+    for hit in ${(f)"$(matching "^[^:]+:[0-9]+:[[:space:]]*(@[A-Za-z]+[[:space:]]+)*(public|open)[[:space:]]+(final[[:space:]]+)?(struct|class|enum|protocol|actor|typealias)[[:space:]]+($SHADOWING)([^A-Za-z0-9_]|\$)" public open)"}; do
         [[ $hit =~ "(struct|class|enum|protocol|actor|typealias)[[:space:]]+($SHADOWING)" ]] || continue
         [[ $match[2] == (Task|Span) ]] && what="Swift's $match[2]" || what="the module $match[2]"
         problems+="$(at $hit): a public type named $match[2] shadows $what"
@@ -784,11 +797,12 @@ audit_sources() {
     id_declaration() {  # a regex for a declaration of an id of one of the types $1 (alternatives, in a group)
         print -r -- '((let|var)[[:space:]]+id|static[[:space:]]+(let|var)[[:space:]]+[A-Za-z_][A-Za-z0-9_]*)[[:space:]]*(:[[:space:]]*('$1')[[:space:]]*(=|\{)|=[[:space:]]*('$1')\((rawValue:)?)[[:space:]]*"[^"\\]+"'
     }
-    ID_DECL=$(id_declaration 'ShapeKind|PluginID|ToolID|PropertyKey|ChannelID|EdgeTypeID')
+    ID_TYPES=(ShapeKind PluginID ToolID PropertyKey ChannelID EdgeTypeID)
+    ID_DECL=$(id_declaration ${(j:|:)ID_TYPES})
     KIND_DECL=$(id_declaration ShapeKind)
-    declarations() {  # a line `module<TAB>file:line<TAB>text` for each declaration of regex $1 in a non-test module
+    declarations() {  # a line `module<TAB>file:line<TAB>text` for each declaration of regex $1, of one of the types ${@:2}, in a non-test module
         local hit rest owner
-        for hit in ${(f)"$(matching $1)"}; do
+        for hit in ${(f)"$(matching $1 "${@:2}")"}; do
             owner=${${hit#*/}%%/*}                  # Sources/Canvas/Model/Identity.swift:3:... -> Canvas
             [[ $LAYER[$owner] == test* ]] && continue
             rest=${hit#*:*:}
@@ -799,7 +813,7 @@ audit_sources() {
         done
     }
     typeset -A ID_OWNERS
-    for decl in ${(f)"$(declarations $ID_DECL)"}; do
+    for decl in ${(f)"$(declarations $ID_DECL $ID_TYPES)"}; do
         fields=("${(@ps:\t:)decl}")
         id=${${fields[3]%\"}##*\"}
         (( ${ORDINARY_IDS[(Ie)$id]} )) || ID_OWNERS[$id]+=" $fields[1]"
@@ -810,7 +824,7 @@ audit_sources() {
     if (( ${#ID_OWNERS} )); then
         for id in ${(k)ID_OWNERS}; do print -r -- "id"$'\t'"$id"$'\t'"$ID_OWNERS[$id]"; done > $AUDIT/owners
         for name in $NAMES; do print -r -- "sees $name ${VISIBLE[$name]:-}"; done >> $AUDIT/owners
-        problems+=(${(f)"$(cat -- $AUDITED/modules/${^${NAMES:|FORMAT_TESTS}}.uses | awk -v owners=$AUDIT/owners -v q="'" '
+        problems+=(${(f)"$(cat -- $AUDITED/modules/${^${NAMES:|FORMAT_TESTS}}.uses | grep -F '"' | awk -v owners=$AUDIT/owners -v q="'" '
             BEGIN {
                 while ((getline line < owners) > 0) {
                     if (substr(line, 1, 3) == "id\t") { split(line, f, "\t"); owned[f[2]] = f[3] }
@@ -838,7 +852,7 @@ audit_sources() {
     # ShapeKind (and nothing imports it: no layer but test may). The scan reads the form above, so a
     # declaration in another form (a typealias, a macro) would be missed, which fails safe.
     typeset -A KIND_AT
-    for decl in ${(f)"$(declarations $KIND_DECL)"}; do
+    for decl in ${(f)"$(declarations $KIND_DECL ShapeKind)"}; do
         fields=("${(@ps:\t:)decl}"); : ${KIND_AT[$fields[1]]:=$fields[2]: ${${fields[3]%\"}##*\"}}
     done
     for name in $NAMES; do
@@ -851,7 +865,7 @@ audit_sources() {
     # ships whole, its plugins that reach outside the process (the network, the user's pasteboard) as
     # the product has them, is `@_spi(Product)`: the app's and its extension's alone, so a test can't
     # get the real model or the user's pasteboard by leaving an argument out.
-    for hit in ${(f)"$(matching '@_spi[[:space:]]*\(')"}; do
+    for hit in ${(f)"$(matching '@_spi[[:space:]]*\(' @_spi)"}; do
         user=${${hit#*/}%%/*}
         if [[ $hit =~ '@_spi[[:space:]]*\([[:space:]]*Product[[:space:]]*\)' ]]; then
             { [[ $LAYER[$user] == core ]] && (( ! ${+PRIVATE[$user]} )) } || [[ $user == $APP_MODULE ]] || carried $user ||

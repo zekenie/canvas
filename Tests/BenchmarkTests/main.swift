@@ -5,4 +5,4 @@ let suites = [benchmarks, sidebarBenchmarks, queryBenchmarks, frameBenchmarks, s
 let pick = ProcessInfo.processInfo.environment["BENCH_SUITE"].flatMap { Int($0) }
 // Scaling's suite comes last, after whatever ran (in every share of a run test.sh splits, over that
 // share's lines: each benchmark reports every size in one test), and each test starts outside any size.
-runTests(pick.map { [suites[$0]] } ?? suites, closing: [scalingBenchmarks], holdsBudgets: holdsToBudgets, afterEach: { Scaling.currentSize = nil })
+runTests(pick.map { [suites[$0]] } ?? suites, closing: [scalingBenchmarks], holdsBudgets: holdsToBudgets, paintsCoarsely: false, afterEach: { Scaling.currentSize = nil })
