@@ -353,7 +353,8 @@ public struct ShapeRegistrar<Definition: ShapeDefinition> {
     }
 
     /// What makes a shape of a kind that has no tool: nothing in the toolbar or the Insert menu, but ⇧↩ beside one of
-    /// its kind puts one down (`editor.insertBeside`), and `canvas draw` makes them (`registry.placement(for:)`).
+    /// its kind puts one down (`editor.insertBeside`), and `canvas draw` makes them (`registry.placement(for:)`), which alone does for a
+    /// placement that is `onlyByPrograms()`.
     /// A kit switches it, as it does a tool. A kind with a tool that places it says what makes one there (`making:`).
     public mutating func placedWithoutTool(_ placement: Placement) {
         contribute(placement, to: CorePoints.Placements.self)
@@ -518,6 +519,8 @@ public struct Placement {
     /// (`registrar.placementFit`); a tool keeps its kind. False unless `openingKind()` says so, and kept
     /// by `mapping`, `sized` and `setting`.
     public private(set) var kindIsOpen = false
+    /// Whether only a program makes one (`canvas draw`), and no person's key or command does (`onlyByPrograms()`). Kept as `kindIsOpen` is.
+    public private(set) var isOnlyByPrograms = false
     let completion: Completion
     let make: @MainActor (CGRect) -> AnyShapeRecord
 
@@ -578,10 +581,19 @@ public struct Placement {
         return open
     }
 
-    /// This placement with what `other` says beyond what it makes (`kindIsOpen`).
+    /// The same placement, for programs alone: `canvas draw` makes what it makes (`registry.placement(for:)`), and nothing a person does puts
+    /// one down (`registry.placementByHand(for:)` is nil, and ⇧↩ beside one makes what it makes beside a kind nothing places). For a kind
+    /// whose shape is nothing until it's said which thing it is, with nowhere for a person to say so (a calendar's day).
+    public func onlyByPrograms() -> Placement {
+        var programs = self
+        programs.isOnlyByPrograms = true
+        return programs
+    }
+
+    /// This placement with what `other` says beyond what it makes (`kindIsOpen`, `isOnlyByPrograms`).
     private func keeping(_ other: Placement) -> Placement {
         var kept = self
-        kept.kindIsOpen = other.kindIsOpen
+        (kept.kindIsOpen, kept.isOnlyByPrograms) = (other.kindIsOpen, other.isOnlyByPrograms)
         return kept
     }
 

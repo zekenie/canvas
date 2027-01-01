@@ -22,6 +22,7 @@ extension Drawing {
     /// Places every shape the script moves (`place(without:)`), the stand-ins that go with them out of their way; and where that can't
     /// be done for another in the way, again with all the board's out of the way, each that something then lands on landed elsewhere.
     mutating func place() throws(DrawError) {
+        placeByValues()
         // A card nobody asked for goes where its edge says only where there's room: no script is refused for one, or has one pushed
         // elsewhere, so it's its name instead, and the rest is placed again.
         let before = self

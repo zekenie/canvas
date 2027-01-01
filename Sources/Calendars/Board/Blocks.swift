@@ -111,7 +111,7 @@ extension CalendarBoard {
     /// Whether a shape is a block of a day that isn't over, in a file that follows the calendar, and may be changed.
     private func isBlock(_ id: ShapeID, from first: CivilDay? = nil) -> Bool {
         guard let editor, isFollowing, let record = editor.file.record(id), record[SlotProperty.self] != nil, let board = editor.file.board(containing: id),
-              let day = day(of: board), first.map({ day >= $0 }) ?? true else { return false }
+              keeps(board), let day = day(of: board), first.map({ day >= $0 }) ?? true else { return false }
         return !editor.isReadOnly(id)
     }
 
@@ -151,7 +151,8 @@ extension CalendarBoard {
 
     private struct Clearing: Hashable {}
 
-    /// Has what a step leaves with no time, off the hours, say it's on no calendar, and a copy that it never was, in that step.
+    /// Has what a step leaves with no time, off the hours, or on a day that isn't the calendar's, say it's on no calendar, and a copy that it
+    /// never was, in that step.
     func clear(after changes: ChangeSet) {
         guard let editor, span.first != nil, !changes.fromOutside, !changes.restoredStep, !changes.replacedDocument else { return }
         for ids in [changes.edited, changes.elsewhere] { book.left.formUnion(ids.filter(isLeft)) }
@@ -168,7 +169,7 @@ extension CalendarBoard {
     }
 
     private func isLeft(_ id: ShapeID) -> Bool {
-        guard let record = editor?.file.record(id) else { return false }
-        return record[OnCalendarProperty.self] != nil && record.onCalendar == nil
+        guard let file = editor?.file, let record = file.record(id), record[OnCalendarProperty.self] != nil else { return false }
+        return record.onCalendar == nil || !(file.board(containing: id).map(keeps) ?? false)
     }
 }

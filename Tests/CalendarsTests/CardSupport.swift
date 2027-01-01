@@ -13,6 +13,7 @@ import Find
 import Keyboard
 import Mentions
 import Moving
+import Queries
 import Scheduling
 import Selection
 import SlashCommands
@@ -88,7 +89,7 @@ final class CalendarDesk {
 @MainActor func kitPlugins(_ hub: CalendarHub, _ facts: CalendarFacts? = nil) -> [any CanvasPlugin] {
     [KeyboardPlugin(), SelectionPlugin(), TopologyPlugin(), FixturesPlugin(), DrawPlugin(), AdornmentsPlugin(), DetailPanelPlugin(), ContextMenusPlugin(), SlashCommandsPlugin(),
      TableOfContentsPlugin(), FindPlugin(), ValidationPlugin(), TitlesPlugin(), TitleNamesPlugin(), TitleFindPlugin(), MentionsPlugin(), PortsPlugin(),
-     BoardsPlugin(), MovingPlugin(), PathValidationPlugin(), SchedulingPlugin(), CalendarPlugin(hub: hub), facts.map { CalendarCardsPlugin(facts: $0) } ?? CalendarCardsPlugin()]
+     BoardsPlugin(), MovingPlugin(), PathValidationPlugin(), SchedulingPlugin(), QueriesPlugin(), CalendarPlugin(hub: hub), facts.map { CalendarCardsPlugin(facts: $0) } ?? CalendarCardsPlugin()]
 }
 
 /// A box can be planned for an hour, as a note can in the app.

@@ -267,7 +267,8 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   Insert beside (`CanvasCommand.insertBeside`, the core's, first in Insert, `.whenIdle`, `runs` `editor.insertBeside(shapes)`):
   the placing tool of the one kind the shapes are (`registry.placingTool(for:)`, the first tool that places it),
   if the file has it on and the board takes it (`canInsert`: a kind of a kit that is off here is passed over),
-  else what the kind gives without a tool (`placedWithoutTool`, [plugins and kinds](plugins-and-kinds.md); `toolBeside` answers nil for it),
+  else what the kind gives without a tool (`placedWithoutTool`, [plugins and kinds](plugins-and-kinds.md), unless only programs make it;
+  `toolBeside` answers nil for it),
   else the tool a plugin claimed (`registrar.insertsBesideByDefault(tool)`, `CorePoints.InsertBesideByDefault`, at most one claim, which must place a shape,
   the report's `insert beside by default tool`: StickyNotes' Note, so nothing selected, an arrow, which no tool places, or mixed kinds still make a note); nil,
   and the command dimmed and its key passing, with neither.

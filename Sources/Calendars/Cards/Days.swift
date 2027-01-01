@@ -2,10 +2,13 @@ import Adornments
 import AppKit
 import Boards
 import Canvas
+import CanvasRPC
 import Connections
 import DetailPanel
 import Mentions
 import Palette
+import Queries
+import Selection
 import SwiftUI
 import TableOfContents
 import Titles
@@ -49,33 +52,45 @@ extension DayTab: DetailTab {
 }
 
 extension PluginRegistrar {
-    /// The kind: its look, its name, its panel. The calendar makes a file's days, and nothing else makes one.
+    /// The kind: its look, its name, its panel. The calendar makes a file's days, and `canvas draw` one on any board, by its date: a person
+    /// has nowhere to say which day it is.
     mutating func days(_ facts: CalendarFacts) {
         service { CalendarCards(editor: $0, facts: facts) }
         shape(DayDefinition()) { day in
             day.label("Day", systemImage: CalendarStyle.daySymbol)
-            day.title(contents: false, coverSurface: CalendarStyle.dayFill) { $0.props.day.map(DayWords.day) }
+            day.placedWithoutTool(day.placement(size: WeekLayout.day, minimumSize: DayDrawing.least) { DayCard() }.onlyByPrograms())
+            day.resizable(minimumSize: DayDrawing.least)
+            day.title(writtenTo: DayCard.dayProperty, contents: false, coverSurface: CalendarStyle.dayFill) { $0.props.day.map(DayWords.day) }
             day.opensBoard(placeholder: "Day", systemImage: CalendarStyle.daySymbol)
             day.mentionable(following: .opens)
             day.joinsAnything()
             day.contentsRow { day, _ in ContentsLabel(day.props.day.map(DayWords.day) ?? "", placeholder: "Day", systemImage: CalendarStyle.daySymbol) }
             day.details(header: { $day in DetailHeader(day.day.map(DayWords.day) ?? "Day") }) {
                 DetailSection(in: DayTab.self, when: { $0.day != nil }) { $day in
-                    if let cards = $day.service(CalendarCards.self), let day = day.day { DayMeetings(cards: cards, day: day) }
+                    if let cards = $day.service(CalendarCards.self), let date = day.day {
+                        if $day.shapeID == CalendarID.day(date) { DayMeetings(cards: cards, day: date) } else { DayPlans(cards: cards, day: $day.shapeID) }
+                    }
                 }
                 .named("Day")
                 .enabledWhileReadOnly()
             }
             day.accessibility { day, editor in
                 guard let date = day.props.day, let cards = editor.service(CalendarCards.self) else { return nil }
-                let count = cards.face(of: day).blocks.count { $0.isMeeting && $0.tone != .off }
+                let blocks = cards.face(of: day).blocks, count = blocks.count { $0.isMeeting && $0.tone != .off }
+                // One drawn has no meetings to have none of.
+                let said = day.id == CalendarID.day(date) ? count == 0 ? "no meetings" : count == 1 ? "1 meeting" : "\(count) meetings"
+                    : blocks.isEmpty ? "nothing planned" : "\(blocks.count) planned"
                 let state: String? = switch cards.state(of: date) {
                 case .today: "today"
                 case .past: "over"
                 case .ahead: nil
                 }
-                return AccessibleTraits(labelParts: [count == 0 ? "no meetings" : count == 1 ? "1 meeting" : "\(count) meetings"], states: [state].compactMap { $0 })
+                return AccessibleTraits(labelParts: [said], states: [state].compactMap { $0 })
             }
+        }
+        // Its day, which the card keeps, as a date to formulas and queries: `parent.day - 30`, `[day>="2027-06-14"]`.
+        liveValues(of: DayCard.kind, from: "Calendar", [LiveValue(DayCard.dayProperty, .date, "which day it is", isKept: true)], prepare: { _ in true }) { card, _ in
+            LiveReading(card.typed(as: DayCard.self)?.props.day.map { [DayCard.dayProperty: .string($0.text)] } ?? [:])
         }
         forShapes(adopting: ShapeCapability("of kind \(DayCard.kind)") { $0.kind == DayCard.kind }) { days in
             days.titlePillLook { record, _, context in
@@ -107,6 +122,28 @@ struct DayMeetings: View {
                     let face = cards.face(of: meeting)
                     DetailShapeRow(symbol: CalendarStyle.meetingSymbol, tint: NSColor(face.color), name: face.title, lines: [face.line], dimmed: face.tone != .ahead)
                         .detailRowAccessibility(label: ([face.title] + cards.spoken(meeting)).joined(separator: ", "), activate: item.activate)
+                }
+            }
+        }
+    }
+}
+
+/// What is planned on a day somebody drew, in its panel, as a calendar's day has its meetings.
+struct DayPlans: View {
+    let cards: CalendarCards
+    let day: ShapeID
+
+    var body: some View {
+        let _ = cards.observe()
+        let plans = cards.planned(on: day)
+        if plans.isEmpty {
+            Text("Nothing planned").foregroundStyle(.secondary)
+        } else {
+            DetailRowList(plans.map { plan in DetailRowItem(id: plan.id, height: DetailRowItem<ShapeID>.height(captionLines: 1)) { cards.go(to: plan.id) } },
+                          label: "Planned") { item in
+                if let plan = plans.first(where: { $0.id == item.id }) {
+                    DetailShapeRow(symbol: plan.symbol ?? CalendarStyle.daySymbol, tint: plan.tint, name: plan.name, lines: [plan.times])
+                        .detailRowAccessibility(label: "\(plan.name), \(plan.times)", activate: item.activate)
                 }
             }
         }

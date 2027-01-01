@@ -308,6 +308,7 @@ let ships = [
     "Engineering.EngineeringTypesPlugin",
     // A shape planned for a time of a day: before the kinds that can be, and what draws a day.
     "Scheduling.SchedulingPlugin",
+    "Scheduling.SchedulingDrawPlugin",
     "Scheduling.SchedulingBlocksPlugin",
     "Scheduling.SchedulingKeysPlugin",
     "Scheduling.SchedulingCommandsPlugin",
@@ -515,7 +516,7 @@ let package = Package(
         .target(name: "Titles", dependencies: ["Adornments", "Canvas", "DetailPanel", "Draw", "Find", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TextEditing"]),  // layer: platform trait
         .target(name: "Locking", dependencies: ["Adornments", "Canvas", "ContextMenus", "FullPage", "Keyboard", "SlashCommands", "TableOfContents"]), // layer: platform trait
         // Scheduling: a slot of a day's hours, which a kind opts in to having and a plugin that draws a day says the place of.
-        .target(name: "Scheduling", dependencies: ["Canvas", "CanvasRPC", "DetailPanel", "Geometry", "Selection", "SlashCommands"]), // layer: platform trait
+        .target(name: "Scheduling", dependencies: ["Canvas", "CanvasRPC", "DetailPanel", "Draw", "Geometry", "Selection", "SlashCommands"]), // layer: platform trait
         .target(name: "Grouping", dependencies: ["Canvas", "ContextMenus", "Draw", "Keyboard", "Queries", "Selection"]), // layer: platform trait
         .target(name: "Connections", dependencies: ["Adornments", "Canvas", "CanvasRPC", "ContextMenus", "Draw", "Geometry", "Keyboard", "Mentions", "Selection", "TextEditing", "Topology"]), // layer: platform trait
         .target(name: "Mentions", dependencies: ["Boards", "Canvas", "CanvasRPC", "Chrome", "ContextMenus", "DetailPanel", "Draw", "Find", "FuzzyMatching", "Keyboard", "Neighbors", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology", "Validation"]), // layer: platform trait
@@ -589,7 +590,7 @@ let package = Package(
         // Prompts: a skill (a SKILL.md and its files) as a region of the board, its pages read and written there, and prompts that try it.
         .target(name: "Prompts", dependencies: ["Adornments", "Canvas", "CanvasRPC", "Connections", "ContextMenus", "DetailPanel", "Find", "FormulaWords", "Formulas", "FullPage", "Geometry", "Keyboard", "LanguageModels", "Mentions", "Neighbors", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology", "Types"]), // layer: product
         // Calendars: days and their meetings as cards that stay where the person's calendar has them, each with a board of its own.
-        .target(name: "Calendars", dependencies: ["Adornments", "Boards", "Canvas", "CanvasRPC", "Chrome", "Connections", "ContextMenus", "DetailPanel", "Find", "Geometry", "Keyboard", "Mentions", "Moving", "Palette", "Publishing", "Scheduling", "Selection", "SlashCommands", "TableOfContents", "Titles"]), // layer: product
+        .target(name: "Calendars", dependencies: ["Adornments", "Boards", "Canvas", "CanvasRPC", "Chrome", "Connections", "ContextMenus", "DetailPanel", "Find", "Geometry", "Keyboard", "Mentions", "Moving", "Palette", "Publishing", "Queries", "Scheduling", "Selection", "SlashCommands", "TableOfContents", "Titles"]), // layer: product
 
         .target(name: "TestKit", dependencies: [], path: "Tests/TestKit"),                                        // layer: testsupport
         .target(name: "CanvasTesting", dependencies: ["Canvas", "CanvasRPC", "Geometry", "TestKit"], path: "Tests/CanvasTesting"), // layer: testsupport
@@ -675,7 +676,7 @@ let package = Package(
         .executableTarget(name: "EngineeringTests", dependencies: ["Adornments", "Canvas", "CanvasRPC", "CanvasTesting", "CanvasUI", "Clipboard", "Connections", "ContextMenus", "DetailPanel", "Draw", "DrawScript", "Engineering", "Find", "FullPage", "Geometry", "Keyboard", "LineRows", "Mentions", "Neighbors", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TestKit", "TextEditing", "Titles", "Topology", "Transform", "Types"], path: "Tests/EngineeringTests"), // layer: test
         .executableTarget(name: "GitHubTests", dependencies: ["Adornments", "Automation", "Boards", "Canvas", "CanvasRPC", "CanvasTesting", "CanvasUI", "Clipboard", "Connections", "ContextMenus", "DetailPanel", "Draw", "Drawings", "Find", "Geometry", "GitHub", "Keyboard", "Mentions", "Queries", "Scheduling", "Selection", "SlashCommands", "TableOfContents", "TestKit", "TextEditing", "Titles", "Topology"], path: "Tests/GitHubTests"), // layer: test
         .executableTarget(name: "PromptsTests", dependencies: ["Adornments", "Canvas", "CanvasRPC", "CanvasTesting", "CanvasUI", "Connections", "ContextMenus", "DetailPanel", "Draw", "Find", "FormulaWords", "Formulas", "FullPage", "Geometry", "Keyboard", "LanguageModels", "Mentions", "Prompts", "ProseMaps", "Queries", "Selection", "SlashCommands", "TableOfContents", "TestKit", "TextEditing", "Titles", "Topology", "Types"], path: "Tests/PromptsTests"), // layer: test
-        .executableTarget(name: "CalendarsTests", dependencies: ["Adornments", "Boards", "Calendars", "Canvas", "CanvasTesting", "CanvasUI", "Connections", "ContextMenus", "DetailPanel", "Draw", "Find", "Geometry", "Keyboard", "Mentions", "Moving", "Publishing", "Scheduling", "Selection", "SlashCommands", "TableOfContents", "TestKit", "Titles", "Topology", "Validation"], path: "Tests/CalendarsTests"), // layer: test
+        .executableTarget(name: "CalendarsTests", dependencies: ["Adornments", "Boards", "Calendars", "Canvas", "CanvasTesting", "CanvasUI", "Connections", "ContextMenus", "DetailPanel", "Draw", "Find", "Geometry", "Keyboard", "Mentions", "Moving", "Publishing", "Queries", "Scheduling", "Selection", "SlashCommands", "TableOfContents", "TestKit", "Titles", "Topology", "Validation"], path: "Tests/CalendarsTests"), // layer: test
         .executableTarget(name: "SchedulingTests", dependencies: ["Canvas", "CanvasTesting", "DetailPanel", "Geometry", "Keyboard", "Scheduling", "Selection", "SlashCommands", "TestKit"], path: "Tests/SchedulingTests"), // layer: test
         .executableTarget(name: "ExamplesTests", dependencies: ["Adornments", "Arrows", "Canvas", "CanvasTesting", "Colors", "ContextMenus", "Keyboard", "LanguageRules", "Mentions", "Reordering", "Selection", "SlashCommands", "TableOfContents", "TestKit", "Titles", "Topology", "Types"], path: "Tests/ExamplesTests"), // layer: test
         // The skills' tools where no app is needed: the canvas-digest tool's unit tests under jsc and the canvas-ingest tests that start no app.

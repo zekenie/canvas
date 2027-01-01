@@ -98,6 +98,8 @@ struct ShapeItem {
     /// Where its room's top-left goes exactly, when a program's run says (`DrawOptions.places`): placed there, never solved,
     /// pushed or pushing, and put down in or out of the containers it lands on as any shape is.
     var exact: CGPoint?
+    /// Whether that is for a value of its own (a time: `Drawing.placeByValues`), so what the layout places keeps clear of it.
+    var isPutByValue = false
     /// For a stand-in whose edge says nothing of where it goes: what it is joined from, which says where it lands (`Drawing.landPills`).
     var joined: Joined?
     /// For a stand-in of the board: where it stays, or goes along with its shape, as it shows what it stands for now. Shown another
@@ -1347,13 +1349,15 @@ struct Drawing {
                 throw DrawError(statement, .untitlable, "\(indefinite(item.kind)) can't be given a title, so \(subject) can't be renamed",
                                 hint: "leave \(LanguageKey.title.rawValue): out")
             }
-            if new != item.title {
-                try claim(new, for: existing, statement, subject: subject)
-                items[index].rename = new
-                settings[property] = .string(new)
+            // What it is called then, which needn't be what's written (a day's date): the name it can't share.
+            let name = naming.flatMap { naming in isOneOnBoard(item.kind) ? Self.called(new, by: item.kind, naming, in: registry) : nil } ?? new
+            if name != item.title {
+                try claim(name, for: existing, statement, subject: subject)
+                items[index].rename = name
             }
+            if new != item.title { settings[property] = .string(new) }
         } else if item.existing == nil, let title = item.title, let property = vocabulary.namingProperty {
-            settings[property] = .string(title)
+            settings[property] = .string(shape.given ?? title)
         }
 
         // Its attributes, its own and its styles'. One that writes part of a property is written last, over what the others make of it.

@@ -49,7 +49,7 @@ public struct HoursFurniture: Equatable {
 /// The time now on today's board: nil on any other, and outside the hours drawn.
 @MainActor
 func nowMinute(in editor: CanvasEditor, hours: Hours) -> Int? {
-    guard let calendar = editor.calendar, calendar.isFollowing, calendar.day(of: editor.board) == calendar.today else { return nil }
+    guard let calendar = editor.calendar, calendar.day(of: editor.board) == calendar.today, calendar.isFollowing || !calendar.keeps(editor.board) else { return nil }
     let minute = calendar.minute
     return (hours.shown.lowerBound * 60...hours.shown.upperBound * 60).contains(minute) ? minute : nil
 }

@@ -47,6 +47,9 @@ public struct ShapeStatement: Sendable, Equatable {
     /// names a shape the file already has, or a path (`"Payments" > "Checkout"`) that names the shape of that title in that
     /// container, restating it or making it there; nil for an untitled shape.
     public var name: ShapeName?
+    /// The name a script wrote where `name` is what the shape's kind calls one given it, which the caller sets once it knows (a
+    /// calendar's day, written `2027-06-13` and called `Sun 13 Jun`): what the shape is made with. Nil where the two are one.
+    public var given: String?
     /// `size:`, from the statement or a style: both sides, or a width alone.
     public var size: Size?
     /// `gap:`, from the statement or a style.

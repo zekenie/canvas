@@ -7,14 +7,15 @@ import DrawScript
 // leaves it) are filed once a run, in paint order, in DrawScript's `ObstacleGrid`, which knows
 // boxes only, so the solver's question (what's near this box?) costs what's near the box, however
 // big the board is, and each answer is kept for the run. What the index adds is each obstacle's
-// shape, for the checks and messages that need to say which one it is.
+// shape, for the checks and messages that need to say which one it is. With them are the new shapes a
+// value of theirs places (`ShapeItem.isPutByValue`), which the layout has no say in.
 
 /// The board's obstacles, for one run.
 @MainActor
 final class ObstacleIndex {
     struct Entry {
         let record: AnyShapeRecord
-        /// Its place in the document: what the layout calls it.
+        /// Its place in the document: what the layout calls it. A new shape's is past the last of those.
         let id: Int
         let rect: CGRect
         /// Whether a shape may be put down on it (`Registry.isRegion`).
@@ -26,14 +27,15 @@ final class ObstacleIndex {
     private let grid: ObstacleGrid
 
     /// `shapes` in paint order; those `excluded` aren't obstacles, and those `resized` are at the
-    /// size given.
+    /// size given. `new` are the run's own, above them.
     init(_ shapes: [AnyShapeRecord], document: CanvasDocument, context: ShapeContext, excluding excluded: Set<ShapeID>,
-         resized: [ShapeID: CGRect]) {
+         resized: [ShapeID: CGRect], and new: [Entry] = []) {
         var entries: [Entry] = []
         for record in shapes where !excluded.contains(record.id) {
             guard let rect = resized[record.id] ?? context.solidBounds(of: record.id), let id = document.index(of: record.id) else { continue }
             entries.append(Entry(record: record, id: id, rect: rect, isRegion: context.registry.isRegion(record)))
         }
+        entries += new
         self.entries = entries
         grid = ObstacleGrid(entries.map { LayoutProblem.Obstacle(id: $0.id, rect: $0.rect, isRegion: $0.isRegion) })
     }

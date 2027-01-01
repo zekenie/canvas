@@ -81,13 +81,15 @@ extension CalendarSpanProperty: FileProperty {
     public static var defaultValue: CalendarSpan { CalendarSpan(first: nil, count: 0) }
 }
 
-/// A day, as a card on the board of a file of several, that opens to its hours.
+/// A day, as a card that opens to its hours: one of a file of several days, which the calendar keeps (`CalendarID.keeps`), or one an agent
+/// drew on any board, for a plan of its own, which follows no calendar.
 public struct DayCard: BoxShapeProps {
     public static let kind: ShapeKind = "calendar-day"
     public static let properties = Properties<DayCard>(title: "Day") {
         Property("frame", \.frame).required()
-        Property("day", \.day).readOnly().description("Which day.")
+        Property("day", \.day).description("Which day, as 2026-12-28.")
     }
+    static let dayProperty = "day"
     public var frame: CGRect
     public var day: CivilDay?
 

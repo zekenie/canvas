@@ -6,6 +6,8 @@ import Scheduling
 /// A day's card, drawn: its hours in miniature with what's at them, and beside those, small, what else is on its board.
 @MainActor
 enum DayDrawing {
+    /// The smallest a day is drawn, and resized to.
+    static let least = CGSize(width: 96, height: 96)
     static let inset: CGFloat = 8
     static let bar: CGFloat = 17
     static let gap: CGFloat = 2

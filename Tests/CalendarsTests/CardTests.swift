@@ -206,7 +206,7 @@ private let people = [
         expect(h.editor.registry.titleIsDerived(MeetingCard.kind))
     },
     test("nothing makes one: no tool, no kind that turns into one, no line of canvas draw") {
-        let h = try CalendarDesk().harness(), kinds = [MeetingCard.kind, MeetingDetails.kind, DayCard.kind]
+        let h = try CalendarDesk().harness(), kinds = [MeetingCard.kind, MeetingDetails.kind]
         for kind in kinds {
             expectEqual(h.editor.registry.placement(for: kind) == nil, true, "\(kind)")
             var refused = false

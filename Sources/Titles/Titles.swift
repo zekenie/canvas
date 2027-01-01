@@ -354,9 +354,9 @@ extension ShapeRegistrar {
     /// A title that says which thing in the world the shape stands for, a pull request on GitHub say: read by `make` from a property of the
     /// kind's own, `writtenTo`, which a script's title is written to (`TitleNames`). A script that says it again, wherever, says that same
     /// shape on its board, whatever its case; with `keepsCase`, only letter for letter, for a kind to which another case is another thing.
-    public mutating func title(writtenTo property: String, keepsCase: Bool = false, symbolInPill: Bool = false, contents: Bool = true, bars: Bool = false,
-                               _ make: @escaping @MainActor (ShapeRecord<Definition.Props>) -> String?) {
-        title(pill: true, symbolInPill: symbolInPill, placeholderInPill: nil, contents: contents, isDerived: true, coverSurface: nil, bars: bars,
+    public mutating func title(writtenTo property: String, keepsCase: Bool = false, symbolInPill: Bool = false, contents: Bool = true,
+                               coverSurface: NSColor? = nil, bars: Bool = false, _ make: @escaping @MainActor (ShapeRecord<Definition.Props>) -> String?) {
+        title(pill: true, symbolInPill: symbolInPill, placeholderInPill: nil, contents: contents, isDerived: true, coverSurface: coverSurface, bars: bars,
               writtenTo: property, keepsCase: keepsCase, make)
     }
 

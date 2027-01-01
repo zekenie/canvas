@@ -359,8 +359,8 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
                 }
             }
             let examples = try skillExamples(in: file)
-            // reference/kinds.md is written from canvas kinds; calendars.md needs a person's calendar, and showing.md's commands draw nothing.
-            let withoutExamples = ["kinds.md", "calendars.md", "showing.md"]
+            // reference/kinds.md is written from canvas kinds, and showing.md's commands draw nothing.
+            let withoutExamples = ["kinds.md", "showing.md"]
             expect(!examples.isEmpty || withoutExamples.contains((file as NSString).lastPathComponent), "\(file) has examples")
             for written in examples {
                 ran += 1

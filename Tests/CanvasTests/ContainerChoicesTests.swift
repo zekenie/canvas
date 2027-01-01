@@ -253,6 +253,16 @@ private let keeping = Contributor(id: "keeping") { r in
         picked.shapes = []
         expect(!h.editor.canInsertBeside([]), "nothing to be beside, and no claim")
     },
+    test("a placement only programs make is what makes one for canvas draw, and no key or command of a person's does") {
+        let h = try harness([Contributor(id: "programs") { r in
+            r.shape(LeafDefinition()) { leaf in leaf.placedWithoutTool(leaf.placement(size: CGSize(width: 40, height: 40)) { Leaf() }.onlyByPrograms()) }
+        }])
+        let a = h.add(Leaf(frame: CGRect(x: 0, y: 0, width: 40, height: 40)))
+        expectEqual(h.editor.registry.placement(for: Leaf.kind)?.kind, Leaf.kind)
+        expectEqual(h.editor.registry.placement(for: Leaf.kind)?.sized(CGSize(width: 9, height: 9)).isOnlyByPrograms, true)
+        expect(h.editor.registry.placementByHand(for: Leaf.kind) == nil)
+        expect(!h.editor.canInsertBeside([a]))
+    },
     test("a kit switches a placement with no tool, and one is refused for a kind a tool places") {
         let kitted = Contributor(id: "kitted") { r in
             r.join(Workshop.self)

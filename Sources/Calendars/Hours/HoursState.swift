@@ -25,12 +25,12 @@ final class DayHoursState {
         record[SlotProperty.self] ?? record.typed(as: MeetingCard.self)?.props.when?.slot
     }
 
-    /// Nothing to keep in a file of no days, which most are.
-    private var hasDays: Bool { editor?.file[CalendarSpanProperty.self].first != nil }
+    /// Nothing to keep of a board that isn't a day's, which most aren't.
+    private var isDay: Bool { editor.map { $0.calendar?.day(of: $0.board) != nil } ?? false }
 
     private func read() {
         slots = [:]
-        for record in hasDays ? editor.map({ Array($0.document.shapes) }) ?? [] : [] { slots[record.id] = Self.slot(of: record) }
+        if let editor, isDay { for record in editor.document.shapes { slots[record.id] = Self.slot(of: record) } }
         shown = DayLayout.hours(of: Array(slots.values))
     }
 }
@@ -41,8 +41,9 @@ extension DayHoursState: EditorService {
             revision += 1
             return read()
         }
-        if changes.replacedDocument { return read() }
-        guard hasDays else { return }
+        // The card the board shown is of is on another.
+        if changes.replacedDocument || editor.board.owner.map(changes.elsewhere.contains) ?? false { return read() }
+        guard isDay else { return }
         var touched = false
         for id in changes.removed where slots.removeValue(forKey: id) != nil { touched = true }
         for id in changes.edited {
@@ -78,6 +79,6 @@ extension CanvasEditor {
     /// Whether the board is one of the file's days, or its root, while the calendar is refused it.
     var showsAccessNotice: Bool {
         guard let calendar, calendar.isRefused else { return false }
-        return board.isRoot || calendar.day(of: board) != nil
+        return board.isRoot || calendar.keeps(board)
     }
 }

@@ -5,4 +5,5 @@ runTests([
     factsTests, fileTests, pretendFileTests, hubTests, boardTests, meetingCardTests, dayCardTests,
     meetingPanelTests, meetingDetailsTests, hoursTests, todayTests, noticeTests, paneTests,
     blockPlanTests, blockPlanRandomTests, blockTests, calendarFileWriteTests, putOnTests,
+    drawnDayTests,
 ])

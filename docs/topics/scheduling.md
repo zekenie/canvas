@@ -9,7 +9,8 @@ Related: [keyboard](keyboard.md), [slash commands](slash-commands.md), [detail p
 ## Architecture
 
 - **Modules**: `Scheduling` (platform, a trait) holds `Slot`, `SlotProperty` (`time-slot`, written `10:30-11:30`), `HourScale`, `Hours`, `BoardHours` and
-  the plugins: `SchedulingPlugin` (the property, the service and the drag's outline, on the core alone), `SchedulingKeysPlugin` (the arrows),
+  the plugins: `SchedulingPlugin` (the property, the service and the drag's outline, on the core alone), `SchedulingDrawPlugin` (where
+  `canvas draw` puts a new shape with a time and no placement: at it, beside what's there then, `Drawn.swift`), `SchedulingKeysPlugin` (the arrows),
   `SchedulingBlocksPlugin` (a block made on empty hours), `SchedulingCommandsPlugin` (`/schedule`, `/unschedule`) and
   `SchedulingDetailsPlugin` (the panel's line), apart so a list without Selection, the command bar or the panel can still hold hours.
 - **Hours**: `registrar.hours { board, editor in … }` says where a board's lane is (`Hours`: where midnight is, the hours drawn, what else is at a time

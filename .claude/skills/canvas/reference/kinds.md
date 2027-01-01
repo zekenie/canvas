@@ -27,6 +27,24 @@ Called API, placed by the API tool
 
 **via**: `reference` (needs `public`) can stand for it
 
+## `calendar-day`
+
+Called Day
+
+- **size**: `176x316`
+- **smallest**: `96x96`; a `size:` under it is refused
+- **holds**: `board`; `in "X"` names it
+- **named**: `named`
+
+| attribute | takes |
+|---|---|
+| `locked` | true\|false |
+| `private` | true\|false |
+
+**edges**: none
+
+**via**: `reference` (needs `public`) can stand for it
+
 ## `class`
 
 Called Class, placed by the Class tool

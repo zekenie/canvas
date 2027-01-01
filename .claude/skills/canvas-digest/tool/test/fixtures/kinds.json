@@ -1,7 +1,7 @@
 [
  {"kind":"api","drawable":true,"via":[{"kind":"reference"}]},
  {"kind":"arrow","drawable":false,"why":"it joins two shapes: write edge \"A\" -> \"B\"","identity":["is"],"apart":["channel"]},
- {"kind":"calendar-day","drawable":false,"why":"no tool places one","holds":"board"},
+ {"kind":"calendar-day","drawable":true,"holds":"board","via":[{"kind":"reference"}]},
  {"kind":"class","drawable":true,"via":[{"kind":"reference"}]},
  {"kind":"data-type","drawable":true,"via":[{"kind":"reference"}]},
  {"kind":"database","drawable":true,"holds":"shapes","attributes":["asks","locked","private"],"via":[{"kind":"reference"}]},

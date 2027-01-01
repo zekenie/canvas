@@ -52,7 +52,7 @@ struct DayFace: Hashable {
         var isHollow: Bool
     }
 
-    /// What the weekdays of a row have the same, so an hour is at one height across them.
+    /// What the weekdays of a row, or days drawn level with one another, have the same, so an hour is at one height across them.
     struct Row: Hashable {
         var hours: ClosedRange<Int>
         /// The most all-day meetings any of them has.
@@ -62,7 +62,7 @@ struct DayFace: Hashable {
     var state: State
     var blocks: [Block]
     var marks: [Mark]
-    /// Nil for a day of the weekend, whose card is its own.
+    /// Nil for a day of the weekend of a calendar's file, whose card is its own, and for a day drawn with no other beside it.
     var row: Row?
 }
 
@@ -100,6 +100,16 @@ final class CalendarCards {
     private var glimpses: [BoardID: (revision: Int, tints: Int, glimpse: BoardGlimpse)] = [:]
     private var tints = 0
     private var onCalendar: (board: BoardID, revision: Int, blocks: Set<ShapeID>)?
+    /// The days drawn in the file (`CalendarBoard.drawnDays`) that are level with others, by where they are, and the hours each level shows,
+    /// worked out as one of it is drawn: as of `revision`, the editor's.
+    private var levels: (revision: Int, tints: Int, minute: Int, days: [Level: [ShapeRecord<DayCard>]], rows: [Level: DayFace.Row])?
+
+    /// Days drawn on one board with their tops and their feet in two lines, whichever frames they're in.
+    private struct Level: Hashable {
+        var board: BoardID
+        var top: CGFloat
+        var height: CGFloat
+    }
     private var seen: (revision: Int, today: CivilDay)?
     private var turn: ScheduledTask?
 
@@ -160,7 +170,25 @@ final class CalendarCards {
 
     func meeting(_ id: ShapeID) -> ShapeRecord<MeetingCard>? { editor?.file.record(id)?.typed(as: MeetingCard.self) }
     func meetings(on day: CivilDay) -> [ShapeRecord<MeetingCard>] { board?.meetings(on: day) ?? [] }
-    func go(to meeting: ShapeID) { editor?.goTo([meeting]) }
+    func go(to shape: ShapeID) { editor?.goTo([shape]) }
+
+    /// What is planned on a day's board, by when it is, for a panel's rows.
+    struct Planned: Identifiable {
+        let id: ShapeID
+        let name: String
+        let symbol: String?
+        let tint: NSColor?
+        let times: String
+    }
+    func planned(on day: ShapeID) -> [Planned] {
+        guard let editor else { return [] }
+        let shapes = editor.file[BoardID(owner: day)].shapes.compactMap { record in record[SlotProperty.self].map { (record, $0) } }
+        return shapes.sorted { ($0.1.start, $0.1.end) < ($1.1.start, $1.1.end) }.map { record, slot in
+            let kind = editor.registry.label(of: record.kind)
+            return Planned(id: record.id, name: editor.tableOfContents?.name(of: record) ?? kind.name, symbol: kind.systemImage, tint: editor.tint(of: record),
+                           times: DayWords.times(slot, in: calendar))
+        }
+    }
 
     /// Has a view that reads it drawn again as what the cards say changes.
     func observe() {
@@ -194,9 +222,28 @@ final class CalendarCards {
 
     func face(of day: ShapeRecord<DayCard>) -> DayFace {
         var face = contents(of: day)
-        // A copy somebody pasted is no day of the row, so its hours are its own.
-        face.row = day.props.day.flatMap { day.id == CalendarID.day($0) ? row(of: $0) : nil }
+        // One the calendar doesn't keep is no day of the file's rows: its hours are those of the days drawn beside it.
+        face.row = day.props.day.flatMap { day.id == CalendarID.day($0) ? row(of: $0) : row(drawnWith: day) }
         return face
+    }
+
+    private func row(drawnWith day: ShapeRecord<DayCard>) -> DayFace.Row? {
+        guard let editor, let board, let home = editor.file.board(containing: day.id) else { return nil }
+        let minute = stamp
+        if levels.map({ ($0.revision, $0.tints, $0.minute) != (editor.revision, tints, minute) }) ?? true {
+            var days: [Level: [ShapeRecord<DayCard>]] = [:]
+            for id in board.drawnDays.keys {
+                guard let home = editor.file.board(containing: id), let other = editor.file[home][id]?.typed(as: DayCard.self) else { continue }
+                days[Level(board: home, top: other.frame.minY, height: other.frame.height), default: []].append(other)
+            }
+            levels = (editor.revision, tints, minute, days.filter { $0.value.count > 1 }, [:])
+        }
+        let level = Level(board: home, top: day.frame.minY, height: day.frame.height)
+        if let row = levels?.rows[level] { return row }
+        guard let days = levels?.days[level] else { return nil }
+        let row = DayFace.Row(hours: DayLayout.hours(of: days.flatMap { contents(of: $0).blocks.compactMap(\.slot) }), bars: 0)
+        levels?.rows[level] = row
+        return row
     }
 
     /// Put together from what's on each day of the week, which is kept, so only a day something changed on is worked out again; and a card is

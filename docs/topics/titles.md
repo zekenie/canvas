@@ -32,6 +32,7 @@ In the guide, `docs/plugin-system.md`: [A horizontal plugin](../plugin-system.md
 - A title can also be which thing the shape stands for, kept in a property of the kind's own: `x.title(writtenTo: "repo") { … }`,
   which `registry.titleProperty(kind)` names. `TitleNamesPlugin` has `canvas draw` write a statement's title there,
   and says the kind has one shape of a name on a board (`isOneOnBoard`, [command line](command-line.md)).
+  What is written needn't be what the shape is then called: a day is written `2027-06-13` and called `Sun 13 Jun`.
   Its case is nothing, unless the kind says `keepsCase: true` (`registry.titleKeepsCase(kind)`): a search's `OR` and `or` are two things.
   Any shape may have none, and whatever shows or matches a title folds it as `TitleProperty.folded` does (one line; nil for what `isNone` calls none;
   an ASCII title that reads as written already, checked a byte at a time, comes back as it is, so a query reading every title splits none).

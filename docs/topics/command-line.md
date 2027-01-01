@@ -212,10 +212,18 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   Its name matches without case in statements, `in`, edges, anchors, deletes, groups and paths (`Drawing.respelled` writes the script's names
   as the file spells them, before anything looks one up; a name another shape has exactly is left, and so is one of a kind that says `keepsCase`),
   there is no near-title warning,
-  a statement that writes less than its kind calls the shape (a stack's name without ` stack`) is written in full,
+  a statement that writes something else than its kind calls the shape (a stack's name without ` stack`, a day's date) is written as it's called,
+  and what it wrote is kept to make a new one with (`ShapeStatement.given`), as a day's name, `Sun 13 Jun`, hasn't all that its date said,
+  a `title:` is claimed by what the shape is then called (a day given another's date is `duplicate`),
   a statement with no name is refused (saying what the property's description says), and two of one name (a person's ⌘D) are
   `ambiguous_title` unless `in` names a frame holding just one.
-  What it doesn't own comes from Draw's points (seven here; three more, for a property's values, a run's reports and the lines a measure says,
+  **A value may say where a new shape goes** (`registrar.drawPlaces(by:places:)`, `DrawPlaces`, `DrawPlaces.swift`: `SchedulingDrawPlugin`'s
+  `time-slot`): one that gives it, with no placement and in no frame, is put exactly there (`ShapeItem.exact`), so a script may draw a
+  day's ten things and place none of them.
+  What the layout places is kept clear of it, as of a shape of the board (`ShapeItem.isPutByValue`, filed in `ObstacleIndex`), and says what it was
+  pushed past.
+  Without one, a script may leave a single new shape unplaced, and the rest are refused.
+  What it doesn't own comes from Draw's points (eight here; three more, for a property's values, a run's reports and the lines a measure says,
   are under Types in draw, below), at most one contribution each (`DrawTextFormats`, one for each media type),
   filled by the plugins that own each meaning (AutomationTests fill them with fixtures of their own): `DrawNames` (`registrar.drawNames`: `TitleNamesPlugin`),
   `DrawLabels` (`registrar.drawLabels`: `MentionTextsPlugin`, what a shape with no title is called for the pill an edge to it on another board puts beside the

@@ -79,11 +79,19 @@ extension Drawing {
 
     // MARK: Names, whatever their case
 
+    /// What a kind calls a shape that's given this name: the name a board has it under.
+    static func called(_ title: String, by kind: ShapeKind, _ naming: DrawNaming, in registry: Registry) -> String {
+        guard let property = naming.namingProperty(kind, registry), let placement = registry.placement(for: kind),
+              let record = try? registry.shape(placement.shape(at: .zero), setting: [property: .string(title)]) else { return title }
+        return naming.name(record, registry).flatMap(naming.fold) ?? title
+    }
+
     /// `script` with each name that differs only in case from a one-on-board shape's (the file's, else the first a statement of
     /// such a kind writes) written as that one is, so every later lookup is by the name as it stands. A name some other shape has
     /// exactly is left as written, and so are the names of a kind that keeps their case.
-    /// A statement of such a kind may write less than its kind calls the shape (a stack's `acme/shop#447`, called `acme/shop#447 stack`):
-    /// it's written in full, and so is what else the script says by the short name, where nothing else is called that.
+    /// A statement of such a kind may write something else than its kind calls the shape (a stack's `acme/shop#447`, called
+    /// `acme/shop#447 stack`; a day's `2027-06-13`, called `Sun 13 Jun`): it's written as it's called, and so is what else the script says by
+    /// the name written, where nothing else is called that. What was written is kept (`ShapeStatement.given`), to make a new one with.
     static func respelled(_ script: Script, in editor: CanvasEditor) -> Script {
         let registry = editor.registry
         guard let naming = registry.drawNaming else { return script }
@@ -100,12 +108,7 @@ extension Drawing {
                 filed[key, default: []].append((name, board))
             }
         }
-        // What a kind calls a shape that's given this name: the name a board has it under.
-        func called(_ title: String, by kind: ShapeKind) -> String {
-            guard let property = naming.namingProperty(kind, registry), let placement = registry.placement(for: kind),
-                  let record = try? registry.shape(placement.shape(at: .zero), setting: [property: .string(title)]) else { return title }
-            return naming.name(record, registry).flatMap(naming.fold) ?? title
-        }
+        func called(_ title: String, by kind: ShapeKind) -> String { Self.called(title, by: kind, naming, in: registry) }
 
         // The script's own: what its statements of these kinds write, and what its other statements call their shapes. `short` is
         // what a statement wrote where its kind calls the shape more.
@@ -165,8 +168,10 @@ extension Drawing {
         for index in script.statements.indices {
             switch script.statements[index].body {
             case .shape(var shape):
-                let kind = ShapeKind(rawValue: shape.word)
-                shape.name = shape.name.map { respelled($0, own: kinds.contains(kind) ? kind : nil) }
+                let kind = ShapeKind(rawValue: shape.word), isOne = kinds.contains(kind), said = shape.name?.lastTitle.flatMap(naming.fold)
+                shape.name = shape.name.map { respelled($0, own: isOne ? kind : nil) }
+                // A name in full may not say all that the short one did (a day's has no year), so a new one is made with what was written.
+                if isOne, let said, caseless(said) != shape.name?.lastTitle.flatMap(caseless) { shape.given = said }
                 shape.container = shape.container.map { respelled($0) }
                 shape.clauses = respelled(shape.clauses)
                 script.statements[index].body = .shape(shape)

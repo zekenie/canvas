@@ -185,7 +185,7 @@ extension CanvasEditor {
         for id in shapes { if let record = document[id] { kinds.insert(record.kind) } }
         if kinds.count == 1, let kind = kinds.first {
             if let tool = registry.placingTool(for: kind), canInsert(tool) { return .tool(tool) }
-            if !isBoardReadOnly, !isPlacingLater, let placement = contributions(to: CorePoints.Placements.self, for: kind).first {
+            if !isBoardReadOnly, !isPlacingLater, let placement = contributions(to: CorePoints.Placements.self, for: kind).first(where: { !$0.isOnlyByPrograms }) {
                 return .placement(placement)
             }
         }

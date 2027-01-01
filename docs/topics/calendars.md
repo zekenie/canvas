@@ -1,6 +1,7 @@
 # The Calendar kit
 
-The Calendar kit (`Sources/Calendars`, product): a board file for a day, a week or a sprint, with the meetings of the person's own calendar on it.
+The Calendar kit (`Sources/Calendars`, product): a board file for a day, a week or a sprint, with the meetings of the person's own calendar on it;
+and days an agent draws on any board, which are a plan and nobody's calendar.
 What such a file is and how one is started, what it keeps of a meeting, how the Mac's calendar is read and by whom, how a file follows it and when it stops,
 where everything is on a day, the cards and the hours, how a block is put on a calendar, and how all of it is tried without anybody's calendar.
 
@@ -17,6 +18,9 @@ Related: [kits](kits.md), [host slots](host-slots.md) (files a plugin starts), [
 - **One file, some days** (the owner's choice, over one endless calendar): a day, a week or a sprint is a file,
   and nothing goes from one to the next by itself.
   Two files of one day have two boards of each of its meetings.
+- **Days on any board** (the owner, of a trip an agent had drawn as frames: "might benefit from calendar tools"): `canvas draw` makes a day by its
+  date, in a town's frame or anywhere, with its own hours ([below](#days-drawn-on-any-board)).
+  It reads no calendar and is on none.
 - **The module** is one product, in parts (`Package.swift`'s table): `Model` (days, the kinds' props, what an event is, where a day has things,
   what a reading changes: all of it values), `Source` (reading a calendar and writing one event to it), `Board` (the app's hub and an editor's reading of it),
   `Cards` (the three kinds, and Put on Calendar),
@@ -43,7 +47,7 @@ Related: [kits](kits.md), [host slots](host-slots.md) (files a plugin starts), [
   Whether it did is asked of its piece as cut in the old zone, where one cut off at midnight is as it was.
   The zone is each card's own, not the file's, as a card that is locked keeps the times it had while the others go on.
   One that is all day, and was when it last moved, or is in no time zone (`CalendarEvent.isFloating`), has none: it is the same wherever the Mac is.
-- **`DayCard`** (`calendar-day`), a day of a file of more than one, owning the day's board.
+- **`DayCard`** (`calendar-day`), a day of a file of more than one, owning the day's board; or one drawn on any board.
   A file of one day has its hours on the root and no such card.
 - **`MeetingCard`** (`meeting`), on its day's board: title, time, calendar and its color, which event it is, where it was before it moved (`was`),
   and that it's off the calendar (`off`: cancelled, or moved to a day the file hasn't).
@@ -54,7 +58,7 @@ Related: [kits](kits.md), [host slots](host-slots.md) (files a plugin starts), [
 - **Ids are worked out** (`CalendarID`): a day's from its date, a meeting's and its details' from the event it was made of (`made`),
   so two readings make one card.
   They decide what the calendar keeps, too (`CalendarID.keeps`): a card with such an id, unless it's a meeting that's off.
-  A copy somebody pasted has an id of its own, so it's an ordinary card they can move and delete.
+  A copy somebody pasted has an id of its own, so it's an ordinary card they can move and delete, and so has a day an agent drew.
 
 ### Reading the calendar
 
@@ -177,6 +181,28 @@ Related: [kits](kits.md), [host slots](host-slots.md) (files a plugin starts), [
 - **"Calendar access is off"** is at the foot of the file's days while the person has refused it, with a way to System Settings;
   View ▸ Calendar Access… is the same by keys.
 
+### Days drawn on any board
+
+- **Only a program makes one**: `calendar-day "2027-06-15"` (`placedWithoutTool`, `onlyByPrograms()`, [plugins and kinds](plugins-and-kinds.md)).
+  A person has nowhere to say which day a new one is, so no key or menu of theirs puts one down; they move, resize, copy and delete it as any card.
+  Its title is written to `day` (`title(writtenTo:)`, [titles](titles.md)): written as a date, and called `Tue 15 Jun` from then on, which has no year,
+  so what the script wrote is what it's made with (`ShapeStatement.given`, [command line](command-line.md)).
+  A board has one day of a name, so a date five or six years on that falls on the same weekday is taken for the one that's there.
+- **Which board is a day's** is its card's to say, whatever the file is of (`CalendarBoard.day(of:)`), so its hours, their lines, what is put on them
+  and the time now are as in a calendar's file.
+  **Whether the calendar keeps it is another question** (`CalendarBoard.keeps(_:)`, a board; `CalendarID.keeps`, a card), and all that reads or writes
+  a calendar asks it: no meeting comes to a drawn day, nothing on it can be put on a calendar,
+  and a block carried to it from a day of the file's comes off the calendar in that step (`clear(after:)`).
+  A file of no days never asks for the calendar (`DrawnDayTests` count its readings).
+- **The days drawn in a file are followed commit by commit** (`CalendarBoard.drawnDays`), for the minute and the midnight that change what they say,
+  and for their rows; nothing walks the file for them but as it opens.
+- **Those level with one another show the same hours** (`CalendarCards.row(drawnWith:)`: on one board, one top and one height, whatever frames they're in),
+  so an hour is at one height across a trip's towns.
+  One that isn't level with another shows its own.
+- **Its panel and VoiceOver say what's planned** on it, as it has no meetings to have none of.
+- **Its date is `day` to formulas and queries** (Queries' `liveValues`, kept: a date, where the record has text):
+  `parent.day` of a ticket at its hours, `max({calendar-day}.day)`.
+
 ### A block on a calendar
 
 - **A block is on no calendar until the person says so**: anything on a day's hours that isn't a meeting is the file's alone.
@@ -184,6 +210,7 @@ Related: [kits](kits.md), [host slots](host-slots.md) (files a plugin starts), [
   and `/put-on-calendar`; Take Off Calendar is with each, and `/take-off-calendar`.
   All of them ask `CalendarBoard.offer(for:)`: a day that's over, a file that is a record, a locked block and a meeting have none.
   Nothing else gives a shape a calendar: `on-calendar` is read-only in the schema, so no script can.
+  A day somebody drew is none of the file's, so what's on it has none of these.
   An agent that moves, renames or deletes a block that is on one does the same to its event, as the person would.
   Nothing a command answers says so, so the canvas skill does (`reference/calendars.md`, which SKILL.md sends an agent to
   before it changes a calendar file): it has an agent look first (`canvas query '[on-calendar]'`),
@@ -234,6 +261,7 @@ Related: [kits](kits.md), [host slots](host-slots.md) (files a plugin starts), [
   Each has a run of changes at random from both sides, with undo: whatever is done, each block on a calendar has one event that says what it does.
   `PretendCalendar` says what it was asked (`writes`), and can refuse (`refuses`) or give its events other names by the next reading (`renames`).
 - `CalendarDesk` draws cards from facts given by hand, with no reading at all.
+- Days on an ordinary board are `DrawnDayTests` (a hub that counts its readings), and CompositionTests' `DrawnDayShippedTests`, a trip drawn by `canvas draw`.
 - What the plan does is held by `PlanTests` on values alone; try a new rule there first.
 - `EventKitCalendar` itself has no test: the permission, what EventKit sends, how it names a moved one of a series, and what it does with an event written
   to it are seen only in the app, with a calendar of one's own made for trying it.

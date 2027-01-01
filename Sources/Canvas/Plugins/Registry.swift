@@ -675,9 +675,9 @@ public struct Registry {
 
     /// What a person puts down of a kind: what its placing tool places, or what it gives without one
     /// (`placedWithoutTool`). For a plugin that puts one down for a person some other way than with the tool (a mention
-    /// of a name nothing has, `/bulk-create`).
+    /// of a name nothing has, `/bulk-create`). Nil for a kind only programs make (`Placement.onlyByPrograms()`).
     public func placementByHand(for kind: ShapeKind) -> Placement? {
-        placingTool(for: kind).flatMap { placement(forTool: $0) } ?? contributions(to: CorePoints.Placements.self, for: kind).first
+        placingTool(for: kind).flatMap { placement(forTool: $0) } ?? contributions(to: CorePoints.Placements.self, for: kind).first { !$0.isOnlyByPrograms }
     }
 
     /// What a tool places, for a placing tool (`ShapeRegistrar.tool(placing:)`); nil for any other.

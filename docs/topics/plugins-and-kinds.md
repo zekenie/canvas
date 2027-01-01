@@ -78,6 +78,8 @@ In the guide, `docs/plugin-system.md`: [Four nouns](../plugin-system.md#four-nou
   A kind with no tool at all may still give a placement, `x.placedWithoutTool(placement)` (`CorePoints.Placements`, one a kind,
   refused for a kind a tool places, switched by a kit as a tool is): no toolbar button and no Insert item, but both lookups answer it,
   so `canvas draw` draws one, a mention can make one, and ⇧↩ beside one of the kind puts one down (`editor.insertBeside`).
+  One that is `onlyByPrograms()` is for programs alone: `placement(for:)` answers it, `placementByHand(for:)` doesn't, and ⇧↩ beside one
+  goes by the claim as beside a kind nothing places (a calendar's day, which is nothing until it's said which day, with nowhere for a person to say so).
   A plugin that puts down a record it built makes its placement from the kind's: `placement.mapping { record in … }` (the record each shape is made as,
   the kind staying) and `placement.sized(_:)`, beside `setting(_:to:)`, since `Placement.init` is the core's;
   and reads one added value by its key as JSON with `record.addedJSON(for:)` (PlacementHelperTests).

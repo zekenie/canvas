@@ -45,11 +45,17 @@ extension Drawing {
         }
         for (id, frame) in framesLosingRows() where context.solidBounds(of: id) != nil { resized[id] = frame }
         resized.merge(lined) { $1 }
+        // New shapes that a value of theirs places (`placeByValues`) are where that says, and in the way of what the layout places.
+        let count = document.shapes.count
+        let put = items.indices.compactMap { index -> ObstacleIndex.Entry? in
+            guard items[index].isPutByValue, let rect = items[index].placed else { return nil }
+            return ObstacleIndex.Entry(record: items[index].record, id: count + index, rect: rect, isRegion: registry.isRegion(items[index].record))
+        }
         // Filed only where something asks: a run that puts every shape exactly where it says solves nothing.
         var made: ObstacleIndex?
         func filed() -> ObstacleIndex {
             if let made { return made }
-            let index = ObstacleIndex(target.paintOrder(), document: document, context: context, excluding: excluded, resized: resized)
+            let index = ObstacleIndex(target.paintOrder(), document: document, context: context, excluding: excluded, resized: resized, and: put)
             made = index
             return index
         }
@@ -84,10 +90,10 @@ extension Drawing {
             || items.contains { $0.existing == nil && $0.shape.clauses.isEmpty && $0.exact == nil }
         // The board's shapes as they stay: what a container the script moves takes along isn't
         // where it is now, any more than the container is.
-        let boardBounds = needsBoard ? filed().bounds(excluding: carried) : nil
+        let boardBounds = needsBoard ? filed().bounds(excluding: carried.union(put.map(\.id))) : nil
         func fixedShape(_ record: AnyShapeRecord, rect: CGRect, gap: Gap?) -> LayoutProblem.Ref {
             if let at = fixedShapes[record.id] { return .fixed(at) }
-            let obstacle = context.solidBounds(of: record.id) != nil ? document.index(of: record.id) : nil
+            let obstacle = context.solidBounds(of: record.id) != nil ? document.index(of: record.id) : put.first { $0.record.id == record.id }?.id
             fixedShapes[record.id] = fixed.count
             var box = LayoutProblem.Fixed(rect: rect, gap: gap, obstacle: obstacle)
             box.roomBelow = registry.roomKeptBelow(record.kind)
@@ -192,7 +198,7 @@ extension Drawing {
                 case .free(let box): return freeNames[box]
                 case .fixed(let box): return names[box]
                 case .obstacle(let id):
-                    guard document.shapes.indices.contains(id) else { return "a shape" }
+                    guard document.shapes.indices.contains(id) else { return drawing.subject(of: drawing.items[id - count]) }
                     return drawing.named(document.shapes[id])
                 }
             })
@@ -233,7 +239,10 @@ extension Drawing {
                 let location = "\(item.kind) at \(point(CGPoint(x: item.placed!.midX, y: item.placed!.midY)))"
                 return (item.title ?? (item.standsFor == nil ? location : subject(of: item)), subject(of: item))
             case .obstacle(let id):
-                guard document.shapes.indices.contains(id) else { return ("a shape", "a shape") }
+                guard document.shapes.indices.contains(id) else {
+                    let item = items[id - count]
+                    return (item.title ?? subject(of: item), subject(of: item))
+                }
                 let record = document.shapes[id], said = named(record)
                 return (Drawing.title(of: record, names: boardNames, naming: naming, registry: registry) ?? said, said)
             case .fixed(let box):

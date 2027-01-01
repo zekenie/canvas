@@ -42,11 +42,15 @@ public final class CalendarBoard {
     @ObservationIgnored private var typing: ScheduledTask?
     /// A view has said whether it's on screen, which may be before it has a size.
     @ObservationIgnored private var hasView = false
+    /// The days drawn on the file's boards that the calendar doesn't keep (`CalendarID.keeps`), an agent's or a copy, and which each is of:
+    /// followed commit by commit, so nothing walks the file for them.
+    @ObservationIgnored public private(set) var drawnDays: [ShapeID: CivilDay] = [:]
 
     public init(hub: CalendarHub, editor: CanvasEditor) {
         self.hub = hub
         self.editor = editor
         now = hub.now
+        findDrawnDays()
     }
 
     isolated deinit {
@@ -69,14 +73,20 @@ public final class CalendarBoard {
     /// Whether the file is of some days, and still follows the calendar.
     public var isFollowing: Bool { span.isFollowing(in: hub.calendar) }
 
-    /// The day a board is of: the root of a file of one day, and a day's card's of a file of more; nil for any other board, a meeting's among
-    /// them.
+    /// The day a board is of: the root of a file of one day, and any day's card's, one drawn on an ordinary board too; nil for any other
+    /// board, a meeting's among them.
     public func day(of board: BoardID) -> CivilDay? {
-        let span = span
-        guard let editor, span.first != nil else { return nil }
-        guard let owner = board.owner else { return span.isOneDay ? span.first : nil }
+        guard let editor else { return nil }
+        guard let owner = board.owner else {
+            let span = span
+            return span.isOneDay ? span.first : nil
+        }
         return editor.file.record(owner)?.typed(as: DayCard.self)?.props.day
     }
+
+    /// Whether a board is that of a day the file is of, which the calendar's meetings are on and whose blocks can be on a calendar: never the
+    /// board of a day somebody drew, or of a copy.
+    public func keeps(_ board: BoardID) -> Bool { day(of: board).map { self.board(of: $0) == board } ?? false }
 
     /// The board of a day of the file.
     public func board(of day: CivilDay) -> BoardID? {
@@ -179,7 +189,11 @@ public final class CalendarBoard {
 
     /// Whether the board shown is drawn by the time now: the days all together, today's, or that of a meeting of today's.
     private var showsToday: Bool {
-        guard let editor, span.contains(today) else { return false }
+        guard let editor else { return false }
+        // One drawn is, by its card or by its own board.
+        let today = today
+        if drawnDays.contains(where: { $0.value == today && ($0.key == editor.board.owner || editor.document[$0.key] != nil) }) { return true }
+        guard span.contains(today) else { return false }
         if editor.board.isRoot { return true }
         return span.isOneDay ? meeting(on: editor.board) != nil : editor.boardPath.contains { day(of: $0) == today }
     }
@@ -189,7 +203,7 @@ public final class CalendarBoard {
     private func setTick() {
         tick?.cancel()
         tick = nil
-        guard let editor, isSeen, let last = span.last else { return }
+        guard let editor, isSeen, let last = [span.last, drawnDays.values.max()].compactMap({ $0 }).max() else { return }
         let moment = hub.now, delay: TimeInterval
         if showsToday {
             delay = 60 - moment.timeIntervalSince1970.truncatingRemainder(dividingBy: 60)
@@ -209,6 +223,36 @@ public final class CalendarBoard {
         editor?.setNeedsDisplay()
         let isOver = lease?.want.map { $0.since == nil && now >= $0.to && isFollowing } ?? false
         if today != day || isOver { ask() }
+    }
+
+    // MARK: Days drawn
+
+    private func findDrawnDays() {
+        drawnDays = [:]
+        guard let file = editor?.file else { return }
+        for board in file.everyBoard { for record in file[board].shapes { drawnDays[record.id] = Self.drawnDay(record) } }
+    }
+
+    private static func drawnDay(_ record: AnyShapeRecord?) -> CivilDay? {
+        guard let record, record.kind == DayCard.kind, !CalendarID.keeps(record) else { return nil }
+        return record.typed(as: DayCard.self)?.props.day
+    }
+
+    private func followDrawnDays(_ changes: ChangeSet) {
+        let before = drawnDays
+        if changes.replacedDocument {
+            findDrawnDays()
+        } else {
+            guard let file = editor?.file else { return }
+            for id in changes.edited.union(changes.removed).union(changes.elsewhere) {
+                let day = Self.drawnDay(file.record(id))
+                if day != drawnDays[id] { drawnDays[id] = day }
+            }
+        }
+        guard drawnDays != before else { return }
+        // Nothing has waited for the next day in a file with none till now, and it may have come.
+        if !isFollowing { now = hub.now }
+        setTick()
     }
 
     // MARK: Following
@@ -405,6 +449,7 @@ extension CalendarBoard: EditorService {
     }
 
     public func documentDidChange(_ changes: ChangeSet, in _: CanvasEditor) {
+        followDrawnDays(changes)
         guard !isWriting else { return }
         clear(after: changes)
         if lease != nil { follow(names: changes) }
@@ -416,7 +461,10 @@ extension CalendarBoard: EditorService {
     }
 
     public func boardDidChange(_ change: BoardChange, in _: CanvasEditor) {
-        if change.isFileReplaced { return follow() }
+        if change.isFileReplaced {
+            findDrawnDays()
+            return follow()
+        }
         // A meeting that went while its board was shown stayed for that.
         bring()
         setTick()
