@@ -10,7 +10,7 @@ public struct CardFaces: Sendable {
     /// What GitHub said, as the editor's reading of the hub has it.
     public static let known = CardFaces { record, board in board?.face(of: record) }
 
-    /// What the card of `record` says; before anything is known, only what the board keeps of it, dim, with bars for the rest.
+    /// What the card of `record` says; before anything is known, only what the board keeps of it, with bars for the rest.
     @MainActor
     func face(of record: AnyShapeRecord, _ board: GitHubBoard?) -> CardFace {
         known(record, board) ?? CardFace(title: Self.kept(record), isWaiting: true)

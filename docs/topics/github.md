@@ -148,7 +148,8 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
   A pull request with a time slot ([scheduling](scheduling.md)) is as big as its slot instead, by its record alone: it opts in with `schedulable()`
   (`PullDefinition` conforms to `SlotSized`; a stack, a repository and a search don't), and is drawn short (`SlotCard`): mark, title, `#431`,
   and from a slot over half an hour, `10:30 – 11:30, waiting on you` under them (the first line's words, lowercased), with an agent's line under those
-  from 100 units; a shorter one-line card says its start before its number, a quarter hour is set small, and zoomed out it is a title's bar and a strip
+  from 100 units; the dot is where the mark was, and the mark then beside the words under it or, on one line, after the dot;
+  a shorter one-line card says its start before its number, a quarter hour is set small, and zoomed out it is a title's bar and a strip
   of the loudest line's color.
   Its panel and the board in it are as before; its pill goes while it has the slot, as it would lie over the slot above and the card says its number.
   VoiceOver hears the times first; Find marks only the words the short card draws, its number among them.
@@ -159,11 +160,19 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
   VoiceOver hears what that mark's line says, and before it whether it's the person's turn (`ContentsLine.spoken`).
   Before the first answer it says the kept title, or the name where there's none.
   The lines are made again as facts arrive (`GitHubBoard.redraw`), on whatever board the card is, as the hub asks about every board of the file.
-- `Faces` turns facts into a `CardFace`: the title, the lines, each with its tone and its age, whether it's bright, what a pill says, and what VoiceOver hears.
-  Bright is the person's turn, dim anything else.
+- `Faces` turns facts into a `CardFace`: the title, the lines, each with its mark and its age, whether it's the person's turn (`isYours`), and what
+  VoiceOver hears.
+- **Every card is one paper**, in both appearances, whoever's turn it is and with nothing known of it: a dim one reads as off, and most of what has a page
+  is nobody's turn.
+  The person's turn is a blue dot before the title, in the marks' column, and the title then starts where the rows' words do
+  (`CardStyle.titleInset(isYours:)`), a stack's heading typed there too.
+  Only a pull request's and a stack's card can have it.
+  An answer that didn't come leaves it, as what was last known stands, with "no answer" where the age was, as "offline" is.
   `CardDrawing` draws a face and knows nothing of GitHub; every state has words, and before the first answer there's the name, the kept title and grey bars.
 - **The words go last to first**: the age is never cut, the who and which gives way, a title ends in "…".
-- Zoomed out, a card is its outline, its title as a bar and its first line's tone, readable at 20%.
+- Zoomed out, a card is its outline, its title as a bar and its first line in its mark's color, readable at 20%.
+  The dot is never under 5 points on screen, a little over a stack's nodes (`CardDrawing.skeletonTurn`), till it's as tall as the card.
+  Far out it grows over the rows beneath it, whose bars start after it, and a stack's nodes it covers aren't drawn.
 - **Opening**: Return, ⌘↓ and a double-click go into what's drawn inside the card, or, with nothing drawn, to its page (Boards' `whenEmpty`);
   going to a card by ⌘K, a crumb or a mention never opens the browser.
   Open on GitHub (⇧⌘O) and Open Board are both in its menu.
@@ -194,7 +203,8 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
   asked for by any of its rows, the one there is selected, on another board too (`editor.card(of:)`).
   Show Its Stack, on a pull request's card, goes to its stack's card or makes it: offered for a GitHub stack, or a chain already known from a stack card.
 - **A repository's card** says its main branch's checks, its last release and how many are open.
-  It's bright only when a check of the main branch has failed, and its page then is that check's, where it's GitHub Actions';
+  A check of the main branch that failed is its first line, in red, and no dot, as it may be anybody's to mend (`[turn=yours]` finds it all the same);
+  its page then is that check's, where it's GitHub Actions';
   another service's leaves it the repository's page.
 
 ### A search
@@ -203,7 +213,7 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
   as the others are.
   Its kind is `github-search` (`search` is a word too many things on a board are called), and the file keeps the search alone (`query`): what it finds is
   GitHub's.
-  It's never bright: what a search finds is nobody's turn, which `TurnRule` alone says.
+  It never has the dot: what a search finds is nobody's turn, which `TurnRule` alone says.
 - **`SearchText`** is the search as it's typed on github.com, one line of 512 letters at most, never blank (GitHub answers a blank one with everything).
   Two are the same only letter for letter, as `OR` joins and `or` is a word, in a script and a paste too (Titles' `keepsCase`).
   The kit knows only what it takes to ask and to say it as a link (`repo:`, `is:pr` and `is:issue`, `OR`, parentheses, quotes, `@today`,
@@ -258,7 +268,7 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
 - It has two names: its short one (`acme/shop#460`, `acme/shop@9c1d2ef`, `acme/shop:refunds-v2`, `acme/shop v4.12.0`, `acme/shop run 921`, `priya`),
   which the pill says, and its link, by which a script or a paste tells it from others, as `priya` alone says nothing.
   A branch's link doesn't say where its name ends and a folder begins, so GitHub is asked for the longest branch there is (`GHItems`).
-- Its card is a title and two lines, one size for all of them (`CardForm.item`), and never bright: nobody waits on a page.
+- Its card is a title and two lines, one size for all of them (`CardForm.item`), and no dot: nobody waits on a page.
   The first line is how it stands (open, its checks, latest release, failed), the second who, which, and how big (`Faces.item`).
 - Each is asked about by itself and as seldom as a repository is (`HubRounds.askItems`), and a page that's only a page never is (`ItemName.isAsked`).
   A run is the one thing asked of REST, as GraphQL has none (`GitHubTransport.get`).

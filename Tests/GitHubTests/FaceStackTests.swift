@@ -32,7 +32,7 @@ private func face(_ known: Known<StackFacts>, _ rows: [PullFacts], viewer: Strin
         let face = face(.facts(facts, asOf: nil), rows)
         expectEqual(face.title, "New login")
         expectEqual(face.note, "2 of 4 merged")
-        expectEqual(face.tone, .bright)
+        expect(face.isYours)
         expectEqual(face.lines, [CardFace.Line(.failed, "#451 migrations failed", trailing: "20 min")])
         expectEqual(face.head, commit("9c1d2ef"))
         expectEqual(face.rows.map(\.name.number), [452, 451, 450, 447])
@@ -47,7 +47,7 @@ private func face(_ known: Known<StackFacts>, _ rows: [PullFacts], viewer: Strin
         rows[2].checks = Checks(with(.running, "unit", "e2e", "build"))
         var card = face(.facts(facts, asOf: nil), rows)
         expectEqual(card.lines.first?.words, "#451 Checks running")
-        expectEqual(card.tone, .dim)
+        expect(!card.isYours)
         expectEqual(card.rows[1].checks, CardFace.Line(.running, "21 of 24 passed"))
         expectEqual(card.rows[3].words, "Merged 19 Nov")
         // One above that is yours takes the line.
@@ -55,7 +55,7 @@ private func face(_ known: Known<StackFacts>, _ rows: [PullFacts], viewer: Strin
         rows[3].remarks = [remark("sam", at: .ago(minutes: 5))]
         card = face(.facts(facts, asOf: nil), rows)
         expectEqual(card.lines, [CardFace.Line(.comment, "#452 sam commented", trailing: "5 min")])
-        expectEqual(card.tone, .bright)
+        expect(card.isYours)
         expectEqual(card.rows[0].words, "sam commented")
     },
     test("ready to merge is said only of the next, and one above that is ready says after which") {
@@ -71,7 +71,7 @@ private func face(_ known: Known<StackFacts>, _ rows: [PullFacts], viewer: Strin
         rows[1] = pull("acme/shop#450", by: "zed") { $0.asked = [ask("priya")] }
         let waiting = face(.facts(facts, asOf: nil), rows)
         expectEqual(waiting.lines.first?.words, "#450 Waiting on priya")
-        expectEqual(waiting.tone, .dim)
+        expect(!waiting.isYours)
         expectEqual(waiting.rows[2].words, "Waiting on priya")
     },
     test("somebody else's rows say where their review is") {
@@ -84,12 +84,12 @@ private func face(_ known: Known<StackFacts>, _ rows: [PullFacts], viewer: Strin
         expectEqual(face.lines.first?.words, "#451 Waiting on you")
         expectEqual(face.rows[1].words, "Waiting on you")
     },
-    test("all merged says so and when, dim") {
+    test("all merged says so and when, nobody's turn") {
         let facts = stack(logins, merged: 4, at: .ago(days: 2))
         let face = face(.facts(facts, asOf: nil), [])
         expectEqual(face.note, "4 of 4 merged")
         expectEqual(face.lines, [CardFace.Line(.merged, "Merged", trailing: "2 days")])
-        expectEqual(face.tone, .dim)
+        expect(!face.isYours)
         expectEqual(face.rows.map(\.title), ["#452", "#451", "#450", "#447"])
         expectEqual(face.rows.first?.words, "Merged Monday")
     },
@@ -98,7 +98,7 @@ private func face(_ known: Known<StackFacts>, _ rows: [PullFacts], viewer: Strin
         rows[3].isDraft = false
         rows[3].asked = [ask("zed")]
         let face = face(.facts(facts, asOf: nil), rows, viewer: nil)
-        expectEqual(face.tone, .dim)
+        expect(!face.isYours)
         expectEqual(face.lines, [])
         expectEqual(face.rows.map(\.words), ["Waiting on zed", "Approved", "Merged yesterday", "Merged Sunday"])
     },
@@ -125,19 +125,19 @@ private func face(_ known: Known<StackFacts>, _ rows: [PullFacts], viewer: Strin
     test("its main branch, its latest release and how many are open") {
         let face = repository(shop())
         expectEqual(face.title, nil)
-        expectEqual(face.tone, .dim)
+        expect(!face.isYours)
         expectEqual(face.head, commit("6b0a3f1"))
         expectEqual(face.lines, [CardFace.Line(.passed, "main is passing", trailing: "48 min"), CardFace.Line(.release, "v4.12.0", trailing: "yesterday"),
                                  CardFace.Line(.pulls, "18 open pull requests")])
     },
-    test("it is bright only when a check on its main branch failed") {
+    test("what failed on its main branch is its first line, and no turn of the person's: it may be anybody's") {
         let red = repository(shop { $0.main.checks = Checks(with(.failed, "build", at: .ago(minutes: 22))) })
-        expectEqual(red.tone, .bright)
+        expect(!red.isYours)
         expectEqual(red.lines.first, CardFace.Line(.failed, "build failed on main", trailing: "22 min"))
         let two = repository(shop { $0.main.name = "trunk"; $0.main.checks = Checks(with(.failed, "lint", "e2e")) })
         expectEqual(two.lines.first?.words, "lint failed on trunk, 1 more")
         let running = repository(shop { $0.main.checks = Checks(with(.running, "build"), startedAt: .ago(minutes: 3)) })
-        expectEqual(running.tone, .dim)
+        expect(!running.isYours)
         expectEqual(running.lines.first, CardFace.Line(.running, "Checks running on main", trailing: "3 min"))
     },
     test("one, none, and no checks or release at all") {
@@ -151,7 +151,7 @@ private func face(_ known: Known<StackFacts>, _ rows: [PullFacts], viewer: Strin
         expectEqual(repository(.facts(shop(), asOf: .ago(hours: 2))).lines.first?.trailing, "as of 11:20")
         let out = repository(.trouble(.signedOut, last: shop()))
         expectEqual(out.lines.map(\.words), ["Not signed in", "gh auth login"])
-        expectEqual(out.tone, .dim)
+        expect(!out.isYours)
     },
 ])
 

@@ -10,19 +10,19 @@ final class StackHeading: NSView, NSTextViewDelegate {
     let textView = EditingTextView(frame: .zero)
     private let context: EditContext<StackCard>
 
-    /// Where it is on a card in `frame`.
-    static func place(on frame: CGRect) -> CGRect {
-        let row = CardForm.stack.titleRow(frame.width)
-        return CGRect(x: frame.minX + CardStyle.inset, y: frame.minY + row.minY,
-                      width: max(0, row.width - 2 * CardStyle.inset - StackStyle.noteRoom), height: row.height)
+    /// Where it is on a card in `frame`: after the dot, where it's the person's turn.
+    static func place(on frame: CGRect, isYours: Bool) -> CGRect {
+        let row = CardForm.stack.titleRow(frame.width), start = CardStyle.titleInset(isYours: isYours)
+        return CGRect(x: frame.minX + start, y: frame.minY + row.minY,
+                      width: max(0, row.width - start - CardStyle.inset - StackStyle.noteRoom), height: row.height)
     }
 
-    init(_ heading: String, tone: CardFace.Tone, context: EditContext<StackCard>) {
+    init(_ heading: String, context: EditContext<StackCard>) {
         self.context = context
         super.init(frame: .zero)
         let font = CardStyle.titleFont
         func ink(_ color: @escaping @MainActor (CardStyle.Inks) -> RGB) -> NSColor {
-            NSColor(name: nil) { appearance in MainActor.assumeIsolated { NSColor(color(CardStyle.inks(tone, dark: appearance.isDark))) } }
+            NSColor(name: nil) { appearance in MainActor.assumeIsolated { NSColor(color(CardStyle.inks(dark: appearance.isDark))) } }
         }
         textView.isRichText = false
         textView.allowsUndo = true

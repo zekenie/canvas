@@ -31,8 +31,8 @@ extension CardFace {
         return [title, note].compactMap { $0 } + shown.map(\.spoken) + (says.map { [$0] } ?? []) + (isWaiting && lines.isEmpty ? [CardWords.waiting] : [])
     }
 
-    /// What it is besides: whether it's the person's turn, which only its paper says.
-    var spokenState: String? { tone == .bright ? CardWords.yourTurn : nil }
+    /// What it is besides: whether it's the person's turn, which a dot says.
+    var spokenState: String? { isYours ? CardWords.yourTurn : nil }
 }
 
 enum CardWords {

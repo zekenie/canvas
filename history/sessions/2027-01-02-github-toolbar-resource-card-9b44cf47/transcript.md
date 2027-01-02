@@ -1,6 +1,6 @@
 # GitHub toolbar resource card
 
-Claude Code session `9b44cf47-ea15-471b-88c3-b542ba157266`, 2027-01-02 03:33 to 2027-01-02 13:52 UTC, on `claude/kind-swartz-4283b2`.
+Claude Code session `9b44cf47-ea15-471b-88c3-b542ba157266`, 2027-01-02 03:33 to 2027-01-02 14:55 UTC, on `claude/kind-swartz-4283b2`.
 
 Condensed: the owner's messages, questions and answers, the assistant's prose, plans, agent briefs and git commands. Tool output is left out.
 
@@ -304,3 +304,129 @@ grep -n "Claude Code\|claude-code\|signed in\|Haiku\|GITHUB_VIA" docs/topics/git
 
 [2027-01-02 13:51] ASSISTANT:
 The field already lands its card as the rule wants ("the five" becomes "the six"). Fixing that test line and running everything.
+
+[2027-01-02 13:59] ASSISTANT:
+Everything passes on the merged code and main hasn't moved. Waiting for the app build, then squashing and landing.
+
+[2027-01-02 13:59] GIT:
+S=/private/tmp/claude-501/s/583679392777/scratchpad; for i in $(seq 1 280); do tail -1 $S/app.log | grep -q "^Built build/InfiniteCanvas.app" && ! pgrep -f "kind-swartz-4283b2.*build.sh" >/dev/null && break; sleep 2; done; tail -1 $S/app.log | cut -c1-90; grep -c "error:" $S/app.log
+git add -A && git commit -qm "WIP: merge main (squashed before landing)"
+M=$(git rev-parse main); git merge-base --is-ancestor $M HEAD && echo "holds main $M"
+git reset -q --soft $M && git commit -qF $S/message.txt && git log --oneline -2 | cat && git status --short | head -3
+python3 scripts/lint.py --landing | tail -3; git show --stat --format= HEAD | tail -1; git show --stat --format= HEAD | grep -v "GitHub\|history\|docs" | cut -c1-100 | head -40
+
+[2027-01-02 14:02] ASSISTANT:
+The GitHub button is on local main as `c6545d0e8`, after both reviews; it isn't pushed yet.
+
+**How it works:** the four toolbar tools are now one GitHub button (G, or `/github`) with a single field.
+- **Links** turn into the right card as you paste them, and a PR in a stack becomes the stack.
+- **Words** find the obvious match, or ask you a short question if there isn't one.
+- **`@`** mentions anything on your board.
+
+**What the reviews found:** five problems, all fixed with tests:
+- A typed branch name like `sam/fix-login` became a dead repo card.
+- "What needs my review" said "Nothing found" when nothing was waiting. It now gives you a live search card that fills as reviews come in.
+- A field locked while it was looking spun forever.
+- An `issues/431` link pasted on the board stayed a plain issue card even when 431 is a PR.
+- A search typed in GitHub's own syntax, like `is:open label:incident`, needed the model. It no longer does.
+
+**Not rechecked in the app:** your screen locked partway through, so I haven't tried those five fixes in the running app. They rest on the full test suite, which passes, and on the live model check, where 69 of 70 descriptions came out right.
+
+**Descriptions need an API key:** main changed while I worked, so short questions now go to the key in Settings, never Claude Code. In the live check, a typical description took about 2.7 seconds, against 10–25 when I tried the app through Claude Code. With no key, the field says so and links still work.
+
+Want me to push main to GitHub?
+
+[2027-01-02 14:03] USER:
+[image attached]
+
+[2027-01-02 14:03] USER:
+why are they so muted
+
+[2027-01-02 14:03] ASSISTANT:
+They're gray because the GitHub kit dims every card that isn't waiting on you. Bright means it's your turn, and dim means it's somebody else's or finished. That rule came with the kit's original design, and I kept it.
+
+Nothing on this board is your turn: #15407 is merged, #13982 is waiting on BagToad, and #15400 wasn't found. So all of it is dim (`#8F8F8F`, against `#EBEBEB` for a bright card).
+
+The rule fit a board of your own PRs, where the bright ones stood out. It fits worse now that any GitHub link becomes a card:
+- **Issues, files, commits, people and searches can never be bright**, because they're nobody's turn. To you they just look washed out.
+- **The field is dim too** once you click away from it, which was my choice.
+
+I'd keep dim only for PRs and stacks that are finished or waiting on someone else, and make everything else normal brightness, including the field. The catch is that an issue card would then be as bright as a PR that needs you, so "bright" alone would no longer mean "your turn".
+
+(This is my leftover test board, so you can close it without saving.)
+
+Should I make that change?
+
+[2027-01-02 14:03] USER:
+yeah, let's revise that briefly. how about other ux patterns for 'your turn' like a dot
+
+[2027-01-02 14:04] ASSISTANT:
+Mocking the dot a few ways on the app's real cards, in a scratch copy, so you can compare them.
+
+[2027-01-02 14:07] ASSISTANT:
+The dot already looks good. I'm putting the options on one sheet, close up and zoomed out.
+
+[2027-01-02 14:07] ASSISTANT:
+Your dot idea works well, and I'd go with the first version: a blue dot before the title, like unread mail. I drew four options on the app's real cards. In all of them every card gets the same bright paper, so nothing looks washed out. Nothing in the app has changed yet.
+
+1. **Dot before the title (my pick).** It sits in the same column as the other marks, so you can run your eye down the left edge. The title moves over a little when it becomes your turn.
+2. **Dot at the right.** The title never moves, but the dot is easier to miss, and on a stack it crowds "2 of 4 merged".
+3. **Badge on the corner.** This is the loudest. It looks like a notification count and sits where the resize handle goes.
+4. **Blue name pill.** It's easy to see when zoomed out, but it colors the card's name instead of marking the card, and blue already means selected.
+
+With the first one:
+- **Zoomed out:** the dot stays big enough to see, but it currently overlaps the title bar, so I'd fix that.
+- **Merged and waiting cards:** they'd be as bright as the rest, and their first line already says "Merged" or "Waiting on sam".
+- **Repos:** they get no dot, because a failing main branch already shows in red.
+
+Should I build the dot before the title?
+
+[2027-01-02 14:22] USER:
+Dot before title
+Build it with every card bright, and fix the zoomed-out overlap
+
+[2027-01-02 14:24] ASSISTANT:
+Building it for real now.
+
+[2027-01-02 14:27] ASSISTANT:
+The dot is built and its tests pass. I'm finishing the docs, then checking renders of the real thing.
+
+[2027-01-02 14:31] ASSISTANT:
+The dot holds up at every zoom, clear of the bars. Running every suite, then the app build.
+
+[2027-01-02 14:31] USER (sent mid-turn):
+[image attached]
+too big
+
+[2027-01-02 14:31] ASSISTANT:
+Agreed, it's too heavy zoomed out. I'm taking it from 8 points to 5, just over a stack's own dots, and rendering that in the scratch copy while the suites finish.
+
+[2027-01-02 14:32] ASSISTANT:
+That sits right: the dot stays inside the title's row, and the bar under it lines up with the other cards again. Waiting for the suites before I change the source under them.
+
+[2027-01-02 14:32] ASSISTANT:
+The suites never ran: a test of mine didn't compile. Fixing that along with the smaller dot.
+
+[2027-01-02 14:43] ASSISTANT:
+The one failure is the printed list of what each plugin contributes, which still names the pill look I removed. Updating it in the test and the guide.
+
+[2027-01-02 14:50] ASSISTANT:
+The blue dot before the title is built, and every GitHub card is now the same bright paper. Every test passes, but nothing is committed yet.
+
+- **Zoomed out:** the dot is smaller, 5 points across instead of 8. It stays inside the title's row, and the bar under it lines up with the other cards again. Very far out, where it would reach the first line, that bar starts after the dot.
+- **Stacks:** the dot goes before the heading, and you still type the heading exactly where it's drawn.
+- **Calendar-size PRs:** the dot takes the spot where the mark was. The mark moves to the line below, or just after the dot on one-line cards.
+- **Repos:** no dot, as agreed. VoiceOver and the side panel no longer say "your turn" for a failing main branch either, just what failed.
+
+**One small addition:** dimming was also the only sign that GitHub hadn't answered and a card was showing old facts. Those cards now say "no answer" where the age goes, like "offline" does today.
+
+The new app is built, but the copy you have open is the old one. Quit it, then run:
+
+```bash
+open /Users/zekenie/code/native-canvas/.claude/worktrees/kind-swartz-4283b2/build/InfiniteCanvas.app
+```
+
+Should I land this on main?
+
+[2027-01-02 14:54] USER:
+Land

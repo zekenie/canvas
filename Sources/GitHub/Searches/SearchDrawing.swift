@@ -9,7 +9,7 @@ enum SearchDrawing {
     }
 
     static func layOut(_ face: CardFace, _ form: CardForm, _ size: CGSize, dark: Bool) -> CardPieces {
-        var pieces = CardPieces(CardStyle.inks(face.tone, dark: dark))
+        var pieces = CardPieces(CardStyle.inks(dark: dark))
         let search = SearchForm(face, size: size)
         for (index, line) in face.lines.prefix(SearchForm.room(size)).enumerated() {
             pieces.line(line, in: search.row(index), as: CardWordsField.line(index))
@@ -31,7 +31,7 @@ enum SearchDrawing {
 
     /// The card where its text would be too small to read: a bar for each one's title, and one for which it is.
     static func drawSkeleton(_ face: CardFace, in frame: CGRect, _ context: RenderContext) {
-        let inks = CardDrawing.skeletonPaper(face.tone, in: frame, context), cg = context.cg
+        let inks = CardDrawing.skeletonPaper(in: frame, context), cg = context.cg
         if CardStyle.rowHeight * context.zoom >= CardStyle.skeletonLeastRow {
             let search = SearchForm(face, size: frame.size)
             cg.setFillColor(inks.skeletonBar)

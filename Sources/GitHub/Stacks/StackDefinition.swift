@@ -8,8 +8,8 @@ import SwiftUI
 import TableOfContents
 import Titles
 
-/// A stack of pull requests as a card: how much of it is merged, whose turn it is, and each of them on a rail down to the branch they go into, bright
-/// when one is the person's turn. Made as tall as its rows need, and never another size by itself: it draws those it has room for, the next to
+/// A stack of pull requests as a card: how much of it is merged, whose turn it is, and each of them on a rail down to the branch they go into, with
+/// a dot when one is the person's turn. Made as tall as its rows need, and never another size by itself: it draws those it has room for, the next to
 /// merge always among them.
 @MainActor
 struct StackDefinition {
@@ -46,17 +46,21 @@ extension StackDefinition: LabeledShape {
     var editingStepName: String? { StackStyle.nameStep }
 
     func editingFrame(of shape: ShapeRecord<StackCard>, in context: ShapeContext) -> CGRect? {
-        StackHeading.place(on: shape.props.frame)
+        heading(of: shape, in: context)
+    }
+
+    private func heading(of shape: ShapeRecord<StackCard>, in context: ShapeContext) -> CGRect {
+        StackHeading.place(on: shape.props.frame, isYours: context.service(CardKeeper<StackCard>.self)?.face(of: shape.id)?.isYours == true)
     }
 
     func makeEditingView(for shape: ShapeRecord<StackCard>, context: EditContext<StackCard>) -> EditingView {
-        let heading = StackHeading(shape.props.heading, tone: context.service(CardKeeper<StackCard>.self)?.face(of: shape.id)?.tone ?? .dim, context: context)
+        let heading = StackHeading(shape.props.heading, context: context)
         return EditingView(view: heading, firstResponder: heading.textView)
     }
 
     /// Where its heading is, or would be: a click there on the card selected types it.
     func labelFrame(of shape: ShapeRecord<StackCard>, in context: ShapeContext) -> CGRect? {
-        shape.props.of == nil ? nil : StackHeading.place(on: shape.props.frame)
+        shape.props.of == nil ? nil : heading(of: shape, in: context)
     }
 
     /// The heading stays where it is: a drag from it moves the card.
@@ -133,7 +137,6 @@ extension PluginRegistrar {
                 return AccessibleTraits(value: face.spoken.joined(separator: ". "), states: [face.spokenState].compactMap { $0 })
             }
         }
-        cardPills(of: StackCard.kind, saying: faces)
         showsItsStack()
     }
 }

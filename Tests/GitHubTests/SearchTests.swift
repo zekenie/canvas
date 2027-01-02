@@ -159,10 +159,10 @@ func found(_ text: String, _ title: String = "Refunds fail on partial orders", i
 ])
 
 @MainActor let searchFaceTests = Suite("What a search's card says", [
-    test("it lists what was found, how each stands and which it is, never bright; how many there are is said beside") {
+    test("it lists what was found, how each stands and which it is, and is nobody's turn; how many there are is said beside") {
         let face = Faces.search(.facts(SearchFacts(count: 1047, found: [found("acme/shop#431"), found("acme/web#460", "Safari", issue: true, .done), found("acme/web#7", "", .draft)]), asOf: nil),
                                 now: acmeNow, locale: Locale(identifier: "en_US"))
-        expectEqual(face.tone, .dim)
+        expect(!face.isYours)
         expectEqual(face.note, "1,047 found")
         expectEqual(face.count, 1047)
         expectEqual(face.foot, nil)

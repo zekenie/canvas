@@ -4,28 +4,31 @@ import Canvas
 import Scheduling
 
 /// A pull request's card while it has a time: as long as its slot, the lane's width, so it lies among the day's meetings. Its mark, title and
-/// number; where there's a second line, its times and whose turn it is; and an agent's line where there's room for it under those.
+/// number, after a dot where it's the person's turn; where there's a second line, its times and whose turn it is; and an
+/// agent's line where there's room for it under those.
 @MainActor
 enum SlotCard {
     static func draw(_ face: CardFace, _ slot: Slot, number: String, in frame: CGRect, _ context: RenderContext) {
         let dark = NSAppearance.currentDrawing().isDark
-        CardDrawing.paper(face.tone, in: frame, dark: dark, context)
+        CardDrawing.paper(in: frame, context)
         pieces(face, slot, number: number, size: frame.size, dark: dark)
             .draw(at: frame.origin, corners: CardStyle.cornerRadius, in: context.cg)
     }
 
     /// Zoomed out: its paper, a bar for its title and the line that matters most in its mark's color.
     static func drawSkeleton(_ face: CardFace, in frame: CGRect, _ context: RenderContext) {
-        let inks = CardDrawing.skeletonPaper(face.tone, in: frame, context), cg = context.cg
+        let inks = CardDrawing.skeletonPaper(in: frame, context), cg = context.cg, strip = face.loudest == nil ? 0 : CardStyle.gutterMiddle / 2
         let row = CGRect(x: 0, y: 0, width: frame.width, height: min(frame.height, SlotCardStyle.titleRow.height + 2 * SlotCardStyle.titleRow.minY))
+        let dot = face.isYours ? CardDrawing.skeletonTurn(on: frame.size, zoom: context.zoom, middle: row.midY, after: strip) : nil
         if CardStyle.rowHeight * context.zoom >= CardStyle.skeletonLeastRow, let length = CardDrawing.columns(face.title) {
             cg.setFillColor(inks.skeletonBar)
-            cg.fill(CardDrawing.bar(length, min(CardStyle.skeletonBarHeight, row.height / 2), at: CardStyle.wordsInset, in: row, of: frame))
+            cg.fill(CardDrawing.bar(length, min(CardStyle.skeletonBarHeight, row.height / 2), at: CardStyle.wordsInset, in: row, of: frame, after: dot))
         }
         if let loudest = face.loudest, let color = CardStyle.skeletonHues[loudest.ink] {
             cg.setFillColor(color)
-            cg.fill(CGRect(x: frame.minX, y: frame.minY, width: CardStyle.gutterMiddle / 2, height: frame.height))
+            cg.fill(CGRect(x: frame.minX, y: frame.minY, width: strip, height: frame.height))
         }
+        if let dot { CardDrawing.drawTurn(dot, inks, of: frame, cg) }
         CardDrawing.ringSkeleton(inks, frame, context)
     }
 
@@ -71,17 +74,25 @@ enum SlotCard {
     }
 
     private static func layOut(_ face: CardFace, _ slot: Slot, number: String, size: CGSize, dark: Bool) -> CardPieces {
-        var pieces = CardPieces(CardStyle.inks(face.tone, dark: dark))
+        var pieces = CardPieces(CardStyle.inks(dark: dark))
         let small = size.height < SlotCardStyle.oneLine, two = hasWords(size.height)
         let middle = two ? SlotCardStyle.titleRow.midY : size.height / 2
         let font = small ? SlotCardStyle.smallTitleFont : CardStyle.titleFont
+        // The dot takes the mark's place, and the mark goes beside the words it's about: under it, or, with one line, after it.
+        var start = CardStyle.wordsInset
+        if face.isYours { pieces.turn(small ? SlotCardStyle.smallTurnSize : CardStyle.turnSize, centeredAt: CGPoint(x: CardStyle.gutterMiddle, y: middle)) }
         if let mark = face.lines.first?.mark {
-            pieces.mark(mark.symbol, pieces.inks.color(of: mark.ink), small ? SlotCardStyle.smallMarkSize : CardStyle.markSize,
-                        centeredAt: CGPoint(x: CardStyle.gutterMiddle, y: middle))
+            var place = CGPoint(x: CardStyle.gutterMiddle, y: middle)
+            if face.isYours, two { place.y = SlotCardStyle.wordsRow.midY }
+            if face.isYours, !two {
+                place.x = start + CardStyle.markSize / 2
+                start += SlotCardStyle.markRoom
+            }
+            pieces.mark(mark.symbol, pieces.inks.color(of: mark.ink), small ? SlotCardStyle.smallMarkSize : CardStyle.markSize, centeredAt: place)
         }
         var end = size.width - CardStyle.inset
         let trailingFont = small ? SlotCardStyle.smallTrailingFont : CardStyle.trailingFont
-        let least = CardStyle.wordsInset + CardStyle.leastWords
+        let least = start + CardStyle.leastWords
         end = pieces.trailing(number, trailingFont, pieces.inks.quiet, endingAt: end, middle: middle, notBefore: least, as: CardWordsField.number) - CardStyle.trailingGap
         // Where there is no second line for them, its start is said before its number.
         if !two, !small {
@@ -89,10 +100,10 @@ enum SlotCard {
                 - CardStyle.trailingGap
         }
         if let title = face.title {
-            pieces.text(title, font, pieces.inks.ink, at: CardStyle.wordsInset, middle: middle, room: end - CardStyle.wordsInset, as: CardWordsField.title)
+            pieces.text(title, font, pieces.inks.ink, at: start, middle: middle, room: end - start, as: CardWordsField.title)
         } else {
             let height = min(CardStyle.titleBar.height, size.height / 2)
-            pieces.bar(CGRect(x: CardStyle.wordsInset, y: middle - height / 2, width: CardStyle.titleBar.width, height: height))
+            pieces.bar(CGRect(x: start, y: middle - height / 2, width: CardStyle.titleBar.width, height: height))
         }
         guard two else { return pieces }
         let second = SlotCardStyle.wordsRow.midY, room = size.width - CardStyle.inset - CardStyle.wordsInset
@@ -121,4 +132,7 @@ enum SlotCardStyle {
     static let smallTitleFont = NSFont.systemFont(ofSize: 12, weight: .medium)
     static let smallTrailingFont = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
     static let smallMarkSize: CGFloat = 9
+    static let smallTurnSize: CGFloat = 8
+    /// A mark between the dot and the title, and the gap after it.
+    static let markRoom: CGFloat = 18
 }

@@ -41,7 +41,7 @@ final class AskField: NSView, NSTextViewDelegate {
         textView.typingAttributes = AskLook.text.attributes
         textView.insertionPointColor = AskLook.text.color
         textView.standing = NSAttributedString(string: AskLook.placeholder, attributes: [
-            .font: CardStyle.wordsFont, .foregroundColor: NSColor(CardStyle.inks(.bright, dark: false).quiet),
+            .font: CardStyle.wordsFont, .foregroundColor: NSColor(CardStyle.inks(dark: false).quiet),
         ])
         textView.spelling = .none
         textView.commitsOnLeaving = false

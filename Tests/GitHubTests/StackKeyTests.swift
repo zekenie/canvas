@@ -77,6 +77,17 @@ private struct Bench {
         h.editor.undo()
         expectEqual(h.stacks.first?.props.heading, "New login")
     },
+    test("the heading is typed where it's drawn: after the dot while it's the person's turn, and where the rule starts when it isn't") {
+        for (face, start) in [(HandFaces.stack, CGFloat(135)), (HandFaces.waitingStack, 114)] {
+            let b = try Bench(), h = try b.desk.harness(), id = h.stack("acme/shop#447", heading: "New login")
+            defer { b.window.window.close() }
+            b.desk.stacks[name("acme/shop#447")] = face
+            h.editor.beginEditing(id)
+            expectEqual(h.editor.editingFrame?.minX, start)
+            let rep = renderBitmap(h.editor, size: CGSize(width: 600, height: 500))
+            expectEqual(has(turnBlue, rep, in: CGRect(x: 118, y: 119, width: 2, height: 2), within: 3), start == 135, "the dot stays while it's typed")
+        }
+    },
     test("a drag from the heading moves the card, and a heading of more than one line is one") {
         let b = try Bench(), h = try b.desk.harness(), id = h.stack("acme/shop#447", heading: "New login")
         b.window.window.close()

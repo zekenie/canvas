@@ -5,6 +5,7 @@ import Find
 import Geometry
 import GitHub
 import Scheduling
+import Selection
 import TextEditing
 import TestKit
 import Titles
@@ -71,6 +72,25 @@ private func top(_ hour: Double) -> CGFloat { CGFloat(hour) * 78 + 1 }
         drag(id, to: CGPoint(x: 100, y: 300), in: h)
         expect(h.editor.document[id]?[SlotProperty.self] == nil)
         expectEqual(h.editor.document[id]?.box?.origin, CGPoint(x: 100, y: 300))
+    },
+    test("The person's turn is a dot where the mark was, with the mark under it or, on one line, after it; anybody else's is as it was") {
+        let desk = CardDesk(), h = try day(desk), id = h.card("acme/shop#431", at: CGPoint(x: 600, y: 1100))
+        drag(id, to: CGPoint(x: 100, y: top(14)), in: h)
+        h.editor.selectedShapeIDs = []
+        let gold = [138, 92, 0]
+        for hours in [1.0, 0.5] {
+            h.editor.transact { $0.update(id) { $0[SlotProperty.self] = hours == 1 ? Slot("14:00-15:00") : Slot("14:00-14:30") } }
+            let card = try require(h.editor.shapeContext.frame(of: id)).offsetBy(dx: 0, dy: -1000), middle = hours == 1 ? card.minY + 20 : card.midY
+            func box(_ x: CGFloat, _ y: CGFloat) -> CGRect { CGRect(x: card.minX + x - 7, y: y - 7, width: 14, height: 14) }
+            desk.faces[name("acme/shop#431")] = HandFaces.pushed
+            let yours = renderBitmap(h.editor, size: CGSize(width: 1000, height: 800))
+            expect(has(turnBlue, yours, in: box(19, middle).insetBy(dx: 6, dy: 6), within: 3), "the dot, \(hours)")
+            expect(has(gold, yours, in: hours == 1 ? box(19, card.minY + 43) : box(41, middle), within: 30), "the mark, \(hours)")
+            desk.faces[name("acme/shop#431")]?.isYours = false
+            let theirs = renderBitmap(h.editor, size: CGSize(width: 1000, height: 800))
+            expect(!has(turnBlue, theirs, in: card))
+            expect(has(gold, theirs, in: box(19, middle), within: 30), "the mark alone, \(hours)")
+        }
     },
     test("Its time is what VoiceOver hears first") {
         let desk = CardDesk(), h = try day(desk)

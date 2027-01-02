@@ -8,8 +8,8 @@ import SwiftUI
 import TableOfContents
 import Titles
 
-/// A repository as a card: what its main branch's checks say, its latest release and how many pull requests are open, bright only when a check failed
-/// on main. Its name is in the pill over it. As big whatever it says.
+/// A repository as a card: what its main branch's checks say, its latest release and how many pull requests are open. Its name
+/// is in the pill over it. As big whatever it says.
 @MainActor
 struct RepositoryDefinition {
     let faces: CardFaces
@@ -87,6 +87,5 @@ extension PluginRegistrar {
                 return AccessibleTraits(value: face.spoken.joined(separator: ". "), states: [face.spokenState].compactMap { $0 })
             }
         }
-        cardPills(of: RepositoryCard.kind, saying: faces)
     }
 }

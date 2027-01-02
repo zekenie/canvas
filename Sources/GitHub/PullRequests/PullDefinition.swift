@@ -9,8 +9,8 @@ import SwiftUI
 import TableOfContents
 import Titles
 
-/// A pull request as a card: GitHub's title, whose turn it is, its checks, and who wrote it and which it is, bright when it's the person's turn
-/// and dim when it isn't. Its name is in the pill over it. As big whatever it says, so nothing on a board moves when GitHub answers. Planned
+/// A pull request as a card: GitHub's title, whose turn it is, its checks, and who wrote it and which it is, with a dot when it's the person's
+/// turn. Its name is in the pill over it. As big whatever it says, so nothing on a board moves when GitHub answers. Planned
 /// for a time of a day, it is as long as that and as wide as the hours' lane, and says less (`SlotCard`).
 @MainActor
 struct PullDefinition {
@@ -97,7 +97,6 @@ extension PluginRegistrar {
                 return AccessibleTraits(value: said.joined(separator: ". "), states: [face.spokenState].compactMap { $0 })
             }
         }
-        cardPills(of: PullRequestCard.kind, saying: faces)
         drawnPills(saying: faces)
     }
 }

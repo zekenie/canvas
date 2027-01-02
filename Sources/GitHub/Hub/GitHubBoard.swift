@@ -147,7 +147,7 @@ public final class GitHubBoard {
             }
             faces[id] = Kept(record: record, minute: minute, face: face)
             if face != kept.face { changed.insert(id) }
-            if face.tone != kept.face.tone { tinted = true }
+            if face.isYours != kept.face.isYours { tinted = true }
         }
         return (changed, tinted)
     }

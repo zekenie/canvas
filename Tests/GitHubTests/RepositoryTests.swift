@@ -36,12 +36,14 @@ extension EditorHarness {
 }
 
 @MainActor let repositoryTests = Suite("A repository's card", [
-    test("it is bright only while main's checks fail, in red, and dim otherwise, in both appearances") {
+    test("it is a card's paper in both appearances, its first mark red while main's checks fail, and never has the dot") {
         let mark = CGRect(x: 110, y: 111, width: 18, height: 20), paper = CGPoint(x: 300, y: 104)
         for dark in [false, true] {
             let red = try drawn(HandFaces.red, dark: dark), passing = try drawn(HandFaces.passing, dark: dark)
-            expectEqual(pixel(red, at: paper)[0], 235)
-            expectEqual(pixel(passing, at: paper)[0], dark ? 143 : 248)
+            for rep in [red, passing] {
+                expectEqual(pixel(rep, at: paper)[0], 235)
+                expect(!has(turnBlue, rep, in: CGRect(x: 100, y: 100, width: 360, height: 90)))
+            }
             expect(has([188, 0, 20], red, in: mark) && !has([188, 0, 20], passing, in: mark), "red, dark: \(dark)")
             for rep in [red, passing] {
                 for index in 0..<3 { expect(ink(rep, in: CGRect(x: 135, y: 111 + CGFloat(index) * 24, width: 80, height: 20)) > 60, "row \(index)") }
@@ -79,7 +81,7 @@ extension EditorHarness {
         desk.github.put(shop { $0.main.checks = Checks(with(.failed, "build", at: .ago(minutes: 22))) })
         desk.pass(120, h)
         let said = try require(h.editor.accessibleDescription(of: id))
-        expectEqual(said.label, "acme/shop, Repository, your turn")
+        expectEqual(said.label, "acme/shop, Repository")
         expect(said.value?.hasPrefix("build failed on main, ") == true && said.value?.hasSuffix("v4.12.0, yesterday. 18 open pull requests") == true, said.value ?? "")
         expectEqual(h.editor.shapeContext.frame(of: try require(h.editor.document[id])), frame)
         let pill = try require(h.editor.adornmentFrames(of: id).first?.label)
@@ -105,7 +107,7 @@ extension EditorHarness {
         w.editor.selectedShapeIDs = [record.id]
         w.window.settle()
         expectEqual(w.hosting.controls(.staticText).map { $0.label ?? $0.title ?? "" },
-                    ["acme/shop", "Info: Your turn", "Error: build failed on main, 22 min", "v4.12.0, yesterday", "18 open pull requests"])
+                    ["acme/shop", "Error: build failed on main, 22 min", "v4.12.0, yesterday", "18 open pull requests"])
         try require(w.hosting.controls(.button).first { $0.label == "Open on GitHub" }).press()
         expectEqual(desk.opened.map(\.absoluteString), [page])
     },

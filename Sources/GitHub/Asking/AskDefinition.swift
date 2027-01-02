@@ -50,7 +50,7 @@ enum AskLook {
     static let hasNote = LayoutInputKey<Bool>("githubAskNote")
 
     /// Its words, drawn and typed alike: a card's, which is one paper in both appearances.
-    static let text = MentionTextStyle(font: CardStyle.wordsFont, color: NSColor(CardStyle.inks(.bright, dark: false).ink), lineHeight: lineHeight)
+    static let text = MentionTextStyle(font: CardStyle.wordsFont, color: NSColor(CardStyle.inks(dark: false).ink), lineHeight: lineHeight)
     static let lineHeight: CGFloat = 18
     /// How much of their ink they keep while it looks for them.
     static let quietly: CGFloat = 0.62
@@ -75,16 +75,14 @@ extension AskDefinition: ShapeDefinition {
         let frame = context.shapes.frame(of: shape), desk = context.service(AskDesk.self)
         let state = desk?.state(of: shape.id), isLooking = state == .looking
         let note: AskNote? = if case .said(let note)? = state { note } else { nil }
-        // Left to look, it steps back as any card with nothing for you does.
-        let tone: CardFace.Tone = context.isEditing || note != nil ? .bright : .dim
-        let dark = NSAppearance.currentDrawing().isDark, inks = CardStyle.inks(tone, dark: dark), cg = context.cg
-        CardDrawing.paper(tone, in: frame, dark: dark, context)
+        let inks = CardStyle.inks(dark: NSAppearance.currentDrawing().isDark), cg = context.cg
+        CardDrawing.paper(in: frame, context)
         let middle = CGPoint(x: frame.minX + CardStyle.gutterMiddle, y: frame.minY + AskLook.wordsMiddle)
         if isLooking {
             Self.spinner(at: middle, inks.quiet, turn: desk?.turn ?? 0, cg)
         } else {
             let side = AskLook.markSide
-            GitHubMark.draw(in: CGRect(x: middle.x - side / 2, y: middle.y - side / 2, width: side, height: side), (tone == .bright ? AskLook.markInk : inks.quiet).cgColor, cg)
+            GitHubMark.draw(in: CGRect(x: middle.x - side / 2, y: middle.y - side / 2, width: side, height: side), AskLook.markInk.cgColor, cg)
         }
         var pieces = CardPieces(inks)
         if context.isEditing, state == nil, !shape.props.text.isBlank {
@@ -128,7 +126,7 @@ extension AskDefinition: ShapeDefinition {
         cg.setFillColor(AskLook.buttonPaper)
         cg.addPath(CGPath(roundedRect: rect, cornerWidth: AskLook.buttonCorner, cornerHeight: AskLook.buttonCorner, transform: nil))
         cg.fillPath()
-        var words = CardPieces(CardStyle.inks(.bright, dark: false))
+        var words = CardPieces(CardStyle.inks(dark: false))
         words.text(AskLook.settings, AskLook.buttonFont, ink, at: AskLook.button.minX + AskLook.buttonPadding, middle: AskLook.button.midY, room: .infinity)
         words.draw(at: corner, corners: 0, in: cg)
     }
@@ -162,7 +160,7 @@ extension AskDefinition: TakesBoundShapes {}
 
 extension AskDefinition: CustomSkeleton {
     func renderSkeleton(_ shape: ShapeRecord<AskCard>, in context: RenderContext) {
-        let frame = context.shapes.frame(of: shape), inks = CardDrawing.skeletonPaper(.dim, in: frame, context)
+        let frame = context.shapes.frame(of: shape), inks = CardDrawing.skeletonPaper(in: frame, context)
         context.cg.setFillColor(inks.skeletonBar)
         context.cg.fill(CGRect(x: frame.minX + CardStyle.wordsInset, y: frame.minY + AskLook.wordsMiddle - 4, width: 180, height: 8))
         CardDrawing.ringSkeleton(inks, frame, context)

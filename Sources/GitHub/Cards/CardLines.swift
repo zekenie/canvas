@@ -33,8 +33,8 @@ extension CardStyle.MarkInk {
 }
 
 extension CardStyle {
-    /// The marks' colors as a bright card has them in each appearance; whoever draws one on another ground makes it read there.
+    /// The marks' colors as a card has them in each appearance; whoever draws one on another ground makes it read there.
     static let lineColors: [MarkInk: NSColor] = Dictionary(uniqueKeysWithValues: [MarkInk.wrong, .waits, .well, .merged].map {
-        ($0, NSColor(light: inks(.bright, dark: false).color(of: $0), dark: inks(.bright, dark: true).color(of: $0)))
+        ($0, NSColor(light: inks(dark: false).color(of: $0), dark: inks(dark: true).color(of: $0)))
     })
 }

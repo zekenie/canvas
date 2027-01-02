@@ -275,7 +275,7 @@ struct GitHubRead {
             answer["trouble"] = .string(face.map(trouble) ?? CardWords.waiting)
             return answer
         }
-        said(face, turn: face.tone == .bright ? .yours : .theirs, into: &answer)
+        said(face, turn: repository.main.checks.failed.isEmpty ? .theirs : .yours, into: &answer)
         answer["head"] = .string(repository.main.head)
         let failed = repository.main.checks.failed
         if !failed.isEmpty {

@@ -2,7 +2,7 @@ import AppKit
 import Canvas
 import Palette
 
-/// Draws a card for what it says: its paper, bright or dim, and its rows, in full and zoomed out. Given a face and a rect, never a shape, so any
+/// Draws a card for what it says: its paper and its rows, in full and zoomed out. Given a face and a rect, never a shape, so any
 /// face can be drawn, one made by hand among them.
 @MainActor
 enum CardDrawing {
@@ -12,36 +12,27 @@ enum CardDrawing {
     /// A card of `form` in `frame`, saying `face`. A form is always laid out by the same `layout`.
     static func draw(_ face: CardFace, _ form: CardForm, in frame: CGRect, _ context: RenderContext, by layout: Layout = layOut) {
         let dark = NSAppearance.currentDrawing().isDark
-        paper(face.tone, in: frame, dark: dark, context)
+        paper(in: frame, context)
         CardLayouts.pieces(face, form, frame.size, dark: dark, by: layout).draw(at: frame.origin, corners: CardStyle.cornerRadius, in: context.cg)
     }
 
-    /// The paper alone: over the canvas's shadow, or, dim on the light canvas, flat with a thin line round it.
-    static func paper(_ tone: CardFace.Tone, in frame: CGRect, dark: Bool, _ context: RenderContext) {
-        let inks = CardStyle.inks(tone, dark: dark), path = path(frame)
-        guard let edge = inks.edge else { return context.fillWithShadow(path, NSColor(inks.paper)) }
-        let cg = context.cg
-        cg.setFillColor(inks.paper.cgColor)
-        cg.addPath(path)
-        cg.fillPath()
-        cg.setStrokeColor(edge)
-        cg.setLineWidth(1)
-        cg.addPath(self.path(frame, grownBy: 0.5))
-        cg.strokePath()
+    /// The paper alone, over the canvas's shadow.
+    static func paper(in frame: CGRect, _ context: RenderContext) {
+        context.fillWithShadow(path(frame), NSColor(CardStyle.inks(dark: NSAppearance.currentDrawing().isDark).paper))
     }
 
-    /// The paper's outline, `gap` out from it all round.
-    static func path(_ frame: CGRect, grownBy gap: CGFloat = 0) -> CGPath {
-        let rect = frame.insetBy(dx: -gap, dy: -gap), radius = min(CardStyle.cornerRadius + gap, rect.width / 2, rect.height / 2)
-        return CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+    /// The paper's outline.
+    static func path(_ frame: CGRect) -> CGPath {
+        let radius = min(CardStyle.cornerRadius, frame.width / 2, frame.height / 2)
+        return CGPath(roundedRect: frame, cornerWidth: radius, cornerHeight: radius, transform: nil)
     }
 
     /// Lays out a card that is a title and lines: a pull request's, a repository's.
     static func layOut(_ face: CardFace, _ form: CardForm, _ size: CGSize, dark: Bool) -> CardPieces {
-        var pieces = CardPieces(CardStyle.inks(face.tone, dark: dark))
+        var pieces = CardPieces(CardStyle.inks(dark: dark))
         if form.hasTitle {
             let row = form.titleRow(size.width)
-            pieces.title(face.title, note: face.note, in: row, as: CardWordsField.title)
+            pieces.title(face.title, note: face.note, in: row, isYours: face.isYours, as: CardWordsField.title)
             pieces.rule(under: row)
         }
         let rows = (0..<form.rows).map { form.row($0, size.width) }
@@ -55,20 +46,21 @@ enum CardDrawing {
 
     // MARK: Zoomed out
 
-    /// The card where its text would be too small to read: its paper, a bar for its title and each line, and the line that matters most in its
-    /// mark's color, so what's bright and what's wrong are seen from across a board.
+    /// The card where its text would be too small to read: its paper, a bar for its title and each line, the line that matters most in its
+    /// mark's color, and the dot, so what's the person's and what's wrong are seen from across a board.
     static func drawSkeleton(_ face: CardFace, _ form: CardForm, in frame: CGRect, _ context: RenderContext) {
-        let inks = skeletonPaper(face.tone, in: frame, context), cg = context.cg
+        let inks = skeletonPaper(in: frame, context), cg = context.cg, dot = face.isYours ? skeletonTurn(on: frame.size, zoom: context.zoom) : nil
         let drawsBars = CardStyle.rowHeight * context.zoom >= CardStyle.skeletonLeastRow
         let shown = face.says == nil ? form.rows : form.rows - 1
         cg.setFillColor(inks.skeletonBar)
         if drawsBars {
             if form.hasTitle {
-                cg.fill(bar(columns(face.title) ?? CardStyle.titleBar.width, CardStyle.skeletonBarHeight, at: CardStyle.inset, in: form.titleRow(frame.width), of: frame))
+                cg.fill(bar(columns(face.title) ?? CardStyle.titleBar.width, CardStyle.skeletonBarHeight,
+                            at: CardStyle.titleInset(isYours: face.isYours), in: form.titleRow(frame.width), of: frame, after: dot))
             }
             for (index, line) in face.lines.prefix(shown).enumerated() where index != face.loudest?.line {
                 let row = form.row(index, frame.width)
-                cg.fill(bar(columns(line.words) ?? 0, CardStyle.skeletonBarHeight, at: CardStyle.wordsInset, in: row, of: frame))
+                cg.fill(bar(columns(line.words) ?? 0, CardStyle.skeletonBarHeight, at: CardStyle.wordsInset, in: row, of: frame, after: dot))
                 if let length = columns(line.trailing) {
                     cg.fill(bar(length, CardStyle.skeletonBarHeight, at: frame.width - CardStyle.inset - length, in: row, of: frame))
                 }
@@ -80,17 +72,18 @@ enum CardDrawing {
             }
         }
         if let loudest = face.loudest, loudest.line < shown, let color = CardStyle.skeletonHues[loudest.ink] {
-            loudBar(face.lines[loudest.line], color, in: form.row(loudest.line, frame.width), of: frame, cg)
+            loudBar(face.lines[loudest.line], color, in: form.row(loudest.line, frame.width), of: frame, after: dot, cg)
         }
         if face.says != nil { skeletonBand(in: frame, cg) }
+        if let dot { drawTurn(dot, inks, of: frame, cg) }
         ringSkeleton(inks, frame, context)
     }
 
     /// The line that matters most, from the gutter on, as one bar: the mark and its words.
-    static func loudBar(_ line: CardFace.Line, _ color: CGColor, in row: CGRect, of frame: CGRect, _ cg: CGContext) {
+    static func loudBar(_ line: CardFace.Line, _ color: CGColor, in row: CGRect, of frame: CGRect, after dot: CGRect?, _ cg: CGContext) {
         let start = CardStyle.gutterMiddle - CardStyle.markSize / 2, length = CardStyle.wordsInset - start + (columns(line.words) ?? 0)
         cg.setFillColor(color)
-        cg.fill(bar(length, CardStyle.skeletonLoudBar, at: start, in: row, of: frame))
+        cg.fill(bar(length, CardStyle.skeletonLoudBar, at: start, in: row, of: frame, after: dot))
     }
 
     /// An agent's line's yellow, across the foot.
@@ -100,8 +93,8 @@ enum CardDrawing {
     }
 
     /// A card's paper zoomed out: square.
-    static func skeletonPaper(_ tone: CardFace.Tone, in frame: CGRect, _ context: RenderContext) -> CardStyle.Inks {
-        let inks = CardStyle.inks(tone, dark: NSAppearance.currentDrawing().isDark), cg = context.cg
+    static func skeletonPaper(in frame: CGRect, _ context: RenderContext) -> CardStyle.Inks {
+        let inks = CardStyle.inks(dark: NSAppearance.currentDrawing().isDark), cg = context.cg
         cg.setFillColor(inks.paper.cgColor)
         cg.fill(frame)
         return inks
@@ -123,8 +116,26 @@ enum CardDrawing {
         return CGFloat(SkeletonText.columns(of: text, upTo: CardStyle.skeletonMostColumns)) * CardStyle.skeletonColumn
     }
 
-    static func bar(_ length: CGFloat, _ height: CGFloat, at start: CGFloat, in row: CGRect, of frame: CGRect) -> CGRect {
-        CGRect(x: frame.minX + start, y: frame.minY + row.midY - height / 2, width: max(0, min(length, frame.width - CardStyle.inset - start)), height: height)
+    /// A bar in `row` of a card in `frame`, no longer than there's room for. It starts after `dot` where that reaches into it, a part of the dot's
+    /// width away.
+    static func bar(_ length: CGFloat, _ height: CGFloat, at start: CGFloat, in row: CGRect, of frame: CGRect, after dot: CGRect? = nil) -> CGRect {
+        let top = row.midY - height / 2
+        var start = start
+        if let dot, dot.minY < top + height, top < dot.maxY { start = max(start, dot.maxX + dot.width * CardStyle.skeletonTurnGap) }
+        return CGRect(x: frame.minX + start, y: frame.minY + top, width: max(0, min(length, frame.width - CardStyle.inset - start)), height: height)
+    }
+
+    /// Where the dot is on a card this big, from its corner: where it is up close, and never smaller on screen than it takes to be seen, so it grows
+    /// over the rows under it, whose bars start after it. `start`: what it stands clear of at the left.
+    static func skeletonTurn(on size: CGSize, zoom: CGFloat, middle: CGFloat? = nil, after start: CGFloat = 0) -> CGRect {
+        let edge = CardStyle.skeletonTurnEdge / zoom, middle = middle ?? CardStyle.topInset + CardStyle.titleHeight / 2 + 1
+        let side = max(0, min(max(CardStyle.turnSize, CardStyle.skeletonLeastTurn / zoom), size.height - 2 * edge, size.width - start - 2 * edge))
+        return CGRect(x: max(start + edge, CardStyle.gutterMiddle - side / 2), y: min(max(edge, middle - side / 2), size.height - edge - side), width: side, height: side)
+    }
+
+    static func drawTurn(_ dot: CGRect, _ inks: CardStyle.Inks, of frame: CGRect, _ cg: CGContext) {
+        cg.setFillColor(inks.turn.cgColor)
+        cg.fillEllipse(in: dot.offsetBy(dx: frame.minX, dy: frame.minY))
     }
 }
 

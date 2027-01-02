@@ -107,22 +107,25 @@ final class CardDesk {
     isolated deinit { pasteboard.releaseGlobally() }
 }
 
+/// The dot of the person's turn.
+let turnBlue = [10, 122, 255]
+
 /// The faces the approved pictures show, and one for each trouble.
 enum HandFaces {
     static func quiet(_ who: String, _ number: Int, _ size: String, comments: Int? = nil) -> CardFace.Line {
         CardFace.Line(nil, "\(who)  #\(number)", trailing: size, isQuiet: true, comments: comments)
     }
 
-    static let pushed = CardFace(tone: .bright, title: "Add refunds to orders", lines: [
+    static let pushed = CardFace(isYours: true, title: "Add refunds to orders", lines: [
         .init(.pushed, "priya pushed since your review", trailing: "40 min"), .init(.passed, "24 checks passed"), quiet("priya", 431, "+836 −41"),
     ], head: "9c1d2ef000")
-    static let review = CardFace(tone: .bright, title: "Email a receipt for refunds", lines: [
+    static let review = CardFace(isYours: true, title: "Email a receipt for refunds", lines: [
         .init(.yourTurn, "Waiting on you", trailing: "1 day"), .init(.passed, "24 checks passed"), quiet("lena", 455, "+148 −12"),
     ])
     static let failed = CardFace(title: "Upgrade to React 20", lines: [
         .init(nil, "Waiting on sam", trailing: "20 hours"), .init(.failed, "e2e failed", trailing: "1 of 31"), quiet("sam", 428, "+96 −88", comments: 3),
     ])
-    static let ready = CardFace(tone: .bright, title: "Faster product search", lines: [
+    static let ready = CardFace(isYours: true, title: "Faster product search", lines: [
         .init(.ready, "Ready to merge", trailing: "2 hours"), .init(.passed, "31 checks passed"), quiet("you", 419, "+562 −214"),
     ])
     static let waiting = CardFace(title: "Show stock on the cart page", lines: [
@@ -132,7 +135,7 @@ enum HandFaces {
         .init(.merged, "Merged", trailing: "yesterday"), .init(.branch, "into main"), quiet("you", 436, "+220 −35"),
     ])
     /// The login stack: two merged, the next failing its migrations, a draft on top.
-    static let stack = CardFace(tone: .bright, title: "New login", note: "2 of 4 merged", lines: [.init(.failed, "#451 migrations failed", trailing: "20 min")], rows: [
+    static let stack = CardFace(isYours: true, title: "New login", note: "2 of 4 merged", lines: [.init(.failed, "#451 migrations failed", trailing: "20 min")], rows: [
         .init(name: name("acme/shop#452"), title: "Delete the old sessions table", words: "Draft", checks: .init(.passed, "24 passed"), place: .open),
         .init(name: name("acme/shop#451"), title: "Switch accounts to the new login", words: "Approved", checks: .init(.failed, "migrations failed"), place: .next),
         .init(name: name("acme/shop#450"), title: "Add the new login", words: "Merged yesterday", checks: nil, place: .merged),
@@ -143,7 +146,7 @@ enum HandFaces {
         .init(name: name("acme/shop#462"), title: "Index brands", words: "Draft", checks: .init(.running, "3 of 24 passed"), place: .open),
         .init(name: name("acme/shop#461"), title: "Index products", words: "Waiting on priya", checks: .init(.passed, "24 passed"), place: .next),
     ], base: "main")
-    static let red = CardFace(tone: .bright, lines: [.init(.failed, "build failed on main", trailing: "22 min"), .init(.release, "v4.12.0", trailing: "yesterday"),
+    static let red = CardFace(lines: [.init(.failed, "build failed on main", trailing: "22 min"), .init(.release, "v4.12.0", trailing: "yesterday"),
                                                      .init(.pulls, "18 open pull requests")])
     static let passing = CardFace(lines: [.init(.passed, "main is passing", trailing: "48 min"), .init(.release, "v4.12.0", trailing: "yesterday"),
                                           .init(.pulls, "18 open pull requests")])
@@ -160,7 +163,7 @@ enum HandFaces {
         let name = name(text)
         return .init(name: FoundName(repo: name.repo, number: name.number, isIssue: words.contains("issue")), title: title, mark: mark, words: words)
     }
-    static let said = CardFace(tone: .bright, title: "Switch accounts to the new login", lines: [
+    static let said = CardFace(isYours: true, title: "Switch accounts to the new login", lines: [
         .init(.failed, "migrations failed", trailing: "20 min"), .init(.approved, "Approved"), quiet("you", 451, "+310 −120"),
     ], says: "#440 already used migration 0142.")
 }

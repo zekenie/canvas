@@ -1,8 +1,8 @@
 import AppKit
 import Palette
 
-/// What the kit's cards share in how they look: their sizes, their fonts, the papers a card's tone picks, and the inks on them. World units,
-/// the model's, as a note's are. A bright card is the same paper in both appearances; a dim one steps back into the canvas it's on.
+/// What the kit's cards share in how they look: their sizes, their fonts, their paper and the inks on it. World units,
+/// the model's, as a note's are. The paper is one in both appearances, whatever a card says: a dot says it's the person's turn.
 @MainActor
 enum CardStyle {
     /// A pull request's and a repository's card: as wide whatever it says.
@@ -24,6 +24,9 @@ enum CardStyle {
     static let trailingGap: CGFloat = 10
     /// The least a row's words keep of it, however long what's at its end is.
     static let leastWords: CGFloat = 80
+    /// The dot before the title of one that's the person's turn, its middle where the marks' are; the title starts where the rows' words do.
+    static let turnSize: CGFloat = 10
+    static func titleInset(isYours: Bool) -> CGFloat { isYours ? wordsInset : inset }
     /// An agent's line's band, at the card's foot, over the last row.
     static let bandHeight: CGFloat = 34
 
@@ -83,9 +86,9 @@ enum CardStyle {
     /// Between the panel's lines, view points.
     static let panelSpacing: CGFloat = 6
 
-    // MARK: Papers and inks
+    // MARK: Paper and inks
 
-    /// A card's paper and what's drawn on it, for its tone and the appearance.
+    /// A card's paper and what's drawn on it.
     struct Inks {
         let paper: RGB
         /// Its words, and the softer ink of what's beside them and of its last row.
@@ -93,12 +96,11 @@ enum CardStyle {
         let quiet: RGB
         /// The marks', by what each says.
         let marks: [MarkInk: RGB]
-        /// A stack's nodes: what a hollow one is filled with, its ring, and the ring of the next to merge.
-        let node: RGB
+        /// A stack's nodes, hollow on the paper: the ring of one, and of the next to merge.
         let nodeRing: RGB
         let next: RGB
-        /// The line round a paper with no shadow; nil for one that has it.
-        let edge: CGColor?
+        /// The dot of the person's turn.
+        let turn: RGB
         /// Zoomed out, where a card has neither a shadow nor text: the ring round its paper, and its bars.
         let skeletonEdge: CGColor?
         let skeletonBar: CGColor
@@ -111,34 +113,20 @@ enum CardStyle {
 
     private static let hues: [MarkInk: RGB] = [.wrong: RGB(hex: 0xBC0014), .waits: RGB(hex: 0x8A5C00), .well: RGB(hex: 0x006E27), .merged: RGB(hex: 0x9229B2)]
 
-    /// `paper` with its inks, each moved only as far as it takes to read on it: words at 4.5:1, a mark at 3:1.
-    private static func inks(paper: RGB, ink: RGB, quiet: RGB, marks: [MarkInk: RGB], node: RGB = RGB(hex: 0xEBEBEB),
-                             edge: CGColor? = nil, skeletonEdge: CGColor? = nil, bars: Double) -> Inks {
-        Inks(paper: paper, ink: Swatch.reading(ink, against: [paper], atLeast: Swatch.textContrast),
-             quiet: Swatch.reading(quiet, against: [paper], atLeast: Swatch.textContrast),
-             marks: marks.mapValues { Swatch.reading($0, against: [paper], atLeast: Swatch.lineContrast) },
-             node: node, nodeRing: Swatch.reading(RGB(hex: 0x9B9B9B), against: [node], atLeast: Swatch.lineContrast),
-             next: Swatch.reading(RGB(hex: 0x0A84FF), against: [node], atLeast: Swatch.lineContrast),
-             edge: edge, skeletonEdge: skeletonEdge, skeletonBar: CGColor(gray: 0, alpha: bars))
+    /// The paper with its inks, each moved only as far as it takes to read on it: words at 4.5:1, a mark at 3:1.
+    private static func inks(skeletonEdge: CGColor?, bars: Double) -> Inks {
+        let paper = RGB(hex: 0xEBEBEB)
+        func words(_ ink: RGB) -> RGB { Swatch.reading(ink, against: [paper], atLeast: Swatch.textContrast) }
+        func mark(_ ink: RGB) -> RGB { Swatch.reading(ink, against: [paper], atLeast: Swatch.lineContrast) }
+        return Inks(paper: paper, ink: words(RGB(hex: 0x111113)), quiet: words(RGB(hex: 0x69696D)), marks: hues.mapValues(mark),
+                    nodeRing: mark(RGB(hex: 0x9B9B9B)), next: mark(RGB(hex: 0x0A84FF)), turn: mark(RGB(hex: 0x0A7AFF)),
+                    skeletonEdge: skeletonEdge, skeletonBar: CGColor(gray: 0, alpha: bars))
     }
+    private static let inLight = inks(skeletonEdge: CGColor(gray: 0, alpha: 0.3), bars: 0.42)
+    private static let inDark = inks(skeletonEdge: nil, bars: 0.3)
 
-    private static let brightInLight = inks(paper: RGB(hex: 0xEBEBEB), ink: RGB(hex: 0x111113), quiet: RGB(hex: 0x69696D), marks: hues,
-                                            skeletonEdge: CGColor(gray: 0, alpha: 0.3), bars: 0.42)
-    private static let brightInDark = inks(paper: RGB(hex: 0xEBEBEB), ink: RGB(hex: 0x111113), quiet: RGB(hex: 0x69696D), marks: hues, bars: 0.3)
-    private static let dimInLight = inks(paper: RGB(hex: 0xF8F8F8), ink: RGB(hex: 0x66666A), quiet: RGB(hex: 0x6E6E73),
-                                         marks: [.wrong: RGB(hex: 0xA8474F), .waits: RGB(hex: 0x86703F), .well: RGB(hex: 0x4B7D58), .merged: RGB(hex: 0x8E5AA3)],
-                                         node: RGB(hex: 0xF8F8F8),
-                                         edge: CGColor(gray: 0, alpha: 0.13), skeletonEdge: CGColor(gray: 0, alpha: 0.13), bars: 0.16)
-    private static let dimInDark = inks(paper: RGB(hex: 0x8F8F8F), ink: RGB(hex: 0x111113), quiet: RGB(hex: 0x333333),
-                                        marks: [.wrong: RGB(hex: 0x7A0E12), .waits: RGB(hex: 0x4A3200), .well: RGB(hex: 0x003D15), .merged: RGB(hex: 0x4B0F60)],
-                                        bars: 0.24)
-
-    static func inks(_ tone: CardFace.Tone, dark: Bool) -> Inks {
-        switch tone {
-        case .bright: dark ? brightInDark : brightInLight
-        case .dim: dark ? dimInDark : dimInLight
-        }
-    }
+    /// The same but zoomed out, where the light canvas is nearly the paper's color.
+    static func inks(dark: Bool) -> Inks { dark ? inDark : inLight }
 
     // MARK: Zoomed out
 
@@ -150,6 +138,11 @@ enum CardStyle {
     /// A node, and the least it is on screen, view points.
     static let skeletonNode: CGFloat = 14
     static let skeletonLeastNode: CGFloat = 4
+    /// The dot of the person's turn: the least it is on screen and its least gap to the card's edges, view points, and the gap to a bar after it, of
+    /// its width.
+    static let skeletonLeastTurn: CGFloat = 5
+    static let skeletonTurnEdge: CGFloat = 1.5
+    static let skeletonTurnGap: CGFloat = 0.2
     static let skeletonEdgeWidth: CGFloat = 1
     static let skeletonBarHeight: CGFloat = 8
     /// The bar of the row that matters most.

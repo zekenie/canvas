@@ -15,7 +15,7 @@ public enum Faces {
         case .words(let lines, let last):
             face.lines = lines + (last.map { [byline($0, viewer: viewer, locale: locale)] } ?? [])
             face.head = last?.head
-        case .facts(let pull, let stale, let isDim):
+        case .facts(let pull, let stale):
             let turn = viewer.map { TurnRule.turn(of: pull, viewer: $0, noticed: noticed, in: stack ?? pull.stack) }
             var lines: [CardFace.Line] = []
             if let turn {
@@ -27,7 +27,7 @@ public enum Faces {
             if let line = checkLine(pull, noticed: noticed, said: turn?.reason) { lines.append(line) }
             if let stale, !lines.isEmpty { lines[0].trailing = stale }
             face.lines = lines + [byline(pull, viewer: viewer, locale: locale)]
-            face.tone = turn?.whose == .yours && !isDim ? .bright : .dim
+            face.isYours = turn?.whose == .yours
             face.head = pull.head
         }
         return face
@@ -44,7 +44,7 @@ public enum Faces {
             face.isWaiting = true
         case .words(let lines, _):
             face.lines = lines
-        case .facts(let stack, let stale, let isDim):
+        case .facts(let stack, let stale):
             var pulls: [PullName: PullFacts] = [:]
             for pull in rows.compactMap(\.facts) { pulls[pull.name] = pull }
             var turns: [PullName: Turn] = [:]
@@ -80,7 +80,7 @@ public enum Faces {
                                     checks: row.state == .open ? pull.flatMap { rowChecks($0.checks) } : nil, place: place)
             }
             face.base = stack.rows.isEmpty ? nil : stack.base
-            face.tone = yours != nil && !isDim ? .bright : .dim
+            face.isYours = yours != nil
             face.head = stack.next.flatMap { pulls[$0.name]?.head }
         }
         return face
@@ -95,7 +95,7 @@ public enum Faces {
             face.isWaiting = true
         case .words(let lines, _):
             face.lines = lines
-        case .facts(let repository, let stale, let isDim):
+        case .facts(let repository, let stale):
             let branch = repository.main, checks = branch.checks, failed = checks.failed
             if let first = failed.first {
                 let more = failed.count > 1 ? ", \(failed.count - 1) more" : ""
@@ -116,7 +116,6 @@ public enum Faces {
             }
             face.lines.append(CardFace.Line(.pulls, open))
             if let stale { face.lines[0].trailing = stale }
-            face.tone = !failed.isEmpty && !isDim ? .bright : .dim
             face.head = branch.head
         }
         return face
@@ -129,7 +128,7 @@ public enum Faces {
             face.isWaiting = true
         case .words(let lines, _):
             face.lines = lines
-        case .facts(let search, let stale, _):
+        case .facts(let search, let stale):
             guard search.count > 0 || !search.found.isEmpty else {
                 face.lines = [CardFace.Line(nil, "Nothing found", trailing: stale, isQuiet: true)]
                 break
@@ -145,7 +144,7 @@ public enum Faces {
         return face
     }
 
-    /// That of anything else with a page: how it stands, and who and which. Never bright, as it's nobody's turn. `headline` stands in for what GitHub
+    /// That of anything else with a page: how it stands, and who and which, and nobody's turn. `headline` stands in for what GitHub
     /// calls it until that's known.
     public static func item(_ name: ItemName, headline: String, _ known: Known<ItemFacts>, viewer: String?, now: Date, locale: Locale = .current,
                             timeZone: TimeZone = .current) -> CardFace {
@@ -156,7 +155,7 @@ public enum Faces {
             face.isWaiting = true
         case .words(let lines, _):
             face.lines = lines
-        case .facts(let item, let stale, _):
+        case .facts(let item, let stale):
             if case .account = name.thing { face.title = nonEmpty(item.title) ?? face.title }
             let by = item.by.map { by in viewer.map { by.caseInsensitiveCompare($0) == .orderedSame } == true ? "you" : by }
             face.lines = [standing(name, item, dates, locale: locale), identity(name, item, by: by, locale: locale)].compactMap { $0 }
@@ -421,22 +420,22 @@ public enum Faces {
     private enum Reading<Facts: Equatable & Sendable> {
         case waiting
         case words([CardFace.Line], last: Facts?)
-        case facts(Facts, stale: String?, isDim: Bool)
+        case facts(Facts, stale: String?)
 
         init(_ known: Known<Facts>, _ dates: Dates) {
             switch known {
             case .waiting:
                 self = .waiting
             case .facts(let facts, let asOf):
-                self = .facts(facts, stale: asOf.map { "as of \(dates.moment($0))" }, isDim: false)
+                self = .facts(facts, stale: asOf.map { "as of \(dates.moment($0))" })
             case .trouble(let trouble, let last):
                 switch trouble {
                 case .offline:
-                    self = last.map { .facts($0, stale: "offline", isDim: false) } ?? .words([CardFace.Line(.offline, "Offline")], last: nil)
-                // These pass by themselves: what was last known stands, dim.
+                    self = last.map { .facts($0, stale: "offline") } ?? .words([CardFace.Line(.offline, "Offline")], last: nil)
+                // These pass by themselves: what was last known stands, and says it's that.
                 case .tooMuch, .server, .cancelled:
                     if let last {
-                        self = .facts(last, stale: nil, isDim: true)
+                        self = .facts(last, stale: "no answer")
                     } else {
                         self = trouble == .cancelled ? .waiting : .words([CardFace.Line(.offline, "GitHub didn't answer")], last: nil)
                     }

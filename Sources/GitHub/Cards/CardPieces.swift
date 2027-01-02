@@ -33,17 +33,17 @@ struct CardPieces {
 
     // MARK: Rows
 
-    /// A title on one line, cut short where there's no room, with `note` at the row's end. With none, a bar, as it isn't known; or, where
-    /// `isOptional` says a card may have none, the note in its place.
-    mutating func title(_ title: String?, note: String?, in row: CGRect, isOptional: Bool = false, as field: String? = nil) {
-        let middle = row.midY + 1
+    /// A title on one line, cut short where there's no room, with `note` at the row's end, and where it's the person's turn a dot before it. With
+    /// none, a bar, as it isn't known; or, where `isOptional` says a card may have none, the note in its place.
+    mutating func title(_ title: String?, note: String?, in row: CGRect, isYours: Bool, isOptional: Bool = false, as field: String? = nil) {
+        let middle = row.midY + 1, start = row.minX + CardStyle.titleInset(isYours: isYours)
         var end = row.maxX - CardStyle.inset
+        if isYours { turn(centeredAt: CGPoint(x: row.minX + CardStyle.gutterMiddle, y: middle)) }
         if title == nil, isOptional {
-            if let note { text(note, CardStyle.noteFont, inks.quiet, at: row.minX + CardStyle.inset, middle: middle, room: end - row.minX - CardStyle.inset) }
+            if let note { text(note, CardStyle.noteFont, inks.quiet, at: start, middle: middle, room: end - start) }
             return
         }
         if let note, !note.isEmpty { end = trailing(note, CardStyle.noteFont, inks.quiet, endingAt: end, middle: middle) - CardStyle.trailingGap }
-        let start = row.minX + CardStyle.inset
         if let title {
             text(title, CardStyle.titleFont, inks.ink, at: start, middle: middle, room: end - start, as: field)
         } else {
@@ -167,6 +167,11 @@ struct CardPieces {
 
     mutating func bar(_ rect: CGRect) { pieces.append(.bar(rect)) }
 
+    /// The dot that says it's the person's turn.
+    mutating func turn(_ size: CGFloat = CardStyle.turnSize, centeredAt middle: CGPoint) {
+        pieces.append(.node(CGRect(x: middle.x - size / 2, y: middle.y - size / 2, width: size, height: size), fill: inks.turn.cgColor, ring: nil))
+    }
+
     /// The line a stack's rows hang from.
     mutating func rail(_ rect: CGRect) { pieces.append(.rail(rect)) }
 
@@ -175,7 +180,7 @@ struct CardPieces {
         let size = CardStyle.nodeSize, rect = CGRect(x: middle.x - size / 2, y: middle.y - size / 2, width: size, height: size)
         if place == .merged { return pieces.append(.node(rect, fill: inks.color(of: .merged).cgColor, ring: nil)) }
         let half = CardStyle.nodeRing / 2
-        pieces.append(.node(rect.insetBy(dx: half, dy: half), fill: inks.node.cgColor, ring: (place == .next ? inks.next : inks.nodeRing).cgColor))
+        pieces.append(.node(rect.insetBy(dx: half, dy: half), fill: inks.paper.cgColor, ring: (place == .next ? inks.next : inks.nodeRing).cgColor))
     }
 
     /// One line, whatever GitHub's title or an agent's words hold.

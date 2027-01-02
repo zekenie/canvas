@@ -8,7 +8,7 @@ description: >-
 
 Three kinds of card for work: a **pull request** (`pull-request "acme/shop#431"`), a **stack** (`stack "acme/shop#447 stack"`) and a **repository** (`repository "acme/shop"`). A fourth keeps a **search** (`github-search "is:open label:incident"`): it lists what GitHub finds and stays current. Anything else with a page there, an issue, a commit, a branch, a file, a release, a run or a person, is a `github-item`, named by its link or as GitHub writes it (`github-item "acme/shop#460"`, `"acme/shop@9c1d2ef"`, `"acme/shop v4.12.0"`): it says how the thing stands, and is no work of yours to land or watch. A card's name is what it is, and you never rename one.
 
-**The cards keep themselves right.** The app asks GitHub about each one all the time, and its first line says whose turn it is, why and for how long: bright when it's the person's, dim when it isn't. So never write a state, a count, a date or a title of a pull request on the board (a count they ask to see there is a [formula](reference/read.md#asking-by-query), which keeps itself right), and never say in the chat what the cards already show.
+**The cards keep themselves right.** The app asks GitHub about each one all the time, and its first line says whose turn it is, why and for how long: a blue dot before the title when it's the person's, and none when it isn't. So never write a state, a count, a date or a title of a pull request on the board (a count they ask to see there is a [formula](reference/read.md#asking-by-query), which keeps itself right), and never say in the chat what the cards already show.
 
 **Your part** is what's on the board, and the work. **Theirs** is where things sit and what they wrote: don't move, rename, restyle or delete what you didn't just make.
 
@@ -54,7 +54,7 @@ Asked to take one off: `delete "acme/shop#441"` in `canvas draw`; the app rememb
 
 `canvas github`, then: clear what's finished if they asked for that or it's a new day, and say what they can't see on the cards. Clear only with `canvas github clear`: it keeps what they wrote on and says so. **"What matters?"** is answered in the chat, in a few lines, the most pressing first, with why: what's blocked on it, what a check's log says, what someone asked. **"What does it change?"** is the canvas-pr skill, which draws inside the card.
 
-**A repository went bright**: `gh run list -R O/R --branch main`, the failed run's log, and whose commit it was. Say whether it's the person's, what is live now, and what would fix it. Merged isn't live: say something is live only from a deploy that passed. A deploy is theirs to re-run, even when they ask you to: give them the command.
+**A repository went red**: `gh run list -R O/R --branch main`, the failed run's log, and whose commit it was. Say whether it's the person's, what is live now, and what would fix it. Merged isn't live: say something is live only from a deploy that passed. A deploy is theirs to re-run, even when they ask you to: give them the command.
 
 ## The one line on a card
 

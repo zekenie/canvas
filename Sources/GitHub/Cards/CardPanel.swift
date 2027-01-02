@@ -21,7 +21,7 @@ struct CardStatus<Rows: View>: View {
 
     /// Its status lines: what's wrong said as wrong, what waits for the person as a warning, the rest plainly.
     private var lines: [DetailStatus] {
-        let turn = face.tone == .bright ? [DetailStatus(CardWords.turn, tone: .info)] : []
+        let turn = face.isYours ? [DetailStatus(CardWords.turn, tone: .info)] : []
         let note = face.note.map { [DetailStatus($0)] } ?? []
         let lines = face.lines.map { DetailStatus($0.spoken, tone: Self.tone($0.mark)) }
         let says = face.says.map { [DetailStatus($0, tone: .info)] } ?? []

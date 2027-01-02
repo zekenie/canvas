@@ -19,7 +19,7 @@ private func lines(_ name: String, _ facts: ItemFacts, viewer: String? = "zed", 
 }
 
 @MainActor let itemFaceTests = Suite("Faces of other links", [
-    test("an issue says how it stands and who opened it, a commit what its checks came to, and none is ever bright") {
+    test("an issue says how it stands and who opened it, a commit what its checks came to, and none is anybody's turn") {
         expectEqual(lines("acme/shop#460", ItemFacts(title: "Safari", by: "lena", at: .ago(hours: 3), state: .open, comments: 2)), ["issue Open | 3 hours", "lena #460 (2)"])
         expectEqual(lines("acme/shop#460", ItemFacts(title: "Safari", by: "zed", at: .ago(days: 1), state: .done)), ["done Closed | yesterday", "you #460"])
         expectEqual(lines("acme/shop#460", ItemFacts(title: "Safari", at: .ago(days: 1), state: .notPlanned))[0], "notPlanned Closed as not planned | yesterday")
@@ -29,7 +29,7 @@ private func lines(_ name: String, _ facts: ItemFacts, viewer: String? = "zed", 
         let red = ItemFacts(title: "Round refunds", at: .ago(hours: 2), checks: Checks(with(.failed, "build", at: .ago(hours: 1))))
         expectEqual(lines("acme/shop@9c1d2ef", red)[0], "failed build failed | 2 hours")
         let face = Faces.item(item("acme/shop@9c1d2ef"), headline: "", .facts(red, asOf: nil), viewer: "zed", now: acmeNow)
-        expectEqual(face.tone, .dim, "a failed check of it is nobody's turn")
+        expect(!face.isYours, "a failed check of it is nobody's turn")
         expectEqual(face.title, "Round refunds")
     },
     test("a branch says how far it is from main, a file its last change, a release, a run and a person what they are") {

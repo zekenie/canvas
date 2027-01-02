@@ -29,7 +29,7 @@ private func checks(_ index: Int) -> CGRect { CGRect(x: 330, y: row(index).minY 
 
 /// `count` pull requests, #461 up, `merged` of them in: the last to merge first, as a face lists them.
 private func many(_ count: Int, merged: Int, says: String? = nil) -> CardFace {
-    CardFace(tone: .bright, title: "Search rewrite", note: "\(merged) of \(count) merged", lines: [.init(nil, "#\(461 + merged) Draft")],
+    CardFace(isYours: true, title: "Search rewrite", note: "\(merged) of \(count) merged", lines: [.init(nil, "#\(461 + merged) Draft")],
              rows: (0..<count).reversed().map { index in
                  .init(name: name("acme/shop#\(461 + index)"), title: "Part \(index + 1)", words: index < merged ? "Merged Sunday" : "Draft",
                        place: index < merged ? .merged : index == merged ? .next : .open)
@@ -45,10 +45,17 @@ private func many(_ count: Int, merged: Int, says: String? = nil) -> CardFace {
 }
 
 @MainActor let stackDrawingTests = Suite("A stack's card", [
-    test("it is bright paper while one is the person's turn and dim while none is, in both appearances, as a pull request's is") {
+    test("it is a pull request's paper, with its dot before the heading while one is the person's turn, and before what's merged with no heading") {
+        let dot = CGRect(x: 118, y: 119, width: 2, height: 2)
+        var untitled = HandFaces.stack
+        untitled.title = nil
         for dark in [false, true] {
-            expectEqual(pixel(try drawn(HandFaces.stack, dark: dark), at: CGPoint(x: 300, y: 104))[0], 235)
-            expectEqual(pixel(try drawn(HandFaces.waitingStack, dark: dark), at: CGPoint(x: 300, y: 104))[0], dark ? 143 : 248)
+            for (face, isYours) in [(HandFaces.stack, true), (untitled, true), (HandFaces.waitingStack, false)] {
+                let rep = try drawn(face, dark: dark)
+                expectEqual(pixel(rep, at: CGPoint(x: 300, y: 104))[0], 235)
+                expectEqual(has(turnBlue, rep, in: dot, within: 3), isYours)
+                if isYours { expectEqual(ink(rep, in: CGRect(x: 126, y: 110, width: 8, height: 20)), 0, "what's after it is clear of it") }
+            }
         }
     },
     test("each pull request has a node on the rail: hollow, ringed in blue for the next to merge, and full of purple once merged") {
@@ -160,31 +167,32 @@ private func many(_ count: Int, merged: Int, says: String? = nil) -> CardFace {
         _ = renderBitmap(h.editor, size: size)
         expectEqual(CardLayouts.laidOut, before + 1, "shorter, it shows others")
     },
-    test("zoomed out at 20% it's paper, a bar and a node for each pull request and no text: what failed in red, the next in blue, merged in purple") {
+    test("zoomed out at 20% it's paper, a bar and a node for each pull request and no text: what failed in red, the next in blue, merged in purple, and the dot clear of them") {
         for dark in [false, true] {
             let layouts = CardLayouts.laidOut
-            let bright = try drawn(HandFaces.stack, zoom: 0.2, dark: dark), dim = try drawn(HandFaces.waitingStack, height: 197, zoom: 0.2, dark: dark)
+            let yours = try drawn(HandFaces.stack, zoom: 0.2, dark: dark), theirs = try drawn(HandFaces.waitingStack, height: 197, zoom: 0.2, dark: dark)
             expectEqual(CardLayouts.laidOut, layouts, "no text is set")
-            expectEqual(pixel(bright, at: CGPoint(x: 88, y: 70))[0], 235)
-            expectEqual(pixel(dim, at: CGPoint(x: 88, y: 55))[0], dark ? 143 : 248)
-            expect(has([217, 45, 45], bright, in: CGRect(x: 24, y: 29, width: 20, height: 3)), "whose turn it is")
+            expectEqual(pixel(yours, at: CGPoint(x: 88, y: 70))[0], 235)
+            expectEqual(pixel(theirs, at: CGPoint(x: 88, y: 55))[0], 235)
+            expect(has(turnBlue, yours, in: CGRect(x: 23, y: 23, width: 2, height: 2), within: 3), "the dot")
+            expect(has([217, 45, 45], yours, in: CGRect(x: 24, y: 29, width: 20, height: 3)), "what failed")
             // The nodes are at x 23.65, y 36, 45.2, 54.4 and 63.6.
             func dot(_ index: Int) -> CGRect { CGRect(x: 23, y: 35.5 + CGFloat(index) * 9.2, width: 1, height: 1) }
-            expect(has([10, 132, 255], bright, in: dot(1)), "the next")
-            for index in [2, 3] { expect(has([146, 41, 178], bright, in: dot(index)), "merged") }
-            expect(!has([10, 132, 255], bright, in: dot(0)), "open")
-            expect(has([10, 132, 255], dim, in: dot(1)), "the next of a dim one")
+            expect(has([10, 132, 255], yours, in: dot(1)), "the next")
+            for index in [2, 3] { expect(has([146, 41, 178], yours, in: dot(index)), "merged") }
+            expect(!has([10, 132, 255], yours, in: dot(0)), "open")
+            expect(has([10, 132, 255], theirs, in: dot(1)), "the next of one that waits on somebody")
         }
     },
-    test("its name is in the pill over it, as anyone would say it, with a stack's symbol, and quieter over a dim card") {
+    test("its name is in the pill over it, as anyone would say it, with a stack's symbol, the same whoever's turn it is") {
         let desk = CardDesk(), h = try desk.harness(), id = h.stack("acme/shop#447")
-        for (face, isQuiet) in [(HandFaces.stack, false), (HandFaces.waitingStack, true)] {
+        for face in [HandFaces.stack, HandFaces.waitingStack] {
             desk.stacks[name("acme/shop#447")] = face
             h.editor.adornmentsDidChange(for: [id])
             let pill = try require(h.editor.adornmentFrames(of: id).first?.label)
             expectEqual(pill.text, "acme/shop#447 stack")
             expectEqual(pill.systemImage, "square.stack.3d.up")
-            expectEqual(pill.tint != nil, isQuiet)
+            expect(pill.tint == nil)
         }
     },
 ])

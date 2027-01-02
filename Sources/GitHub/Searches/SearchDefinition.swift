@@ -9,7 +9,7 @@ import TableOfContents
 import Titles
 
 /// A search of GitHub as a card: the pull requests and issues it finds, a row each, kept up as a stack's are. What's searched for is in the pill
-/// over it. Never bright: what a search finds is nobody's turn. Another size only by hand.
+/// over it. No dot: what a search finds is nobody's turn. Another size only by hand.
 @MainActor
 struct SearchDefinition {
     let faces: CardFaces
@@ -117,7 +117,6 @@ extension PluginRegistrar {
                 AccessibleTraits(value: faces.face(of: AnyShapeRecord(search), editor.gitHub).spoken.joined(separator: ". "))
             }
         }
-        cardPills(of: SearchCard.kind, saying: faces)
         editsSearches()
         addsFound()
     }

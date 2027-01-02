@@ -46,7 +46,7 @@ private func second(_ pull: PullFacts, noticed: Noticed = Noticed()) -> CardFace
         }
         let face = face(pull, says: "#440 already used migration 0142")
         expectEqual(face.title, "Add refunds to orders")
-        expectEqual(face.tone, .bright)
+        expect(face.isYours)
         expectEqual(face.head, commit("9c1d2ef"))
         expectEqual(face.says, "#440 already used migration 0142")
         expectEqual(face.lines, [
@@ -55,9 +55,9 @@ private func second(_ pull: PullFacts, noticed: Noticed = Noticed()) -> CardFace
             CardFace.Line(nil, "priya #431", trailing: "+836 \u{2212}1,904", isQuiet: true, comments: 2),
         ])
     },
-    test("your own is by you, and somebody else's turn is dim") {
+    test("your own is by you, and somebody else's turn isn't yours") {
         let face = face(pull("acme/shop#458", by: "zed") { $0.asked = [ask("sam", at: .ago(hours: 20))] })
-        expectEqual(face.tone, .dim)
+        expect(!face.isYours)
         expectEqual(face.lines.first, CardFace.Line(nil, "Waiting on sam", trailing: "20 hours"))
         expectEqual(face.lines.last, CardFace.Line(nil, "you #458", trailing: "+29 \u{2212}1", isQuiet: true))
     },
@@ -118,15 +118,15 @@ private func second(_ pull: PullFacts, noticed: Noticed = Noticed()) -> CardFace
     },
     test("merged says into which branch, and when; closed says no checks") {
         let merged = face(pull("acme/shop#436") { $0.state = .merged; $0.mergedAt = .ago(days: 1) })
-        expectEqual(merged.tone, .dim)
+        expect(!merged.isYours)
         expectEqual(Array(merged.lines.prefix(2)), [CardFace.Line(.merged, "Merged", trailing: "yesterday"), CardFace.Line(.branch, "into main")])
         let closed = face(pull("acme/shop#436") { $0.state = .closed; $0.closedAt = .ago(hours: 2) })
         expectEqual(closed.lines.map(\.words), ["Closed", "priya #436"])
         expectEqual(closed.lines[0].trailing, "2 hours")
     },
-    test("with nobody known as the viewer it says facts and no you, dim") {
+    test("with nobody known as the viewer it says facts and no you") {
         let unknown = face(readyPull(), viewer: nil)
-        expectEqual(unknown.tone, .dim)
+        expect(!unknown.isYours)
         expectEqual(unknown.lines.map(\.words), ["24 checks passed", "zed #458"])
         expectEqual(face(pull("acme/shop#431") { $0.isDraft = true }, viewer: nil).lines.first?.words, "Draft")
     },
@@ -134,17 +134,17 @@ private func second(_ pull: PullFacts, noticed: Noticed = Noticed()) -> CardFace
         expectEqual(face(.waiting), CardFace(title: "Add refunds to orders", isWaiting: true))
         expectEqual(face(.waiting, headline: ""), CardFace(isWaiting: true))
     },
-    test("facts that aren't fresh keep their tone and say from when, where the age was") {
+    test("facts that aren't fresh are the person's turn still, and say from when, where the age was") {
         let asked = pull("acme/shop#431") { $0.asked = [ask("zed")] }
         let stale = face(.facts(asked, asOf: .ago(hours: 2)))
-        expectEqual(stale.tone, .bright)
+        expect(stale.isYours)
         expectEqual(stale.lines[0], CardFace.Line(.yourTurn, "Waiting on you", trailing: "as of 11:20"))
         let offline = face(.trouble(.offline, last: asked))
-        expectEqual(offline.tone, .bright)
+        expect(offline.isYours)
         expectEqual(offline.lines[0].trailing, "offline")
         expectEqual(face(.trouble(.offline, last: nil)).lines, [CardFace.Line(.offline, "Offline")])
     },
-    test("every trouble has its words, dim, with the title last seen") {
+    test("every trouble has its words, nobody's turn, with the title last seen") {
         let asked = pull("acme/shop#431", "Refunds") { $0.asked = [ask("zed")] }
         let cases: [(GitHubTrouble, [String])] = [
             (.notInstalled, ["GitHub CLI isn't installed"]), (.signedOut, ["Not signed in", "gh auth login"]), (.notFound, ["Not found, or no access"]),
@@ -154,19 +154,19 @@ private func second(_ pull: PullFacts, noticed: Noticed = Noticed()) -> CardFace
             let never = face(.trouble(trouble, last: nil))
             expectEqual(never.lines.map(\.words), words)
             expectEqual(never.title, "Add refunds to orders")
-            expectEqual(never.tone, .dim)
+            expect(!never.isYours)
             let before = face(.trouble(trouble, last: asked))
             expectEqual(before.lines.map(\.words), words + ["priya #431"])
             expectEqual(before.title, "Refunds")
-            expectEqual(before.tone, .dim)
+            expect(!before.isYours)
         }
     },
-    test("an answer that didn't come keeps what was known, dim, and says so where nothing was") {
+    test("an answer that didn't come keeps what was known, whose turn it was too, and says so where the age was, or alone where nothing was") {
         let asked = pull("acme/shop#431") { $0.asked = [ask("zed")] }
         for trouble in [GitHubTrouble.tooMuch, .server(502), .cancelled] {
             let face = face(.trouble(trouble, last: asked))
-            expectEqual(face.tone, .dim)
-            expectEqual(face.lines[0].words, "Waiting on you")
+            expect(face.isYours)
+            expectEqual(face.lines[0], CardFace.Line(.yourTurn, "Waiting on you", trailing: "no answer"))
         }
         expectEqual(face(.trouble(.server(502), last: nil)).lines.map(\.words), ["GitHub didn't answer"])
         expect(face(.trouble(.cancelled, last: nil)).isWaiting)

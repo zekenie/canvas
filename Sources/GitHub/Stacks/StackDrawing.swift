@@ -11,9 +11,9 @@ enum StackDrawing {
     }
 
     static func layOut(_ face: CardFace, _ form: CardForm, _ size: CGSize, dark: Bool) -> CardPieces {
-        var pieces = CardPieces(CardStyle.inks(face.tone, dark: dark))
+        var pieces = CardPieces(CardStyle.inks(dark: dark))
         let title = form.titleRow(size.width), isWaiting = face.isWaiting && face.lines.isEmpty && face.rows.isEmpty
-        pieces.title(face.title, note: face.note, in: title, isOptional: true, as: CardWordsField.title)
+        pieces.title(face.title, note: face.note, in: title, isYours: face.isYours, isOptional: true, as: CardWordsField.title)
         pieces.rule(under: title)
         // One nobody can say anything of has its lines alone, a row each.
         for (index, line) in face.lines.enumerated() { pieces.line(line, in: form.row(index, size.width), as: CardWordsField.line(index)) }
@@ -31,24 +31,25 @@ enum StackDrawing {
 
     /// The card where its text would be too small to read: a bar for each pull request beside its node, and in color what failed.
     static func drawSkeleton(_ face: CardFace, in frame: CGRect, _ context: RenderContext) {
-        let inks = CardDrawing.skeletonPaper(face.tone, in: frame, context), cg = context.cg, form = CardForm.stack
+        let inks = CardDrawing.skeletonPaper(in: frame, context), cg = context.cg, form = CardForm.stack
         let drawsBars = CardStyle.rowHeight * context.zoom >= CardStyle.skeletonLeastRow, height = CardStyle.skeletonBarHeight
+        let dot = face.isYours ? CardDrawing.skeletonTurn(on: frame.size, zoom: context.zoom) : nil
         let isWaiting = face.isWaiting && face.lines.isEmpty && face.rows.isEmpty
         let stack = isWaiting ? StackForm.waiting(face, size: frame.size) : StackForm(face, size: frame.size)
         func bar(_ length: CGFloat, at start: CGFloat, in row: CGRect, _ color: CGColor = inks.skeletonBar) {
             cg.setFillColor(color)
-            cg.fill(CardDrawing.bar(length, height, at: start, in: row, of: frame))
+            cg.fill(CardDrawing.bar(length, height, at: start, in: row, of: frame, after: dot))
         }
         func trailingBar(_ text: String?, in row: CGRect, _ color: CGColor = inks.skeletonBar) {
             if let length = CardDrawing.columns(text) { bar(length, at: frame.width - CardStyle.inset - length, in: row, color) }
         }
 
         let title = form.titleRow(frame.width)
-        if drawsBars, let length = CardDrawing.columns(face.title) { bar(length, at: CardStyle.inset, in: title) }
+        if drawsBars, let length = CardDrawing.columns(face.title) { bar(length, at: CardStyle.titleInset(isYours: face.isYours), in: title) }
         for (index, line) in face.lines.enumerated() {
             let row = form.row(index, frame.width)
             if let mark = line.mark, let color = CardStyle.skeletonHues[mark.ink] {
-                CardDrawing.loudBar(line, color, in: row, of: frame, cg)
+                CardDrawing.loudBar(line, color, in: row, of: frame, after: dot, cg)
             } else if drawsBars {
                 bar(CardDrawing.columns(line.words) ?? 0, at: CardStyle.wordsInset, in: row)
             }
@@ -59,8 +60,11 @@ enum StackDrawing {
         for index in stack.shown {
             let place = stack.pull(index), row = isWaiting ? nil : face.rows[index]
             let middle = CGPoint(x: frame.minX + CardStyle.gutterMiddle, y: frame.minY + place.minY + CardStyle.nodeMiddle)
-            cg.setFillColor(row?.place == .next ? CardStyle.skeletonNext : row?.place == .merged ? inks.color(of: .merged).cgColor : inks.skeletonBar)
-            cg.fillEllipse(in: CGRect(x: middle.x - node / 2, y: middle.y - node / 2, width: node, height: node))
+            // One the dot has grown over isn't drawn.
+            if dot.map({ frame.minY + $0.maxY <= middle.y - node / 2 }) ?? true {
+                cg.setFillColor(row?.place == .next ? CardStyle.skeletonNext : row?.place == .merged ? inks.color(of: .merged).cgColor : inks.skeletonBar)
+                cg.fillEllipse(in: CGRect(x: middle.x - node / 2, y: middle.y - node / 2, width: node, height: node))
+            }
             guard drawsBars else { continue }
             let top = CGRect(x: 0, y: place.minY, width: place.width, height: CardStyle.pullTitleHeight)
             bar(row.flatMap { CardDrawing.columns($0.title) } ?? CardStyle.pullBars[0], at: CardStyle.wordsInset, in: top)
@@ -70,6 +74,7 @@ enum StackDrawing {
             }
         }
         if face.says != nil { CardDrawing.skeletonBand(in: frame, cg) }
+        if let dot { CardDrawing.drawTurn(dot, inks, of: frame, cg) }
         CardDrawing.ringSkeleton(inks, frame, context)
     }
 }

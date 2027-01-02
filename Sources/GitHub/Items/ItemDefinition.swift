@@ -98,7 +98,6 @@ extension PluginRegistrar {
                 return AccessibleTraits(value: said.joined(separator: ". "))
             }
         }
-        cardPills(of: ItemCard.kind, saying: faces)
         // The symbol in its pill is what it is: an issue's, a branch's, a file's.
         forShapes(adopting: ShapeCapability("of kind \(ItemCard.kind)") { $0.kind == ItemCard.kind }) { cards in
             cards.titlePillLook { record, title, context in

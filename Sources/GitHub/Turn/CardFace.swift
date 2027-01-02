@@ -1,15 +1,10 @@
 import Foundation
 
-/// What a card says, worked out from what's known at a moment: words, marks and whether it's bright. Drawing it, saying it to VoiceOver, and
+/// What a card says, worked out from what's known at a moment: words, marks and whether it's the person's turn. Drawing it, saying it to VoiceOver, and
 /// writing it in the panel and in the agent's read all go by this one value, so none says what another doesn't. Pure.
 public struct CardFace: Equatable, Sendable {
-    public enum Tone: String, Sendable {
-        /// The person's turn.
-        case bright
-        /// Somebody else's, or nothing to do.
-        case dim
-    }
-    public var tone: Tone
+    /// The person's turn: a dot before the title says so. Never a repository's or a search's, which are nobody's.
+    public var isYours: Bool
     /// GitHub's title for a pull request, the heading for a stack; nil for a repository, and for a stack with none.
     public var title: String?
     /// At the title's right end: "2 of 4 merged".
@@ -32,9 +27,9 @@ public struct CardFace: Equatable, Sendable {
     /// The commit the card stands at, where it has one.
     public var head: String?
 
-    public init(tone: Tone = .dim, title: String? = nil, note: String? = nil, lines: [Line] = [], rows: [Row] = [], base: String? = nil,
+    public init(isYours: Bool = false, title: String? = nil, note: String? = nil, lines: [Line] = [], rows: [Row] = [], base: String? = nil,
                 found: [Found] = [], count: Int? = nil, foot: String? = nil, isWaiting: Bool = false, says: String? = nil, head: String? = nil) {
-        self.tone = tone
+        self.isYours = isYours
         self.title = title
         self.note = note
         self.lines = lines

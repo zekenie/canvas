@@ -40,10 +40,10 @@ private func row(_ index: Int) -> CGRect { CGRect(x: 135, y: 110 + CGFloat(index
 @MainActor private func field(_ h: EditorHarness) throws -> TitleField { try require(h.editor.makeEditingView()?.view as? TitleField) }
 
 @MainActor let searchDrawingTests = Suite("A search's card, drawn", [
-    test("a row each, how it stands before it and which it is after, dim in both appearances; the last row is how many more") {
+    test("a row each, how it stands before it and which it is after, on a card's paper in both appearances; the last row is how many more") {
         for dark in [false, true] {
             let rep = try drawn(HandFaces.search, dark: dark)
-            expectEqual(pixel(rep, at: CGPoint(x: 300, y: 104))[0], dark ? 143 : 248)
+            expectEqual(pixel(rep, at: CGPoint(x: 300, y: 104))[0], 235)
             for index in 0..<5 {
                 expect(ink(rep, in: row(index)) > 60, "row \(index)")
                 expect(ink(rep, in: CGRect(x: 110, y: row(index).minY, width: 18, height: 20)) > 10, "its mark, \(index)")
@@ -79,7 +79,7 @@ private func row(_ index: Int) -> CGRect { CGRect(x: 135, y: 110 + CGFloat(index
         let far = try drawn(HandFaces.search, zoom: 0.2)
         for index in 0..<6 {
             let bar = pixel(far, at: CGPoint(x: 29, y: 24 + CGFloat(index) * 4.8))[0]
-            expect(index == 5 ? bar == 248 : bar < 240, "row \(index): \(bar)")
+            expect(index == 5 ? bar == 235 : bar < 230, "row \(index): \(bar)")
         }
     },
     test("a frame lays nothing out again") {

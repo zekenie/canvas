@@ -90,7 +90,7 @@ extension ShippedPlugins {
         let face = try require(h.editor.gitHub?.face(of: try card(h)))
         expectEqual(face.title, "Add refunds to orders")
         expectEqual(face.lines.first?.words, "Waiting on you")
-        expectEqual(face.tone, .bright)
+        expect(face.isYours)
         let kept = try card(h)
         _ = try drawnInProcess(#"pull-request "ACME/shop#431""#, on: h.editor)
         expectEqual(h.editor.document.shapes.filter { $0.kind == PullRequestCard.kind }.map(\.id), [kept.id])
