@@ -237,7 +237,7 @@ final class SettingsCatcher: NSObject, NSApplicationDelegate {
         panel.window.spin { panel.buttons.count == 1 }
         let box = try require(panel.codeBox)
         expect(panel.buttons.allSatisfy { panel.frame(of: $0).minY >= box.maxY }, "Retry, under the JSON")
-        expectEqual(panel.editor.typeSync?.status(of: id), .failed(TypeSyncFailure(writing: .words, "Anthropic overloaded")))
+        expectEqual(panel.editor.typeSync?.status(of: id), .failed(TypeSyncFailure(writing: .words, "Model overloaded")))
         // "ninteger" isn't a type (Validation's warning), then the failure: both in the warning's tone,
         // since red is only the schema's own errors.
         expectEqual(try panel.statusMarks(), [.orange, .orange])
@@ -307,10 +307,10 @@ final class SettingsCatcher: NSObject, NSApplicationDelegate {
     test("not signed in, the status says so, and Open Settings… (its one button) asks the app for Settings; a sign-in there tries again") {
         let panel = try TypePanelWindow()
         let id = panel.show(blankType())
-        panel.model.queue(.notSignedIn)
+        panel.model.queue(.noKey)
         panel.typeWords(id, "a pet")
         panel.window.spin { panel.buttons.count == 1 }
-        expectEqual(panel.editor.typeSync?.status(of: id), .failed(TypeSyncFailure(writing: .schema, "Not signed in", remedy: .signIn)))
+        expectEqual(panel.editor.typeSync?.status(of: id), .failed(TypeSyncFailure(writing: .schema, "Needs an API key", remedy: .signIn)))
         panel.render("no-key")
         // The responder chain ends at the app's delegate: stand in for it.
         let catcher = SettingsCatcher(), delegate = NSApplication.shared.delegate

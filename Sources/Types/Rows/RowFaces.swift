@@ -246,7 +246,7 @@ extension RowBook {
         guard let editor, let record = editor.document[face.shape], let subject = subject(of: record), subject.isType else { return }
         switch face.part {
         case .settings:
-            _ = AnthropicSettingsView.showSettings()
+            _ = ModelSettingsView.showSettings()
         case .retry:
             if editor.isReadOnly(face.shape) { editor.refuseChanges(to: [face.shape]) } else { editor.typeSync?.retry(face.shape) }
         case .more:

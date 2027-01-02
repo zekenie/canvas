@@ -30,9 +30,8 @@ import TestKit
         expectEqual(request.system, systemPrompt)
         expectEqual(request.maxTokens, 4_096)
         expectEqual(request.temperature, nil)
-        expectEqual(request.model, "claude-haiku-5-5", "the shipped style's model, not the editor's")
+        expectEqual(request.model, .small)
         expectEqual(request.effort, "high")
-        expectEqual(request.fallbacks, nil, "the service has none for Haiku 5.5")
         expectEqual(request.stopSequences, [])
         let vocabulary = try require(h.editor.queries).vocabulary.text
         // Titles sharing a word with the question first, then the board shown's, then the rest, each
@@ -123,7 +122,7 @@ import TestKit
         expectEqual(json["query"], "chore:top-level")
         expectEqual(json["asked"], "top chores")
         expectEqual(rowIDs(json), [uuid(1)])
-        expectEqual(json["warnings"], [["reason": "repaired", "message": "Claude's first query was refused (unknown_pseudo_class); this is its second."]])
+        expectEqual(json["warnings"], [["reason": "repaired", "message": "The model's first query was refused (unknown_pseudo_class); this is its second."]])
     },
     test("a first answer of several lines, the last no query: a second try told to put it on one") {
         let model = ScriptedLanguageModel(answers: ["Here it is:\nIt's every chore.", "chore"])
@@ -134,7 +133,7 @@ import TestKit
                                                               .user("<error>\nReply with the query alone, on one line.\n</error>")])
         expectEqual(json["count"], 4)
         expectEqual(json["warnings"]?.arrayValue?.first?["reason"], "repaired")
-        expectEqual(json["warnings"]?.arrayValue?.first?["message"], "Claude's first answer wasn't a query on one line; this is its second.")
+        expectEqual(json["warnings"]?.arrayValue?.first?["message"], "The model's first answer wasn't a query on one line; this is its second.")
     },
     test("reasoning, then the query on its last line: that query, run at once, with no second try") {
         let model = ScriptedLanguageModel(answers: ["Chores are what's asked, on every board.\n\nchore"])
@@ -145,50 +144,44 @@ import TestKit
         expectEqual(json["count"], 4)
         expectEqual(json["warnings"], nil)
     },
-    test("AskStyle holds the model's settings: Haiku 5.5's ship, the model named, no temperature, room to think, high effort, no fallback") {
-        expectEqual(AskStyle.shipped, AskStyle.haiku55, "the model the evaluations picked")
-        expectEqual(AskStyle.haiku, AskStyle(model: nil, temperature: 0, maxTokens: 400, effort: nil, fallbacks: nil))
-        expectEqual(AskStyle.sonnet, AskStyle(model: "claude-sonnet-5-5", temperature: nil, maxTokens: 2_048, effort: "low", fallbacks: .default))
-        expectEqual(AskStyle.haiku55, AskStyle(model: "claude-haiku-5-5", temperature: nil, maxTokens: 4_096, effort: "high", fallbacks: nil),
-                    "Haiku 5.5 refuses a temperature, and has no fallback to ask for")
-        expectEqual(AskStyle.named("claude-haiku-5-5"), .haiku55)
+    test("AskStyle holds the model's settings: the small model's ship, no temperature, room to think, high effort") {
+        expectEqual(AskStyle.haiku, AskStyle(model: .named("claude-haiku-4-5"), temperature: 0, maxTokens: 400, effort: nil))
+        expectEqual(AskStyle.sonnet, AskStyle(model: .named("claude-sonnet-5-5"), temperature: nil, maxTokens: 2_048, effort: "low"))
+        expectEqual(AskStyle.shipped, AskStyle(model: .small, temperature: nil, maxTokens: 4_096, effort: "high"), "Haiku 5.5, Claude's, refuses a temperature")
+        expectEqual(AskStyle.named("claude-haiku-5-5"), .shipped, "Claude's small model is what ships")
         expectEqual(AskStyle.named("claude-sonnet-5-5"), .sonnet)
-        expectEqual(AskStyle.named(nil), .haiku)
-        expectEqual(AskStyle.named(""), .haiku)
-        expectEqual(AskStyle.named("claude-haiku-4-5").model, "claude-haiku-4-5")
-        expectEqual(AskStyle.named("claude-haiku-4-5").temperature, 0)
+        expectEqual(AskStyle.named("claude-haiku-4-5"), .haiku)
+        expectEqual(AskStyle.named("claude-opus-5-6").model, .named("claude-opus-5-6"))
+        expectEqual(AskStyle.named("claude-opus-5-6").temperature, 0)
         expectEqual(AskStyle.deadline, .seconds(55))
         expectEqual(AskStyle.repairBefore, .seconds(40))
         expectEqual(AskStyle.titles, 200)
         expectEqual(AskStyle.selected, 20)
 
-        // As shipped: every request says the model, since the editor's is Haiku 4.5, a second try too.
+        // As shipped, a second try too.
         let model = ScriptedLanguageModel(answers: ["chor", "chore"])
         let h = try askHarness(model)
         let json = try answered(["query", "--ask", "chores"], on: h)
         expectEqual(json["query"], "chore")
         expectEqual(model.requests.count, 2)
         for request in model.requests {
-            expectEqual(request.model, "claude-haiku-5-5")
+            expectEqual(request.model, .small)
             expectEqual(request.temperature, nil)
             expectEqual(request.maxTokens, 4_096)
             expectEqual(request.effort, "high")
-            expectEqual(request.fallbacks, nil)
         }
-        // Sonnet 5.5's, the other the evaluations ask: its effort and the service's fallback.
+        // Sonnet 5.5's, the other the evaluations ask: its effort.
         let sonnet = ScriptedLanguageModel(answers: ["chore"])
         _ = try answered(["query", "--ask", "chores"], on: try askHarness(sonnet, askStyle: .sonnet))
         let sonnetRequest = try require(sonnet.lastRequest)
-        expectEqual(sonnetRequest.model, "claude-sonnet-5-5")
+        expectEqual(sonnetRequest.model, .named("claude-sonnet-5-5"))
         expectEqual(sonnetRequest.effort, "low")
-        expectEqual(sonnetRequest.fallbacks, .default)
         let haiku = ScriptedLanguageModel(answers: ["chore"])
         _ = try answered(["query", "--ask", "chores"], on: try askHarness(haiku, askStyle: .haiku))
         let request = try require(haiku.lastRequest)
-        expectEqual(request.model, nil, "the editor's own")
+        expectEqual(request.model, .named("claude-haiku-4-5"))
         expectEqual(request.temperature, 0)
         expectEqual(request.effort, nil)
-        expectEqual(request.fallbacks, nil)
     },
     test("what plugins tell of the file goes after the titles, each under its own tag, in order; an empty one is left out; a second try keeps them") {
         let model = ScriptedLanguageModel(answers: ["chor", "chore"])

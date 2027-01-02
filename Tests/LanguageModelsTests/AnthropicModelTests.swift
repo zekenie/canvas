@@ -29,7 +29,7 @@ import TestKit
             _ = try outcome(of: model, request)
             let body = try require(StubProtocol.received.first).body
             expectEqual(String(decoding: body, as: UTF8.self), #"""
-            {"max_tokens":300,"messages":[{"content":"Name a pet.","role":"user"},{"content":"A cat.","role":"assistant"},{"content":"Another.","role":"user"}],"model":"claude-haiku-4-5","stop_sequences":["\n\n"],"system":"Be brief.","temperature":0.2}
+            {"max_tokens":300,"messages":[{"content":"Name a pet.","role":"user"},{"content":"A cat.","role":"assistant"},{"content":"Another.","role":"user"}],"model":"claude-haiku-5-5","stop_sequences":["\n\n"],"system":"Be brief.","temperature":0.2}
             """#)
         }
     },
@@ -37,36 +37,35 @@ import TestKit
         try withStubbedModel(answering: .http(status: 200, body: reply("OK"))) { model in
             _ = try outcome(of: model, ModelRequest(system: "", messages: [.user("Hi")], maxTokens: 5))
             let body = try require(StubProtocol.received.first).body
-            expectEqual(String(decoding: body, as: UTF8.self), #"{"max_tokens":5,"messages":[{"content":"Hi","role":"user"}],"model":"claude-haiku-4-5"}"#)
+            expectEqual(String(decoding: body, as: UTF8.self), #"{"max_tokens":5,"messages":[{"content":"Hi","role":"user"}],"model":"claude-haiku-5-5"}"#)
         }
     },
     test("a request that names a model is answered by it, and one that says an effort sends it in output_config") {
         try withStubbedModel(answering: .http(status: 200, body: reply("OK"))) { model in
-            _ = try outcome(of: model, ModelRequest(messages: [.user("Hi")], maxTokens: 2048, model: "claude-sonnet-5-5", effort: "low"))
+            _ = try outcome(of: model, ModelRequest(messages: [.user("Hi")], maxTokens: 2048, model: .named("claude-sonnet-5-6"), effort: "low"))
             let body = try require(StubProtocol.received.first).body
             expectEqual(String(decoding: body, as: UTF8.self),
-                        #"{"max_tokens":2048,"messages":[{"content":"Hi","role":"user"}],"model":"claude-sonnet-5-5","output_config":{"effort":"low"}}"#,
+                        #"{"max_tokens":2048,"messages":[{"content":"Hi","role":"user"}],"model":"claude-sonnet-5-6","output_config":{"effort":"low"}}"#,
                         "no temperature: the model's own sampling")
         }
         try withStubbedModel(answering: .http(status: 200, body: reply("OK"))) { model in
             _ = try outcome(of: model, ModelRequest(messages: [.user("Hi")], maxTokens: 400, temperature: 0, effort: "medium"))
             let body = try require(StubProtocol.received.first).body
             expectEqual(String(decoding: body, as: UTF8.self),
-                        #"{"max_tokens":400,"messages":[{"content":"Hi","role":"user"}],"model":"claude-haiku-4-5","output_config":{"effort":"medium"},"temperature":0}"#)
+                        #"{"max_tokens":400,"messages":[{"content":"Hi","role":"user"}],"model":"claude-haiku-5-5","output_config":{"effort":"medium"},"temperature":0}"#)
         }
         try withTemporaryStore { keys in
             try keys.write(testKey)
-            let sonnet = AnthropicModel(model: "claude-sonnet-5-5", keys: keys, session: StubProtocol.session(answering: .http(status: 200, body: reply("OK"))))
+            let sonnet = AnthropicModel(model: "claude-sonnet-5-6", keys: keys, session: StubProtocol.session(answering: .http(status: 200, body: reply("OK"))))
             _ = try outcome(of: sonnet)
-            _ = try outcome(of: sonnet, ModelRequest(messages: [.user("Hi")], model: AnthropicModel.haiku))
+            _ = try outcome(of: sonnet, ModelRequest(messages: [.user("Hi")], model: .named(AnthropicModel.small)))
             let sent = StubProtocol.received.map { ((try? JSONSerialization.jsonObject(with: $0.body)) as? [String: Any])?["model"] as? String }
-            expectEqual(sent, ["claude-sonnet-5-5", AnthropicModel.haiku], "the model's own, unless the request names one")
+            expectEqual(sent, ["claude-sonnet-5-6", AnthropicModel.small], "the model's own, unless the request names one")
         }
     },
-    test("a request that asks for the service's fallback sends fallbacks \"default\" under its beta; one that doesn't sends neither") {
+    test("a model the service falls back from is sent fallbacks \"default\" under its beta; another is sent neither") {
         try withStubbedModel(answering: .http(status: 200, body: reply("OK"))) { model in
-            _ = try outcome(of: model, ModelRequest(messages: [.user("Hi")], maxTokens: 2048, model: "claude-sonnet-5-5", effort: "low",
-                                                    fallbacks: .default))
+            _ = try outcome(of: model, ModelRequest(messages: [.user("Hi")], maxTokens: 2048, model: .named("claude-sonnet-5-5"), effort: "low"))
             let sent = try require(StubProtocol.received.first)
             expectEqual(sent.request.value(forHTTPHeaderField: "anthropic-beta"), "server-side-fallback-2026-07-01")
             expectEqual(String(decoding: sent.body, as: UTF8.self),
@@ -81,18 +80,17 @@ import TestKit
     },
     test("the scripted model keeps what a request asks of the model, for tests to read") {
         let model = ScriptedLanguageModel(answers: ["OK"])
-        let request = ModelRequest(messages: [.user("Hi")], maxTokens: 2048, model: "claude-sonnet-5-5", effort: "low")
+        let request = ModelRequest(messages: [.user("Hi")], maxTokens: 2048, model: .named("claude-sonnet-5-5"), effort: "low")
         _ = try outcome(of: model, request)
-        expectEqual(model.lastRequest?.model, "claude-sonnet-5-5")
+        expectEqual(model.lastRequest?.model, .named("claude-sonnet-5-5"))
         expectEqual(model.lastRequest?.effort, "low")
-        expectEqual(ModelRequest(messages: [.user("Hi")]).model, nil)
+        expectEqual(ModelRequest(messages: [.user("Hi")]).model, .small, "the small one unless named")
         expectEqual(ModelRequest(messages: [.user("Hi")]).effort, nil)
-        expectEqual(ModelRequest(messages: [.user("Hi")]).fallbacks, nil, "no fallback unless asked")
     },
     test("reads the key at every call: one saved after the model was made is the one sent") {
         try withTemporaryStore { keys in
             let model = AnthropicModel(keys: keys, session: StubProtocol.session(answering: .http(status: 200, body: reply("OK"))))
-            expectEqual(try outcome(of: model), .failure(.notSignedIn))
+            expectEqual(try outcome(of: model), .failure(.noKey))
             try keys.write("sk-ant-later")
             expectEqual(try outcome(of: model), .success(ModelResponse(text: "OK", inputTokens: 12, outputTokens: 3)))
             expectEqual(StubProtocol.received.last?.request.value(forHTTPHeaderField: "x-api-key"), "sk-ant-later")
@@ -101,7 +99,7 @@ import TestKit
     test("without a key, nothing is sent") {
         try withTemporaryStore { keys in
             let model = AnthropicModel(keys: keys, session: StubProtocol.session(answering: .http(status: 200, body: reply("OK"))))
-            expectEqual(try outcome(of: model), .failure(.notSignedIn))
+            expectEqual(try outcome(of: model), .failure(.noKey))
             expect(StubProtocol.received.isEmpty)
         }
     },
@@ -246,30 +244,31 @@ import TestKit
         }
     },
     test("every error has a short message for a person, a fragment that names what went wrong, and says which may pass") {
-        let all: [LanguageModelError] = [.notSignedIn, .unauthorized, .rateLimited, .overloaded, .server(status: 500, message: "Boom"),
+        let all: [LanguageModelError] = [.noKey, .notSignedIn, .unauthorized, .rateLimited, .overloaded, .server(status: 500, message: "Boom"),
                                          .server(status: 400, message: ""), .network("The Internet connection appears to be offline."),
                                          .timedOut, .malformedResponse, .cancelled, .outOfCredit, .usageLimit(message: "", resets: nil),
                                          .usageLimit(message: "You've hit your session limit · resets 3pm", resets: nil),
                                          .usageLimit(message: "You've hit your weekly limit · resets Oct 9", resets: Date(timeIntervalSince1970: 0)),
                                          .modelUnavailable(""), .tooLong]
-        for error in all.prefix(10) {
+        for error in all.prefix(11) {
             expect(!error.message.isEmpty && error.message.count < 40, "\(error)")
             expect(!error.message.hasSuffix(".") && !error.message.contains("Settings") && !error.message.contains("'"), error.message)
             expectEqual(error.localizedDescription, error.message)
         }
-        expectEqual(all.map(\.message), ["Not signed in", "API key rejected", "Rate limited", "Anthropic overloaded", "Anthropic error 500",
-                                         "Anthropic error 400", "Can’t reach Anthropic", "Timed out", "Unusable answer", "Cancelled",
+        expectEqual(all.map(\.message), ["Needs an API key", "Not signed in", "API key rejected", "Rate limited", "Model overloaded", "Model error 500",
+                                         "Model error 400", "Can’t reach the model", "Timed out", "Unusable answer", "Cancelled",
                                          "Out of credit", "Usage limit reached", "You've hit your session limit · resets 3pm",
                                          "You've hit your weekly limit", "Model not available", "Too long"])
         expectEqual(all.filter(\.isTransient), [.rateLimited, .overloaded, .server(status: 500, message: "Boom"),
                                                 .network("The Internet connection appears to be offline."), .timedOut])
+        expectEqual(all.filter(\.needsSettings), [.noKey, .notSignedIn, .unauthorized])
     },
     test("the service's failure says its status; a request it refused, the first sentence of why") {
         let credit = "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."
         expectEqual(LanguageModelError.server(status: 400, message: credit).message, "Your credit balance is too low to access the Anthropic API")
         expectEqual(LanguageModelError.server(status: 403, message: " Not allowed. ").message, "Not allowed")
         expectEqual(LanguageModelError.server(status: 400, message: "max_tokens: must be positive").message, "max_tokens: must be positive")
-        expectEqual(LanguageModelError.server(status: 404, message: " . ").message, "Anthropic error 404")
-        expectEqual(LanguageModelError.server(status: 502, message: "Bad gateway. Try later.").message, "Anthropic error 502")
+        expectEqual(LanguageModelError.server(status: 404, message: " . ").message, "Model error 404")
+        expectEqual(LanguageModelError.server(status: 502, message: "Bad gateway. Try later.").message, "Model error 502")
     },
 ])

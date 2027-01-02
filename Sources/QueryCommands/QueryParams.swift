@@ -13,7 +13,7 @@ struct QueryParams: SchemaDefined {
             .description("What to find, in the query language (`\(RPC.commandName) query-guide`).")
         Property("ask", \.ask).maxLength(QueryParams.questionLength)
             .keywords(["x-stdin": true, "x-value-name": "question", "x-timeout": .number(QueryParams.askWait)])
-            .description("A question in English instead: the app has Claude write the query (with the key in Settings), runs it, and says what it wrote.")
+            .description("A question in English instead: the app has a model write the query (with the key in Settings), runs it, and says what it wrote.")
         Property("keep", \.keep)
             .description("With --ask: a query to keep on the board (a reference's, what a place accepts), so it reads only the file, never what is selected or shown.")
         Property("limit", \.limit).minimum(1)

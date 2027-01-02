@@ -338,6 +338,82 @@ private let area = CGRect(x: 100, y: 100, width: 100, height: 60)
         expectEqual(log.asked.last?.arguments.text, "the red ones!")
     },
 
+    test("failed for what one thing puts right, the bar says why on a line of its own with that thing's button, which Return presses; put right, it runs the line again by itself, and a second time if that failed too") {
+        let log = AskLog()
+        let rig = try BarRig(targets: false, more: [AskPlugin(log: log)])
+        let a = rig.card(), b = rig.card(area.offsetBy(dx: 200, dy: 0))
+        let mended = Notification.Name("BarTests.mended")
+        var opened = 0
+        let remedy = SlashRemedy("Set up…", symbol: "key", mended: mended) { opened += 1 }
+        @MainActor func fail() {
+            expect(spinRunLoop(until: { log.waitingCount == 1 }))
+            log.answer(.failed("Needs a key", remedy: remedy))
+            expect(spinRunLoop(until: { rig.bar?.isWaiting == false }))
+        }
+        rig.editor.selectedShapeIDs = [a, b]
+        rig.slash()
+        rig.window.type("ask the red ones")
+        rig.window.pressReturn()
+        let height = try require(rig.canvas.cardFrame?.height)
+        fail()
+        expectEqual(rig.bar?.failure, "Needs a key")
+        expectEqual(rig.bar?.remedy, remedy)
+        expectEqual(rig.bar?.label, "2 shapes", "what it acts on keeps its place")
+        expectEqual(rig.editor.announcements.last, "Needs a key")
+        expect(try require(rig.canvas.cardFrame?.height) > height, "a line more")
+        let button = try require(rig.canvas.cardView?.descendants(NSButton.self).first { !$0.isHidden })
+        expectEqual(button.title, "Set up…")
+        button.performClick(nil)
+        expectEqual(opened, 1)
+        expect(rig.isOpen && rig.window.firstResponder === rig.field, "the bar stays as another window opens")
+        rig.window.pressReturn()
+        expectEqual(opened, 2, "Return is the button's while the line is as it was")
+        expectEqual(log.asked.count, 1)
+
+        NotificationCenter.default.post(name: mended, object: nil)
+        expect(rig.bar?.isWaiting == true, "asked again by itself")
+        expectEqual(log.asked.map(\.arguments.text), ["the red ones", "the red ones"])
+        expectEqual(rig.canvas.cardFrame?.height, height)
+        fail()
+        NotificationCenter.default.post(name: mended, object: nil)
+        NotificationCenter.default.post(name: mended, object: nil)
+        expectEqual(log.asked.count, 4, "put right again while it asked: the last way is the one that answers")
+        expect(spinRunLoop(until: { log.waitingCount == 1 }))
+        log.answer(.done)
+        expect(spinRunLoop(until: { !rig.isOpen }), "done: it closes")
+        NotificationCenter.default.post(name: mended, object: nil)
+        expectEqual(log.asked.count, 4, "and hears no more")
+    },
+
+    test("the line changed after it failed is a new one: no button, and what puts it right asks nothing; closed, nor does it") {
+        let log = AskLog()
+        let rig = try BarRig(targets: false, more: [AskPlugin(log: log)])
+        let a = rig.card(), b = rig.card(area.offsetBy(dx: 200, dy: 0))
+        let mended = Notification.Name("BarTests.mendedLater")
+        @MainActor func fail() {
+            expect(spinRunLoop(until: { log.waitingCount == 1 }))
+            log.answer(.failed("Needs a key", remedy: SlashRemedy("Set up…", mended: mended) {}))
+            expect(spinRunLoop(until: { rig.bar?.failure != nil }))
+        }
+        rig.editor.selectedShapeIDs = [a, b]
+        rig.slash()
+        rig.window.type("ask the red ones")
+        rig.window.pressReturn()
+        fail()
+        rig.window.type("!")
+        expectEqual(rig.bar?.remedy, nil)
+        expect(rig.canvas.cardView?.descendants(NSButton.self).allSatisfy(\.isHidden) == true)
+        NotificationCenter.default.post(name: mended, object: nil)
+        expectEqual(log.asked.count, 1)
+        rig.window.pressReturn()
+        expectEqual(log.asked.last?.arguments.text, "the red ones!")
+        fail()
+        rig.window.pressEscape()
+        expect(!rig.isOpen)
+        NotificationCenter.default.post(name: mended, object: nil)
+        expectEqual(log.asked.count, 2)
+    },
+
     test("the editor going (its file closed) stops what the bar waits for, and nothing it waits for keeps the editor alive") {
         let log = AskLog()
         weak var gone: CanvasEditor?

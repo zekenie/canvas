@@ -222,7 +222,7 @@ extension EditorHarness {
     test("while the model is asked the row says so, and the words stay; a failure says why in the words every host says and Retry asks again, landing as the step") {
         let model = ScriptedLanguageModel()
         model.holdsAnswers = true
-        model.queue(LanguageModelError.notSignedIn)
+        model.queue(LanguageModelError.noKey)
         model.queue("tile")
         let h = try constraintHarness(model: model)
         let pen = h.corral("Pen", penRect, [noDiscs])
@@ -238,8 +238,8 @@ extension EditorHarness {
         expectEqual(boxes.text(of: adding), "only tiles")
         model.release()
         panel.land(after: model, answers: 1)
-        expectEqual(boxes.status(of: adding), .failed(.notSignedIn))
-        expectEqual(InterpretationStatus.notSignedIn.words, "Not signed in")
+        expectEqual(boxes.status(of: adding), .failed(.noKey))
+        expectEqual(InterpretationStatus.noKey.words, "Needs an API key")
         expectEqual(boxes.text(of: adding), "only tiles", "kept")
         expectEqual(h.list(of: pen), [noDiscs], "nothing written")
         boxes.retry(adding)

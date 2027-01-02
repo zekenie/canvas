@@ -71,8 +71,8 @@ import TestKit
     test("Jev brings the Settings pane that keeps its key; a model that needs none brings no pane") {
         try withTemporaryStore { keys in
             let registry = try Registry(plugins: [DecisionModelsPlugin(model: JevModel(keys: keys))])
-            expectEqual(registry.settingsPanes.map(\.title), ["TypeSafe"])
-            expect(registry.report.hasSuffix("service Decisions · settings pane TypeSafe"), registry.report)
+            expectEqual(registry.settingsPanes.map(\.title), ["Rule checking"])
+            expect(registry.report.hasSuffix("service Decisions · settings pane Rule checking"), registry.report)
         }
         expectEqual(try Registry(plugins: [DecisionModelsPlugin(model: ScriptedDecisionModel())]).settingsPanes.count, 0)
         expectEqual(try Registry(plugins: [DecisionModelsPlugin(model: LanguageDecisionModel(model: ScriptedLanguageModel()))]).settingsPanes.count, 0)

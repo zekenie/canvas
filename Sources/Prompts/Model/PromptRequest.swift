@@ -246,7 +246,7 @@ public struct PromptRequest: Sendable, Equatable {
                 guard !turn.claude.isEmpty else { return [.user(turn.you)] }
                 return [.user(turn.you, reading: turn.read.map { ModelFiles.File($0.path, text: $0.text) }), .assistant(turn.claude)]
             }
-            return ModelRequest(system: skills.system, messages: before + [.user(skills.saying(message))], maxTokens: maxTokens, model: model, effort: effort,
+            return ModelRequest(system: skills.system, messages: before + [.user(skills.saying(message))], maxTokens: maxTokens, model: .named(model), effort: effort,
                                 files: given.isEmpty ? nil : ModelFiles(given))
         }
     }

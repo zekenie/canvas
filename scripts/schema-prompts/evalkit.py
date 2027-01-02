@@ -64,6 +64,13 @@ def number_setting(src, name, path):
     return float(setting(src, name, r'([0-9_.]+)', path).replace("_", ""))
 
 
+def small_model():
+    """The model the app's small one is where Claude is asked (`AnthropicModel.small`), which every feature's prompt is
+    judged on: the prompts name none."""
+    path = os.path.join(SOURCES, "LanguageModels", "AnthropicModel.swift")
+    return text_setting(read_swift(path), "small", path)
+
+
 def block(tag, text):
     """`<tag>\\n{text}\\n</tag>`, the text trimmed; nothing for no text."""
     text = (text or "").strip()

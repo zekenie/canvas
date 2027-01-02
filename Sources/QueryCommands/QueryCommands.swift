@@ -51,14 +51,14 @@ public struct QueryCommandsPlugin: ListedPlugin {
                 CommandExample("\(canvas) query --count '<kind>:top-level'", "How many of a kind are on the top board."),
                 CommandExample("\(canvas) query '<kind>' --by <attribute> --sum <attribute>", "How many there are of each value, and what another adds up to."),
                 CommandExample("\(canvas) query - < query.txt", "Read the query from standard input."),
-                CommandExample(#"\#(canvas) query --ask "which <kind>s mention <title>?""#, "Have Claude write the query, and run it."),
+                CommandExample(#"\#(canvas) query --ask "which <kind>s mention <title>?""#, "Have a model write the query, and run it."),
                 CommandExample(#"\#(canvas) query --keep --ask "everyone who said yes""#, "The same, for a query to keep on the board: give a reference these words and the query."),
             ],
             runAsync: { (params: QueryParams, context: AutomationContext) async throws(AutomationError) -> JSON in
                 try await query(params, in: context)
             })
         registrar.automationCommand(
-            "query-guide", "Say how a query is written: what the app tells Claude when it writes one.",
+            "query-guide", "Say how a query is written: what the app tells the model when it writes one.",
             discussion: """
                 For writing a query by hand, or mending one: `\(canvas) query --ask` has the app write it. The guide is what the \
                 app sends Claude, so it names what is sent with it: <vocabulary> is `\(canvas) query-vocabulary`'s \
@@ -158,9 +158,9 @@ extension AutomationError {
             self.init(error.message, reason: error.reason,
                       hint: "Write the query yourself: \(yourself) is how.")
         case .model(let failure, _):
-            if failure == .notSignedIn || failure == .unauthorized {
+            if failure.needsSettings {
                 self.init(error.message, reason: error.reason,
-                          hint: "Sign in to Claude in Infinite Canvas › Settings… (⌘,), or write the query yourself: \(yourself).")
+                          hint: "Save an API key in Infinite Canvas › Settings… (⌘,), or write the query yourself: \(yourself).")
             } else {
                 self.init(error.message, reason: error.reason,
                           hint: failure.isTransient ? "Try again in a moment, or write the query yourself." : "Write the query yourself.",

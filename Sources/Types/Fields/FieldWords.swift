@@ -39,7 +39,6 @@ public enum FieldWords {
     public static let nameIt = "Name the value"
     /// The rows' spot of a type with no fields.
     public static let noFields = "No fields"
-    public static let notSignedIn = "Not signed in"
     public static let settings = "Settings…"
     public static let retry = "Retry"
     public static let other = "Other"

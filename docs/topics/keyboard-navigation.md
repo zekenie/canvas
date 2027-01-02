@@ -339,8 +339,8 @@ in any other text they are the line's own start and end.
 - **Secondary windows and cards** (P1, P5, P8, P9).
   The Keyboard Shortcuts window has a search field focused as it opens (fuzzy, over a row's title and keys),
   rows read as one element and section titles as headers; it and Settings close on Escape (`SecondaryWindow`);
-  Settings focuses its first pane's key field (the Claude pane's, on the key's way), Tab goes down to the next pane's,
-  Save is the default action while its field has the keyboard, Sign In… is the default action on Claude Code's way while signed out,
+  Settings focuses its first pane's key field (the AI pane's), Tab goes down to the next pane's,
+  Space on Optional unfolds the panes the app does without, and Save is the default action while its field has the keyboard,
   and a status change is announced; a card whose content takes no Escape closes on it and gives the canvas the keyboard, and Tab and ⇧Tab walk its stops,
   wrapping inside it ([host slots](host-slots.md), [editor](editor.md)).
 

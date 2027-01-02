@@ -4720,7 +4720,7 @@ plugins ([What ships](#what-ships)).
 | What shows in place of the board (`HostPages`, at most one) | `registrar.hostPage(isShown:showsList:setShowsList:keyboardEntry:) { editor in … }`: whether it shows now, its list for the window's Sidebar button, and the view of each part that takes the keyboard | `registry.hostPage`, `editor.isBoardCovered` | FullPage's: a shape opened to fill the window ([Full pages](#full-pages)) |
 | The window's subtitle (`WindowSubtitles`, at most one) | `registrar.windowSubtitle { editor in … }` | `registry.windowSubtitle(for:)` | Boards: the board shown's name, none on the root |
 | The files a plugin can start (`NewFiles`, in plugin order; a title once in a menu) | `registrar.newFile(title, in: menu) { NewFile(name:kits:) { transaction in … } }`, or `newFile(title, in: menu, asking: { done in SomeForm(done) })` for one told something first ([Starting a file](#starting-a-file)) | `registry.newFiles`: a submenu after File ▸ New for each `menu`, there with no board open and whatever kits are on | none yet |
-| Settings panes (`SettingsPanes`, in plugin order, a title once; the first takes the keyboard, `settingsPaneTakesFocus`) | `registrar.settingsPane("Claude") { … }` | `registry.settingsPanes` | the sign-in's, when the model is the signed-in one; the TypeSafe key's under it, when the decision model is Jev; the OpenAI key's under that, when the embedding model is OpenAI's |
+| Settings panes (`SettingsPanes`, in plugin order, a title once; the first takes the keyboard, `settingsPaneTakesFocus`) | `registrar.settingsPane("AI") { … }`, `isOptional: true` to fold it away under Optional | `registry.settingsPanes` | the sign-in's, when the model is the signed-in one; the TypeSafe key's under it, when the decision model is Jev; the OpenAI key's under that, when the embedding model is OpenAI's |
 | Tool tips (`ToolTips`, at most one) | `registrar.toolTips { tool, registry in … }` | `registry.toolTip(for:)`, the tool's label without one | Keyboard: "Note (N)" |
 | The keys that run a command, as menus take them (`MenuKeys`, at most one) | `registrar.menuKeys { command, registry in … }`: `[MenuKey]`, each a menu's key equivalent and modifiers, the one an item shows first | `registry.menuKey(of:)`, the first, read by the menu bar's items and a context menu's that run a command; `registry.menuKeys(of:)`, all, whose others held with ⌘ or ⌃ the menu bar answers too (hidden items); none without one | Keyboard: every key that runs the command, in the order registered (Delete as Backspace's character) |
 | The Keyboard Shortcuts window's rows (`KeyboardHelp`, at most one) and key hints (`KeyHints`, any number) | `registrar.keyboardHelp { registry, kits in … }`; `registrar.keyHint("⌥ Drag", "Drag a Copy", while: .pointer)` | `registry.keyboardHelp(kitsOn:)`: the one list's rows, then the hints, each row once, an off kit's left out ([Kits](#kits)); `registry.keyboardHelp`, every kit's | Keyboard: every key it registers; the hints of each plugin that reads a key no shortcut has |
@@ -10118,6 +10118,9 @@ registrar.selectionSlashCommand(SelectionSlashCommand("query", argument: "questi
   act on, making the next thing is what `/` is for.
 - **Never run**, one that answers later: `SlashCommandState.answer(_:with:)` starts it, handing back its task; `run` refuses it.
   The typing hands it to the host in place of running it (`willAnswer`), its line left in the field.
+- **Failed for what something else puts right**: `.failed("Needs an API key", remedy: SlashRemedy("Set up…",
+  symbol: "key", mended: .languageModelSignInDidChange) { … })`. The bar says why on a line of its own with
+  that button, Return presses it, and once `mended` is posted the bar runs the line again by itself.
 - **The bar waits**: the line stays, a spinner takes the label's place, VoiceOver hears `waiting`
   ("Interpreting…", the words every host of words says while one is asked). Done, the bar closes (if what the command did, a selection changed, hasn't closed it);
   failed, the label's place says why ("No matches", "Not signed in") and VoiceOver hears it, the field still
@@ -14197,8 +14200,8 @@ registrar.shape(ReferenceDefinition()) { reference in     // ReferenceDefinition
   timer, as an `isolated deinit`; the editor goes while a call is out because `QueryTranslator` holds it only
   weakly across the call). A failure
   is said quietly (the pill dashed with a warning, "Interpreting" solid with its words dimmed): "Not signed in"
-  or "Key rejected" with "Open Settings…" (`AnthropicSettingsView.showSettings()`, as a type's sync's),
-  "Rate limited", "Can’t reach Anthropic", "Timed out" or any other of the model's own with "Retry", "No
+  or "Key rejected" with "Open Settings…" (`ModelSettingsView.showSettings()`, as a type's sync's),
+  "Rate limited", "Can’t reach the model", "Timed out" or any other of the model's own with "Retry", "No
   query for these words" (declined or unanswerable) with "Retry", "Unusable answer" (a repair that still
   refused) and "No shape is called Plan D" (refused for a title no shape has); a sign-in in Settings (`languageModelSignInDidChange`) asks again what failed for want of one.
 - **Ports.** A reference has ports on every channel on its left and right, but what a person drags
@@ -15573,25 +15576,20 @@ answer after editing lands at once. `retry(at:)` asks again live while edited, e
 Interpret; a key saved retries what failed for want of one; `drop`, a file put in place and the editor
 going cancel what's out. A person is told one set of words in every host (`InterpretationStatus(_:)` of
 a `QueryTranslationError`: `words`, `action`, `isBusy`): "Interpreting…", "Unavailable", "No API key"
-and "Key rejected" with Open Settings…, the model's own words ("Rate limited", "Can’t reach Anthropic",
+and "Key rejected" with Open Settings…, the model's own words ("Rate limited", "Can’t reach the model",
 "Timed out") and "No query for these words", "Unusable answer" and "No shape is called Task" (the refusal
 was a title no shape has: `QueryError.unknownTitle`, which Retry mends once the shape exists) with Retry. Its views are the panel's:
 `InterpretedQueryView` (the query, read-only, colored by `QueryColoring`), `FoundRows` (a row per
 `FoundRow` the host makes, then "and N more"; a click the host's, the pointer hovering a row's shape) and
 `InterpretationStatus.Action.button(retry:)`.
 
-- **`AskStyle`** holds the model's settings in one place: `model` (nil: the editor's own, Claude
-  Haiku 4.5), `temperature`, `maxTokens`, `effort` and `fallbacks`, sent as the request's `model`,
-  `effort` and `fallbacks` ([Language models](#language-models)). `.haiku` is the editor's model at
-  temperature 0, 400 tokens; `.sonnet` is Claude Sonnet 5.5 (`claude-sonnet-5-5`) with no
-  temperature (it refuses any but its default), 2,048 tokens, effort `low`, and the service's
-  fallback (`.default`: a cyber or frontier-LLM decline is answered by Sonnet 5; any other still
-  comes back `declined`); `.haiku55` is Claude Haiku 5.5 (`claude-haiku-5-5`) with no temperature
-  (it refuses any but its default), 4,096 tokens (its thinking is in them: a question across two
-  relationships ran past 2,048 and was cut off), effort `high` and no fallback (the service has
-  none for it: a decline stays `declined`). What ships is `AskStyle.shipped`: `.haiku55`, the
-  cheaper model that clears the evaluation's bar (below), named on every request, while the
-  editor's own model stays Haiku 4.5, which answers only a request that names none. `QueryTranslationPlugin(prompt:referenceRule:style:)` takes another,
+- **`AskStyle`** holds the model's settings in one place: `model`, `temperature`, `maxTokens` and
+  `effort`, sent as the request's ([Language models](#language-models)). What ships is
+  `AskStyle.shipped`: the small model, whichever is connected, with no temperature (Claude's refuses any
+  but its default), 4,096 tokens (its thinking is in them: a question across two relationships ran past
+  2,048 and was cut off) and effort `high`. Claude's small model, Haiku 5.5, is the cheaper one that
+  clears the evaluation's bar (below), which asks others by name: `.haiku`, Haiku 4.5 at temperature 0,
+  400 tokens; `.sonnet`, Sonnet 5.5 with 2,048 tokens and effort `low`. `QueryTranslationPlugin(prompt:referenceRule:style:)` takes another,
   and `AskStyle.named(_:)` is a model's style by its id (the evaluation's `QUERY_MODEL`).
 - **The prompt** is a text file of the product's,
   [`Shipped/ask-prompt.txt`](../Shipped/ask-prompt.txt), the prompt byte for byte, and no module's,
@@ -16573,38 +16571,47 @@ let request = ModelRequest(system: "Answer with JSON only.", messages: [.user(pr
 do throws(LanguageModelError) {
     let response = try await model.respond(to: request)     // response.text, .stopReason
 } catch {
-    status = error.message                                   // "Not signed in"
+    status = error.message                                   // "Needs an API key"
 }
 ```
 
 - **The protocol.** `LanguageModel` asks with one async call, `respond`: a `ModelRequest` (a system prompt, the
   conversation as `ModelMessage`s, `maxTokens`, `temperature`, `stopSequences`, and `model` and
   `effort`, below) in, a `ModelResponse` (its text, `stopReason`, token counts) out, or a
-  `LanguageModelError` (not signed in, a key refused, rate limited, overloaded, another status with
+  `LanguageModelError` (nothing connected, not signed in, a key refused, rate limited, overloaded, another status with
   the service's message, the network, a malformed answer, no answer in time, Claude Code's own
   failure, out of credit, a usage limit with when it resets, a model not available, too long,
   cancelled), each with a short `message` for a person and `isTransient` for whether trying
   again in a moment may work. A message names what went wrong in a fragment, never what to do about it,
-  which the button beside it says: "Not signed in", "API key rejected", "Rate limited", "Anthropic
-  overloaded", "Anthropic error 500", "Can’t reach Anthropic", "Timed out", "Unusable answer"; a
+  which the button beside it says: "Needs an API key", "API key rejected", "Rate limited", "Model
+  overloaded", "Model error 500", "Can’t reach the model", "Timed out", "Unusable answer"; a
   request the service refused (a 4xx) is its message's first sentence ("Your credit balance is too
   low to access the Anthropic API"), with the key taken out, were it ever in it, and Claude Code's
   own failure is its first sentence too. Cancelling the task asking throws `.cancelled`.
-- **The app's model.** `SignedInModel` asks Claude the way the person signed in, read at every call
-  from its `AnthropicAccount` (the way chosen, kept beside the key; with none chosen, a saved key is
-  the API key's way and Claude Code's is the rest): with an API key (`AnthropicModel`) or through
-  their own Claude Code (`ClaudeCodeModel`). A sign-in in Settings (a key saved or removed, a way
-  chosen, Claude Code signed in or out) posts `Notification.Name.languageModelSignInDidChange`, so a
-  plugin whose call failed for want of one can try again by itself.
-- **With a key.** `AnthropicModel` calls Anthropic's Messages API from the app, with URLSession (no
-  SDK; `respond` neither streams nor retries), Claude Haiku 4.5 by default, or the model a request names
-  (`ModelRequest.model`, by its id: for a plugin whose task another model does better). It sends
-  what a request says and leaves out what's nil: `temperature` (Sonnet 5.5 and Haiku 5.5 refuse any
-  but their default), `effort` (sent as `output_config.effort`; Haiku 4.5 refuses a request that
-  says one), and `fallbacks` (`ModelFallbacks.default`: the service answers a decline with the model
-  it recommends for the decline's category, sent as `"fallbacks": "default"` with the header
-  `anthropic-beta: server-side-fallback-2026-07-01`, neither unless asked; an answer another model
-  gave reads as any other, the block that marks the switch not being text). `respond`'s answer
+- **Which model.** A request asks for `.small` (`ModelRequest.model`, a `ModelChoice`), the app's small
+  model, and names none: which that is, and whose, is what the person connected in Settings. So a
+  feature is written once for every service. `effort` says how hard to think in words every service
+  shares, and is left out of a request to a model with no such setting. `.named(id)` is for what a
+  person chose by name, as a prompt's model is, and for evaluations; in the app it is Claude's.
+- **The app's model.** `AppModel` asks the small one of the service connected (`ConnectedModel`) and a
+  named one of Claude (`SignedInModel`: on the person's Claude plan, through their own Claude Code, or
+  with their Claude key). A connection is a service and its key (Claude, OpenAI, OpenRouter: the key's
+  first characters say which) or an address, a model running on the Mac or any service that answers as
+  OpenAI's Chat Completions do; each has the small model it's asked for unless the person chose another.
+  One is kept at a time, read at every call. A change of it, or of how prompts are asked, posts
+  `Notification.Name.languageModelSignInDidChange`, so a plugin whose call failed for want of one can
+  try again by itself. The features' prompts are tested on Claude Haiku 5.5, and Settings says
+  "Untested" of any other model (`ModelConnection.tested`).
+- **Another service's.** `CompatibleModel` is one client for all of them: `POST <address>/chat/completions`.
+  Models differ in the settings they take and say so only when asked, so one that refuses an effort or a
+  temperature is asked again without it.
+- **With a Claude key.** `AnthropicModel` calls Anthropic's Messages API from the app, with URLSession (no
+  SDK; `respond` neither streams nor retries), Claude Haiku 5.5 (`AnthropicModel.small`) or the model a
+  request names. It sends what a request says and leaves out what's nil: `temperature` (Sonnet 5.5 and
+  Haiku 5.5 refuse any but their default) and `effort` (sent as `output_config.effort`; Haiku 4.5
+  refuses a request that says one). A model the service falls back from (Sonnet 5.5) is sent
+  `"fallbacks": "default"`, so a decline is answered by the model the service recommends, but never
+  where it streams (a prompt's run, on the model the person chose). `respond`'s answer
   comes whole, all at once: it waits a minute, and a second more for every 100 tokens the
   request may write (`timeout(for:)`: 16,000 wait 220 s; Haiku writes some 150 a second), and
   throws `.timedOut` past that. It reads the key at every call, so a key saved in Settings works at
@@ -16612,11 +16619,10 @@ do throws(LanguageModelError) {
   `~/Library/Application Support/InfiniteCanvas/anthropic-api-key`: the key and nothing else, mode
   0600, written whole and renamed into place; a missing file is no key. Not the Keychain: the app
   is signed ad hoc, so each build would be a new app to it. What's done with the file is `KeyFile`'s, a
-  protocol every service's key store adopts (DecisionModels' `TypeSafeKeyStore` and EmbeddingModels' `OpenAIKeyStore` too), and a key's
-  rows are `KeyRows` over `KeySettings` (its logic, made for a `KeyService`: the name, the prompt,
-  where keys are made and what's posted when the key changes, with the service's own test): the
-  Claude pane's on the API key's way, and `KeySettingsView`'s, the pane of a service with a key
-  alone, so every key is set with one code.
+  protocol every service's key store adopts (DecisionModels' `TypeSafeKeyStore` and EmbeddingModels' `OpenAIKeyStore` too), and the pane of a
+  service a key alone connects is `KeySettingsView`, over `KeySettings` (its logic, made for a
+  `KeyService`: the name, the prompt, where keys are made and what's posted when the key changes, with
+  the service's own test).
 - **Through Claude Code.** `ClaudeCodeModel` asks through the person's own `claude`, on their
   Claude plan, the app never touching a token: each call is one `claude -p --output-format json`
   run with the request's model, effort and system prompt, no tools, MCP servers, skills or saved
@@ -16626,7 +16632,7 @@ do throws(LanguageModelError) {
   Anthropic's page (`claude auth login`), with Claude Code's updates off, so the person's own Claude
   Code setup (their sign-in, settings, hooks, CLAUDE.md, memory, plugins, history) is never read or
   written, and any run may be stopped partway. What `claude -p` can't say (`temperature`,
-  `stopSequences`, `fallbacks`) is left out; an answer past `maxTokens`, which Claude Code fails, is
+  `stopSequences`) is left out; an answer past `maxTokens`, which Claude Code fails, is
   an answer cut off, as a key's would be.
 - **Streaming and files.** `stream(request) { event in … }` tells an answer as it is written
   (`ModelEvent`: thinking, the next words, a file read, the tokens so far, waiting on a busy
@@ -16643,23 +16649,18 @@ do throws(LanguageModelError) {
       if case let .text(delta) = event { await show(delta) }
   }
   ```
-- **Settings.** Infinite Canvas › Settings… (⌘,) shows the sign-in's pane, Claude
-  (`AnthropicSettingsView`): "Sign in with" Claude Code or API key, then that way's rows. Claude
-  Code's: whom the app is signed in as ("ann@example.com · Max"), Sign In… (the browser opens
-  Anthropic's page), Cancel while it waits, Sign Out and Test once signed in, and "Install Claude
-  Code" when there's none; Claude Code is asked only while its way is chosen. The key's: a secure
-  field, "Anthropic API key", whose prompt says whether one is saved and whose tooltip says where;
-  Save, Remove, and Test, a five-token call; a status only for a test and for what failed, a symbol
-  in its tone then the words, as the panel's status lines are, a failure in the warning's tone, as
-  the panel shows the same failures; and a link, "Get a key". The plugin gives the pane
-  ([the host's slot](#host-slots) for panes, `registrar.settingsPane`) when the model it was handed
-  is the signed-in one, over that model's account, so the pane and the model read one way, one key
-  and one Claude Code, and a list given another model (a test's) has no pane; the app's
+- **Settings.** Infinite Canvas › Settings… (⌘,) shows the AI pane (`ModelSettingsView`). With nothing
+  connected it is one field for a key, with "Get a key" and "Use a local model…" under it. A key pasted
+  is connected and tested at once: the pane says whose it is and that it works, which model is asked (a
+  menu), and, where Claude Code is on the Mac, what prompts run on, "My Claude plan" or the key. A local
+  model is an address, and the models it has. What it does is `ConnectionSettings` and `SignInSettings`.
+  The plugin gives the pane ([the host's slot](#host-slots) for panes, `registrar.settingsPane`) when
+  the model it was handed is the app's, over that model's files, so the pane and the model read one
+  connection, and a list given another model (a test's) has no pane; the app's
   `SettingsWindow(registry:)` (CanvasUI) hosts the panes: made afresh each time the window opens,
-  and sized before it goes in, so the window opens where it was left. A test that can't save the
-  key typed stops there, a test's outcome reads again whether a key is saved (its file may have gone
-  meanwhile), and Remove waits for a test to finish. A plugin that finds no sign-in offers to open
-  Settings: `AnthropicSettingsView.showSettings()` sends `showSettings:` up the responder chain,
+  and sized before it goes in, so the window opens where it was left. A plugin that finds nothing
+  connected (`LanguageModelError.needsSettings`) offers to open Settings:
+  `ModelSettingsView.showSettings()` sends `showSettings:` up the responder chain,
   which the app's delegate answers (the same selector as `BoardMenus.showSettings`).
 - **Reading an answer**: `ModelAnswer.unwrapped(_:tag:)` takes off what a model sometimes wraps its
   answer in, though its prompt asks for neither (fence lines, a line of a tag alone, the answer's own
@@ -16667,13 +16668,12 @@ do throws(LanguageModelError) {
   their answers through it (a type's words are first taken from inside the `<answer>` tags their
   prompt asks for, `SchemaPrompts.parse`).
 - **`--ask`** ([`canvas query`](#--ask)) asks a model to write a query, through the editor's
-  `languageModel`, with the settings `AskStyle` holds: what ships is `AskStyle.shipped`, `.haiku55`,
-  Haiku 5.5 named on every request (no temperature, effort `high`, no fallback), chosen by the live
-  evaluation's round 4 (99.3% over ten rounds; Haiku 4.5 missed the bar in one category);
-  a type's sync asks Haiku 5.5 too (`SchemaPrompts.model`), the editor's own model, Haiku 4.5, answering only a request that names none. Its prompt is
+  `languageModel`, with the settings `AskStyle` holds: what ships is `AskStyle.shipped`, the small model
+  (no temperature, effort `high`). Claude's small one, Haiku 5.5, was chosen by the live evaluation's
+  round 4 (99.3% over ten rounds; Haiku 4.5 missed the bar in one category). Its prompt is
   measured against the live model by CompositionTests' "Query prompt, live" (`QUERY_LIVE=1`;
   `scripts/query-prompts`), which asks every case on the shipped list with `AnthropicModel` and the
-  key Settings saves, or through Claude Code in the app's folder with `QUERY_VIA=claude-code`.
+  Claude key Settings saves, or what is connected there with `QUERY_VIA=settings`.
 - **Tests** pass a `ScriptedLanguageModel` ([Testing plugins](#testing-plugins); `queue(script:)`
   plays a streamed answer), never the network or the person's Claude Code, but for the live checks
   (LanguageModelsTests' `MODELS_LIVE=1`, TypesTests' `SCHEMA_LIVE=1`, `--ask`'s `QUERY_LIVE=1` among
@@ -16719,14 +16719,14 @@ do throws(DecisionModelError) {
   nothing, and reads its key at every call from `TypeSafeKeyStore.standard`
   (`~/Library/Application Support/InfiniteCanvas/typesafe-api-key`, a `KeyFile` as Anthropic's).
   `DecisionModelsPlugin()`, made from nothing as the product's list makes it, takes it, so the
-  plugin is an `OutwardPlugin`, and gives the key's pane (`registrar.settingsPane("TypeSafe")`,
-  `TypeSafeSettingsView`: a `KeySettingsView`, the key's rows the Claude pane has, "TypeSafe API key", Test a one-question call,
+  plugin is an `OutwardPlugin`, and gives the key's pane (`registrar.settingsPane("Rule checking", isOptional: true)`,
+  `TypeSafeSettingsView`: a `KeySettingsView`, "TypeSafe API key", Test a one-question call,
   Save and Remove posting `Notification.Name.decisionModelKeyDidChange`) only when its model is a
-  `JevModel`, over that model's key store; it lists after LanguageModels, so its pane is under
-  the Claude pane, and only the window's first pane takes the keyboard as it opens
+  `JevModel`, over that model's key store; the app does without it, so it is folded away under
+  Optional, below the AI pane, and only the window's first pane takes the keyboard as it opens
   (`EnvironmentValues.settingsPaneTakesFocus`). `TypeSafeSettingsView.showSettings()` opens Settings
-  as the Claude pane's does.
-- **Asking a language model.** `LanguageDecisionModel(model:)` asks a `LanguageModel` (Haiku 5.5,
+  as the AI pane's does.
+- **Asking a language model.** `LanguageDecisionModel(model:)` asks a `LanguageModel` (the small one,
   effort `medium`, as the prototype judged rules) in one message: the state, the preface, then the
   questions numbered, each with its two answers, to be answered word for word or "unsure", which it
   reads as 1, 0 and 0.5. Words, not "yes" and "no": asked whether something fails, a bare "yes" was
@@ -16793,7 +16793,7 @@ do throws(EmbeddingModelError) {
   TypeSafe's). Every text embedded leaves the machine for OpenAI, and only with a key saved in
   Settings: saving it is the opt-in. `EmbeddingModelsPlugin()`, made from nothing as the product's
   list makes it, takes it, so the plugin is an `OutwardPlugin`, and gives the key's pane
-  (`registrar.settingsPane("OpenAI")`, `OpenAISettingsView`: a `KeySettingsView`, "OpenAI API key",
+  (`registrar.settingsPane("Measuring links", isOptional: true)`, `OpenAISettingsView`: a `KeySettingsView`, "OpenAI API key",
   Test a one-text call, Save and Remove posting `Notification.Name.embeddingModelKeyDidChange`,
   which nothing listens for) only when its model is an `OpenAIEmbeddingModel`; it lists after
   DecisionModels, so its pane is the third, and only the window's first takes the keyboard as it
@@ -17098,8 +17098,8 @@ if let map = context.proseMaps?.map(Snippet.self, of: shape.id, prose: words, ta
   order; only what the target says), with the target's name and its guide in it, and the context
   after it, a blank line apart, only for a request that has one, so every other request is sent
   exactly what it always was; one user message of `<prose>` and the target's block
-  (`<schema>`), each trimmed. It asks Haiku 5.5 at medium effort, its temperature its own and no
-  fallback (`ProseMapPrompt.model`, `effort`, `maxTokens`): every target
+  (`<schema>`), each trimmed. It asks the small model at medium effort, its temperature its
+  own (`ProseMapPrompt.effort`, `maxTokens`): every target
   does, until its own evals say otherwise. The answer is a JSON array of `{"text", "address"}`
   (`ProseMapPrompt.links(from:)`: fenced, tagged, taken back and written again, or explained after,
   its last array; an item without words or an address left out).

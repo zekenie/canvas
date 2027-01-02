@@ -137,7 +137,9 @@ extension PluginRegistrar {
 /// keyboard leaving its field (a click on the canvas, the panel), the selection changing, and every way a
 /// card closes (a press elsewhere, another board, an undo, editing, another card shown). A command that
 /// answers later keeps it open, waiting (`isWaiting`), until it answers: done, it closes; failed, it says
-/// why where it says what it acts on (`failure`), its line still in the field; an edit of the line stops
+/// why where it says what it acts on (`failure`), its line still in the field, or, where one thing puts it right
+/// (`SlashRemedy`), on a line of its own with that thing's button, which Return presses: the bar stays as another
+/// window opens for it, and runs the line again once it hears it is put right. An edit of the line stops
 /// the wait, and so does its closing. It keeps nothing per shape.
 @MainActor
 public final class SlashBar {
@@ -149,6 +151,8 @@ public final class SlashBar {
     private var lastField: SlashBarField?
     /// The command that answers later the bar waits for, while it does.
     private var waiting: Waiting?
+    /// The line to run again once what it failed for is put right, and who hears that; until it's changed, or answered otherwise.
+    private var mending: Mending?
     /// Which wait an answer is for: one that comes after its wait was stopped is dropped.
     private var waits = 0
 
@@ -167,6 +171,21 @@ public final class SlashBar {
             task.cancel()
             watch.cancel()
         }
+    }
+
+    /// A line that failed for what something else puts right, run again when `mended` is posted.
+    private final class Mending {
+        let command: OfferedSlashCommand
+        let arguments: SlashArguments
+        private let observer: any NSObjectProtocol
+
+        init(_ command: OfferedSlashCommand, _ arguments: SlashArguments, mended: Notification.Name, run: @escaping @MainActor () -> Void) {
+            self.command = command
+            self.arguments = arguments
+            observer = NotificationCenter.default.addObserver(forName: mended, object: nil, queue: .main) { _ in MainActor.assumeIsolated { run() } }
+        }
+
+        deinit { NotificationCenter.default.removeObserver(observer) }
     }
 
     /// The field another plugin gives, if one does (`SlashBarFields`).
@@ -197,10 +216,16 @@ public final class SlashBar {
     public var isWaiting: Bool { waiting != nil }
     /// Why the last command that answered later didn't do what it was asked, while the bar says so.
     public var failure: String? {
-        guard case .failed(let message)? = shown?.view.state else { return nil }
+        guard case .failed(let message, _)? = shown?.view.state else { return nil }
         return message
     }
-    /// What it says it acts on, where the label is: "Groceries", "5 shapes", "All shapes", or a failure's words.
+    /// What puts it right, while the bar offers it.
+    public var remedy: SlashRemedy? {
+        guard case .failed(_, let remedy)? = shown?.view.state else { return nil }
+        return remedy
+    }
+    /// What it says it acts on, where the label is: "Groceries", "5 shapes", "All shapes", or a failure's words, but for one with a
+    /// remedy, which has a line of its own.
     public var label: String? { shown?.view.acting.stringValue }
     /// Why it closed last, as its card heard it (`.asked` for its own closing: a command run, Escape).
     public private(set) var lastClosing: CanvasCardClosing?
@@ -242,9 +267,10 @@ public final class SlashBar {
         let view = SlashBarView(field: field.view, acting: label)
         let card = CanvasCard(id: SlashBarCard(), anchor: anchor, view: view, firstResponder: field.view, showsZoomedOut: true,
                               accessibilityLabel: SlashBarStyle.accessibilityLabel(for: target, label: label),
-                              size: { room in CGSize(width: min(SlashBarStyle.width, room.width), height: SlashBarStyle.height) },
+                              size: { [weak view] room in CGSize(width: min(SlashBarStyle.width, room.width), height: view?.height ?? SlashBarStyle.height) },
                               didClose: { [weak self, weak view = field.view] reason in self?.didClose(view, reason) })
         stopWaiting()
+        mending = nil
         shown = Shown(target: target, field: field, view: view)
         lastField = field
         guard editor.showCard(card) else {
@@ -275,6 +301,7 @@ public final class SlashBar {
     /// it waits for stops.
     public func close() {
         stopWaiting()
+        mending = nil
         guard shown != nil else { return }
         if editor.card?.id == AnyHashable(SlashBarCard()) {
             editor.closeCard()
@@ -290,6 +317,7 @@ public final class SlashBar {
         if shown?.field.view === view {
             shown = nil
             stopWaiting()
+            mending = nil
         }
         lastClosing = reason
     }
@@ -318,18 +346,24 @@ public final class SlashBar {
 
     /// Return on the line of a command that answers later: the bar starts it (stopping one it waited for)
     /// and waits, its line in the field, a spinner where it says what it acts on, VoiceOver told the
-    /// command's `waiting` words.
+    /// command's `waiting` words. On a line that failed for what something else puts right, unchanged since, it would fail the
+    /// same: Return is the remedy's.
     private func answer(_ command: OfferedSlashCommand, with arguments: SlashArguments) {
-        guard let shown, let commands = editor.slashCommands else { return }
+        if let remedy { return remedy.run() }
+        ask(command, with: arguments)
+    }
+
+    private func ask(_ command: OfferedSlashCommand, with arguments: SlashArguments) {
+        guard shown != nil, let commands = editor.slashCommands else { return }
         stopWaiting()
         guard let task = commands.answer(command, with: arguments) else { return }
         waits += 1
         let wait = waits
-        shown.view.show(.waiting)
+        show(.waiting)
         if let words = command.waiting { editor.announce(words) }
         let watch = Task { @MainActor [weak self] in
             let answer = await task.value
-            self?.answered(answer, wait: wait)
+            self?.answered(answer, to: command, with: arguments, wait: wait)
         }
         waiting = Waiting(task: task, watch: watch)
     }
@@ -337,24 +371,41 @@ public final class SlashBar {
     /// The command answered: done, the bar closes (if what it did hasn't closed it); failed, the bar says
     /// why in its label's place, VoiceOver too, and its field is the person's again. An answer to a wait
     /// that was stopped is dropped.
-    private func answered(_ answer: SlashAnswer, wait: Int) {
+    private func answered(_ answer: SlashAnswer, to command: OfferedSlashCommand, with arguments: SlashArguments, wait: Int) {
         guard wait == waits, waiting != nil else { return }
         waiting = nil
         switch answer {
         case .done:
             close()
-        case .failed(let message):
-            shown?.view.show(.failed(message))
+        case .failed(let message, let remedy):
+            mending = remedy?.mended.map { Mending(command, arguments, mended: $0) { [weak self] in self?.askAgain() } }
+            show(.failed(message, remedy))
             editor.announce(message)
         }
+    }
+
+    /// What the line failed for may be put right: it is run again, whether its failure still shows or it was being run again already
+    /// (a second key pasted over a first that was wrong).
+    private func askAgain() {
+        guard let mending, shown != nil else { return }
+        ask(mending.command, with: mending.arguments)
+    }
+
+    /// Shows what the bar says now, which may be a line taller or shorter than what it said.
+    private func show(_ state: SlashBarView.State) {
+        guard let view = shown?.view else { return }
+        let height = view.height
+        view.show(state)
+        if view.height != height { editor.cardDidResize() }
     }
 
     /// The line was changed: what the bar waited for is stopped, and it says again what it acts on.
     private func edited() {
         stopWaiting()
+        mending = nil
         relabel()
         guard let shown, shown.view.state != .acting else { return }
-        shown.view.show(.acting)
+        show(.acting)
     }
 
     /// With nothing selected, what the command typed says it acts on: the board it adds to by its name, else the bar's own
@@ -369,7 +420,7 @@ public final class SlashBar {
         guard let waiting else { return }
         waiting.cancel()
         self.waiting = nil
-        if let shown, shown.view.state == .waiting { shown.view.show(.acting) }
+        if let shown, shown.view.state == .waiting { show(.acting) }
     }
 
     // MARK: Where it hangs
@@ -421,6 +472,10 @@ public enum SlashBarStyle {
     static let labelShare: CGFloat = 0.45
     /// The most of the bar a failure's words take.
     static let failureShare: CGFloat = 0.6
+    /// The line under the field where a failure's remedy is: why it failed, and the button.
+    static let remedyHeight: CGFloat = 30
+    /// Between a remedy's symbol and the words.
+    static let symbolGap: CGFloat = 5
     /// How far under the top of the canvas's clear part the rect it hangs from is, opened on every shape on
     /// the board: the bar is 4 points under that.
     static let topInset: CGFloat = 8

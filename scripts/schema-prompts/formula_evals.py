@@ -26,7 +26,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from evalkit import SOURCES, Fatal, block, call, literal, load_key, number_setting, read_swift, text_setting, unwrap  # noqa: E402
+from evalkit import SOURCES, Fatal, block, call, literal, load_key, number_setting, read_swift, small_model, text_setting, unwrap  # noqa: E402
 from formula_cases import TO_PROMPT, TO_SCHEMA  # noqa: E402
 
 SWIFT = os.path.join(SOURCES, "Types", "Sync", "SchemaPrompts.swift")
@@ -41,7 +41,7 @@ def swift_settings():
     lit = lambda name: literal(src, name, SWIFT)  # noqa: E731
     return {"to_schema": lit("toSchemaSystem") + "\n" + lit("toSchemaTitle") + "\n" + lit("toSchemaNewTitle") + "\n" + lit("toSchemaFormulas"),
             "to_prompt": lit("toPromptSystem") + "\n" + lit("toPromptTitle") + "\n" + lit("toPromptFormulas"),
-            "model": text_setting(src, "model", SWIFT), "effort": text_setting(src, "effort", SWIFT),
+            "model": small_model(), "effort": text_setting(src, "effort", SWIFT),
             "tokens": {"to_schema": int(number_setting(src, "toSchemaMaxTokens", SWIFT)), "to_prompt": int(number_setting(src, "toPromptMaxTokens", SWIFT))}}
 
 

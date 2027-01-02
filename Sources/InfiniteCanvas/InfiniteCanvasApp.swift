@@ -75,9 +75,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Infinite Canvas › Settings… (⌘,; `BoardMenus.showSettings`): the one Settings window, its
-    /// content made afresh each time it opens.
+    /// content made afresh each time it opens, at the pane a plugin's button sent the title of.
     @objc func showSettings(_ sender: Any?) {
-        settings?.show()
+        settings?.show(pane: sender as? String)
     }
 
     /// Help › Keyboard Shortcuts (⌥⌘/; `BoardMenus.showKeyboardShortcuts`): every key the app

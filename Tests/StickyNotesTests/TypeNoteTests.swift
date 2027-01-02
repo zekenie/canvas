@@ -299,7 +299,7 @@ private func isFieldTinted(_ pixel: [Int]) -> Bool { pixel[2] >= 128 && pixel[0]
         b.editor.endEditing()
         b.scheduler.advance(by: .zero)
         spinRunLoop(until: { b.status(id) != .updating(.schema) })
-        let declined = TypeSyncStatus.failed(TypeSyncFailure(writing: .schema, "Claude declined", remedy: .editByHand))
+        let declined = TypeSyncStatus.failed(TypeSyncFailure(writing: .schema, "Model declined", remedy: .editByHand))
         expectEqual(b.status(id), declined)
         // Looked into and left: a decline isn't asked again, since it would be again.
         expect(b.harness.key("\r"))

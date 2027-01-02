@@ -1,4 +1,5 @@
 import Canvas
+import LanguageModels
 import Queries
 import QueryLanguage
 import Selection
@@ -74,7 +75,7 @@ enum QuerySlash {
                 query = try await translator.translate(question, about: selection == nil ? .person : .selection).query
             } catch {
                 // In the words every host of words says (a cancellation says nothing).
-                return InterpretationStatus(error).map { .failed($0.words) } ?? .done
+                return InterpretationStatus(error)?.answer ?? .done
             }
             // Stopped, or the file closed, while the model answered: nothing to find or select.
             guard !Task.isCancelled, editor != nil else { return .done }
@@ -105,6 +106,16 @@ enum QuerySlash {
         let elsewhere = ids.count(where: { file.board(containing: $0) != board })
         editor.announce(QuerySlashStyle.selected(selected, elsewhere: elsewhere))
         return true
+    }
+}
+
+extension InterpretationStatus {
+    /// Words that weren't turned into a query, as a command of the bar answers: why, and where that is put right in Settings, the
+    /// button that opens it, the line run again once it is.
+    public var answer: SlashAnswer {
+        guard action == .openSettings else { return .failed(words) }
+        return .failed(words, remedy: SlashRemedy(self == .noKey ? InterpretationWords.setUp : InterpretationWords.openSettings, symbol: "key",
+                                                  mended: .languageModelSignInDidChange) { _ = ModelSettingsView.showSettings() })
     }
 }
 

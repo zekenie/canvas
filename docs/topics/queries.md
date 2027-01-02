@@ -235,7 +235,7 @@ In the guide, `docs/plugin-system.md`: [Queries](../plugin-system.md#queries), [
   those on the board shown if any are, else those on the first board in the file's order that has some, which it shows (as following a mention does,
   one step back); VoiceOver hears `4 shapes selected`, and `, 5 more on other boards` where the selection can't hold them all (`QuerySlashStyle`).
   None found is `.failed("No matches")`; the model's failures are the words every host of words says (`InterpretationStatus(_:)`'s `words`:
-  "Unavailable" with no model or engine, "Not signed in", "Key rejected", the model's own words, a deadline "Timed out",
+  "Unavailable" with no model or engine, "Needs an API key", "Key rejected", the model's own words, a deadline "Timed out",
   "No query for these words" for a question a query can't ask, "Unusable answer", "No shape is called Task" for one the engine refused for a title no shape has:
   `QueryError.unknownTitle`, Retry mending it once the shape exists); cancelled (the bar closed, the line edited), it says and selects nothing.
   QueryTranslationTests' `querySlashTests` hold it headless (captioned chores, a pocket's board, a scripted model).

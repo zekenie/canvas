@@ -912,7 +912,7 @@ Types owns it, a kind opts in, and the core learns nothing.
   the book does the asking for every door (`opened`, debug builds, is what it asked), and `FieldCards.open` is the card's: a click or Return on a `›` row,
   on the fold, on a type's note and on a locked note opens the real card, read-only on the last two.
   A click on the value of a `Choice` or `Choices` row pops `RowMenus.options` (the options in the schema's order, every item disabled) under it;
-  `Retry` is `typeSync.retry`, or `refuseChanges` (the shake) on a read-only type; `Settings…` is `AnthropicSettingsView.showSettings()`, locked or not.
+  `Retry` is `typeSync.retry`, or `refuseChanges` (the shake) on a read-only type; `Settings…` is `ModelSettingsView.showSettings()`, locked or not.
   Anywhere else a press is the note's.
   A face is asked on every move over a shape and costs the provider's lookups (a note that is one has the values' faces, [Typing in a row](#typing-in-a-row);
   never for the shape being edited or a skeleton).
@@ -2550,7 +2550,7 @@ which words say which part of the schema (the highlights), and a note's values f
   (`UndoParticipant`).
   Its status (`TypeSyncStatus`, `TypeSide` `.words`/`.schema`, `TypeSyncFailure` and its remedy) shows under the JSON ("Updating schema…", "Updating text…").
   What it asks is `SchemaPrompts` (the file name, constant names and prompt literals byte for byte, since `scripts/schema-prompts` parses them;
-  they still say "prompt" for the words): Haiku 5.5 at `medium`.
+  they still say "prompt" for the words): the small model at `medium`.
   A system prompt is `SchemaPrompts.system(_:schemas:relationship:formulas:)`: the direction's base,
   then what it says of titles (`toSchemaTitle` and `toSchemaNewTitle`; `toPromptTitle`), on every request, then what it says of formulas (`toSchemaFormulas`,
   `toPromptFormulas`: [the words that ask for a value worked out](#formulas-on-a-type)), only in a request that has some to say or to write,
@@ -2618,7 +2618,7 @@ which words say which part of the schema (the highlights), and a note's values f
   the weekday and the day in the person's calendar; `FieldFill.now` is the clock a test sets) and the words, mentions in both as their names,
   with the words the values were last filled from (`filled`, by shape; a shape seen first is taken as filled from the words it had when the person first edited
   them; a fill from the words whole sends none, and takes nothing away): what changed between the two is what it is asked for.
-  Its answer is the changes (`FillPrompts.parse`: a JSON object, unwrapped, `NO_CHANGE` none; a refusal is "Claude declined" with no Retry,
+  Its answer is the changes (`FillPrompts.parse`: a JSON object, unwrapped, `NO_CHANGE` none; a refusal is "Model declined" with no Retry,
   anything else unusable), written field by field (`FieldValuesMerge.merged`, moved from Engines to Fields for it: a group member by member, a list whole,
   `null` taking a value away, empties pruned) to the shape's fields alone (a key no field names passed over) and only where the person left the value as it was
   sent (theirs stands), through the one writer (`FieldWriter.fill`: one step, `Fill Fields`, on the shape's board shown or not, `transact(on:)`,
@@ -2631,7 +2631,8 @@ which words say which part of the schema (the highlights), and a note's values f
   a sign-in in Settings retries the shapes that failed for want of one, and the file closing cancels every call and wait (`FillShapes`' isolated deinit).
   While a call is out the note's empty field rows draw a bar of the reading bars' gray where their `add …` words would be (`RowsValuesDrawing`, `isFilling`,
   an unobserved read; a status change redraws, nothing moves).
-  What it asks is `FillPrompts` (Sync `FillPrompts.swift`: the system prompt a raw literal byte for byte, `fill_evals.py` reading it): Haiku 5.5 at `medium`,
+  What it asks is `FillPrompts` (Sync `FillPrompts.swift`: the system prompt a raw literal byte for byte, `fill_evals.py` reading it): the small model at
+  `medium`,
   4,096 tokens, no temperature.
   FillTests' `fillTests` and `fillPromptTests` hold it over memos with a scripted model.
 - `scripts/schema-prompts` (`evals.py`, `highlight_evals.py`, `fill_evals.py`, `formula_evals.py`, their cases, `evalkit.py`, what they share (the key,
@@ -2756,7 +2757,7 @@ the shipped list's tests (CompositionTests) hold what needs StickyNotes, Clipboa
   zoomed out, Retry and Settings…, Retry at the foot of a type's rows), `rowListTests` (the fold), `rowBookTests` (the extent and the template by list,
   announcements, the trap of a service ahead of Types, mid-transaction, rename, delete, broken JSON, a file put in place, the memo that says nowhere),
   `rowSpotTests` (every state of the spot through the sync, what each lays out; a failed read under a type's rows,
-  a row more with no commit and gone once a read answers, `Not signed in`, too long on a sixty-field type, nothing for a failure to write the words),
+  a row more with no commit and gone once a read answers, `Needs an API key`, too long on a sixty-field type, nothing for a failure to write the words),
   over a second test kind, `RowSlip` (`RowSupport.swift`, `rowEditor()`, `rowFieldEditor()`), which shows rows where the memo shows none;
   `noteRowsTests` and `noteLayoutTests` (StickyNotesTests) on real notes, bitmaps through `renderBitmap`;
   `typesShippedTests` the shipped first minute and a draw reporting the laid-out frame.

@@ -458,7 +458,8 @@ In the guide, `docs/plugin-system.md`: [Constraints](../plugin-system.md#constra
   a list that can't shakes (`refuseChanges`) and is passed over, and a holder that won't take it (a type whose schema isn't JSON yet) shakes too and is said in
   the bar, `.failed(why)` with the holder's own reason ("Schema isn't JSON yet.") or "Can't add a constraint to Sprint.",
   and "Can't add a constraint to 2 of the shapes." for several (`cantAdd(toEach:)`; the other lists are written).
-  A failure is `.failed` in the words every host says (`InterpretationStatus`: "Not signed in", "No query for these words", "No shape is called Task",
+  A failure is `.failed` in the words every host says (`InterpretationStatus.answer`: "Needs an API key" with Set up…, "No query for these words", "No shape
+  is called Task",
   …) with nothing written; stopped (the bar closed, the line changed), nothing more is done.
 - **`/unconstrain`** (`SelectionSlashCommand.choosing`, a command about the target that takes one choice: [slash commands](slash-commands.md),
   argument "constraint").

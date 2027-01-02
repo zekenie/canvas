@@ -130,7 +130,7 @@ import Validation
         expectEqual(registry.windowSubtitle(for: editor), "Plans", "Boards' name for the board shown")
         expectEqual(registry.settingsPanes.map(\.title), ["GitHub", "Calendar"], "whose account it is, and which calendars are drawn; scripted models sign in to nothing")
         // The app's models bring their panes, the sign-in's first (made only when Settings opens: nothing reads a key or runs claude here).
-        expectEqual(try Registry(plugins: [LanguageModelsPlugin(), DecisionModelsPlugin(), EmbeddingModelsPlugin()]).settingsPanes.map(\.title), ["Claude", "TypeSafe", "OpenAI"])
+        expectEqual(try Registry(plugins: [LanguageModelsPlugin(), DecisionModelsPlugin(), EmbeddingModelsPlugin()]).settingsPanes.map { $0.title + ($0.isOptional ? "?" : "") }, ["AI", "Rule checking?", "Measuring links?"])
     },
     test("and what the app takes besides is the plugins' too: every plugin's command for its server") {
         let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
@@ -160,19 +160,19 @@ import Validation
         expectEqual(links.nodes.map(\.title), ["Empty", "Note", "Board"])
     },
     test("a plugin that can't ask for want of a sign-in asks for Settings with the action the app's menu item sends") {
-        expectEqual(AnthropicSettingsView.showSettingsAction, BoardMenus.showSettings)
+        expectEqual(ModelSettingsView.showSettingsAction, BoardMenus.showSettings)
     },
-    test("the editor's language model is the one passed: the app's is Claude Haiku, asked the way Settings signs in") {
+    test("the editor's language model is the one passed: the app's is what Settings connects, and Claude by name") {
         let model = ScriptedLanguageModel()
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: model)
         expect(editor.languageModel as? ScriptedLanguageModel === model)
         // Made from nothing, as the app's list makes it (never asked here: nothing reads the key, runs claude or reaches the network).
         let app = CanvasEditor(registry: try Registry(plugins: [LanguageModelsPlugin()]), document: CanvasDocument(), scheduler: ManualScheduler())
-        let shipped = try require(app.languageModel as? SignedInModel)
-        expectEqual(shipped.model, AnthropicModel.haiku)
-        expectEqual(shipped.withKey.keys, .standard)
-        expectEqual(shipped.account.methodURL, AnthropicAccount.standard.methodURL)
-        expectEqual(shipped.throughClaudeCode.claudeCode.configDirectory, ClaudeCode.standardConfigDirectory)
+        let shipped = try require(app.languageModel as? AppModel)
+        expectEqual(shipped.small.connections, .standard)
+        expectEqual(shipped.named.withKey.keys, .standard)
+        expectEqual(shipped.named.account.methodURL, AnthropicAccount.standard.methodURL)
+        expectEqual(shipped.named.throughClaudeCode.claudeCode.configDirectory, ClaudeCode.standardConfigDirectory)
     },
     test("the editor's decision model is the one passed, a scripted one unless a test says: the app's is Jev with the key from Settings") {
         let decisions = ScriptedDecisionModel()

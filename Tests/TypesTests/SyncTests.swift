@@ -118,7 +118,8 @@ let pet = petSchema.replacingOccurrences(of: "  \"title\": \"Pet\",\n", with: ""
         expectEqual(request.system, SchemaPrompts.system(.toSchema))
         expectEqual([request.maxTokens], [16_000])
         expectEqual(request.temperature, nil)
-        expectEqual([request.model, request.effort], ["claude-haiku-5-5", "medium"])
+        expectEqual(request.model, .small)
+        expectEqual(request.effort, "medium")
         expectEqual(request.stopSequences, [])
         expectEqual(request.messages, [.user("<prompt>\na pet in my household\n</prompt>\n\n<schema>\n\(TypeSchemaProperty.starter)\n</schema>")])
         expectEqual(b.schema(id), pet)
@@ -472,19 +473,15 @@ let pet = petSchema.replacingOccurrences(of: "  \"title\": \"Pet\",\n", with: ""
         let id = b.place(), other = b.place()
         b.typeWords(id, "a pet in my household")
         b.typeWords(other, "a book")
-        b.model.queue(.notSignedIn)
+        b.model.queue(.noKey)
         b.sync.commit(id)
         spinRunLoop(until: { !b.isUpdating(id) })
         b.model.queue(.overloaded)
         b.sync.commit(other)
         spinRunLoop(until: { !b.isUpdating(other) })
-        expectEqual(b.status(id), .failed(TypeSyncFailure(writing: .schema, LanguageModelError.notSignedIn.message, remedy: .signIn)))
-        let directory = FileManager.default.temporaryDirectory.appending(path: "schema-sync-\(UUID().uuidString)", directoryHint: .isDirectory)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let settings = AnthropicKeySettings(keys: AnthropicKeyStore(url: directory.appending(path: "key")), model: ScriptedLanguageModel())
-        settings.draft = "sk-ant-test"
+        expectEqual(b.status(id), .failed(TypeSyncFailure(writing: .schema, LanguageModelError.noKey.message, remedy: .signIn)))
         b.model.queue(petSchema)
-        settings.save()
+        NotificationCenter.default.post(name: .languageModelSignInDidChange, object: nil)     // a key saved in Settings
         spinRunLoop(until: { b.model.requests.count == 3 && b.status(id) == .idle })
         expectEqual(b.schema(id), pet)
         b.settle()
@@ -567,7 +564,7 @@ let pet = petSchema.replacingOccurrences(of: "  \"title\": \"Pet\",\n", with: ""
         b.model.queue(.overloaded)
         b.sync.commit(id)
         spinRunLoop(until: { b.status(id) != .updating(.schema) })
-        expectEqual(b.status(id), .failed(TypeSyncFailure(writing: .schema, "Anthropic overloaded")))
+        expectEqual(b.status(id), .failed(TypeSyncFailure(writing: .schema, "Model overloaded")))
         expectEqual(b.words(id), "a pet in my household")
         expectEqual(b.schema(id), TypeSchemaProperty.starter)
         b.model.queue(petSchema)
@@ -581,7 +578,7 @@ let pet = petSchema.replacingOccurrences(of: "  \"title\": \"Pet\",\n", with: ""
         let b = try SyncBench()
         let id = b.place()
         b.typeWords(id, "a pet in my household")
-        for error in [LanguageModelError.notSignedIn, .unauthorized] {
+        for error in [LanguageModelError.noKey, .unauthorized] {
             b.model.queue(error)
             b.sync.commit(id)
             spinRunLoop(until: { !b.isUpdating(id) })
@@ -631,7 +628,7 @@ let pet = petSchema.replacingOccurrences(of: "  \"title\": \"Pet\",\n", with: ""
         b.model.queue(ModelResponse(text: "", stopReason: .refusal))
         b.sync.commit(id)
         spinRunLoop(until: { !b.isUpdating(id) })
-        expectEqual(b.status(id), .failed(TypeSyncFailure(writing: .schema, "Claude declined", remedy: .editByHand)))
+        expectEqual(b.status(id), .failed(TypeSyncFailure(writing: .schema, "Model declined", remedy: .editByHand)))
         expectEqual(b.schema(id), TypeSchemaProperty.starter)
         b.typeWords(id, "a pet")
         b.sync(id, answer: petSchema)
@@ -640,7 +637,7 @@ let pet = petSchema.replacingOccurrences(of: "  \"title\": \"Pet\",\n", with: ""
         b.model.queue(ModelResponse(text: "", stopReason: .refusal))
         b.sync.commit(id)
         spinRunLoop(until: { !b.isUpdating(id) })
-        expectEqual(b.status(id), .failed(TypeSyncFailure(writing: .words, "Claude declined", remedy: .editByHand)))
+        expectEqual(b.status(id), .failed(TypeSyncFailure(writing: .words, "Model declined", remedy: .editByHand)))
     },
     test("NO_CHANGE writes nothing, and the sync is done") {
         let b = try SyncBench()
@@ -894,19 +891,15 @@ let pet = petSchema.replacingOccurrences(of: "  \"title\": \"Pet\",\n", with: ""
         let id = b.place()
         let typed = #"{"type": "object", "properties": {"email": {"type": "string"}}}"#
         b.typeWords(id, typed)
-        b.model.queue(.notSignedIn)
+        b.model.queue(.noKey)
         b.sync.commit(id)
         spinRunLoop(until: { b.model.requests.count == 1 && !b.isUpdating(id) })
         expectEqual(b.model.requests.first?.system, SchemaPrompts.system(.toPrompt), "only the words were asked for")
         expectEqual(b.schema(id), typed)
         expectEqual(b.words(id)?.stored, typed, "the JSON stays as the words")
-        expectEqual(b.status(id), .failed(TypeSyncFailure(writing: .words, LanguageModelError.notSignedIn.message, remedy: .signIn)))
-        let directory = FileManager.default.temporaryDirectory.appending(path: "schema-sync-\(UUID().uuidString)", directoryHint: .isDirectory)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let settings = AnthropicKeySettings(keys: AnthropicKeyStore(url: directory.appending(path: "key")), model: ScriptedLanguageModel())
-        settings.draft = "sk-ant-test"
+        expectEqual(b.status(id), .failed(TypeSyncFailure(writing: .words, LanguageModelError.noKey.message, remedy: .signIn)))
         b.model.queue("A contact: email.")
-        settings.save()
+        NotificationCenter.default.post(name: .languageModelSignInDidChange, object: nil)     // a key saved in Settings
         spinRunLoop(until: { b.model.requests.count == 2 && b.status(id) == .idle })
         expectEqual(b.words(id), "A contact: email.")
         expectEqual(b.schema(id), typed)
@@ -1124,11 +1117,10 @@ let pet = petSchema.replacingOccurrences(of: "  \"title\": \"Pet\",\n", with: ""
         let toPrompt = SchemaPrompts.toPrompt(prompt: "", previousSchema: nil, schema: "{\"a\": 1}")
         expectEqual(toPrompt.messages, [.user("<schema>\n{\"a\": 1}\n</schema>")])
         expectEqual([toSchema.maxTokens, toPrompt.maxTokens], [16_000, 4096])
-        // Haiku 5.5 takes no temperature but its default, and has no fallback to ask for; it thinks as much as its effort says.
+        // The small model takes no temperature but its default, and thinks as much as its effort says.
         expectEqual([toSchema.temperature, toPrompt.temperature], [nil, nil])
-        expectEqual([toSchema.model, toPrompt.model], ["claude-haiku-5-5", "claude-haiku-5-5"], "named on every request, not the editor's own")
+        expectEqual([toSchema.model, toPrompt.model], [.small, .small])
         expectEqual([toSchema.effort, toPrompt.effort], ["medium", "medium"])
-        expectEqual([toSchema.fallbacks, toPrompt.fallbacks], [nil, nil])
     },
     test("a request with no prompt is never to be answered NO_CHANGE: the prompt says so where it lists the blocks and where it offers the answer") {
         // With either sentence alone Haiku still answers NO_CHANGE for a schema sent alone (scripts/schema-prompts/README.md).
@@ -1329,7 +1321,7 @@ let pet = petSchema.replacingOccurrences(of: "  \"title\": \"Pet\",\n", with: ""
         expectEqual(parse("Here it is: {\"type\": \"object\"}"), .failure("Unusable answer"))
         expectEqual(parse("[{}]"), .failure("Unusable answer"))
         expectEqual(parse("{\"type\": }"), .failure("Unusable answer"))
-        expectEqual(parse("{}", stop: .refusal), .failure("Claude declined"))
+        expectEqual(parse("{}", stop: .refusal), .failure("Model declined"))
         expectEqual(parse("a pet", .toPrompt, stop: .maxTokens), .failure("Unusable answer"), "a description cut off")
         expectEqual(parse("{", stop: .maxTokens), .failure(TypeSyncFailure.tooLongMessage), "a schema cut off")
         expectEqual(parse("{}", stop: StopReason(rawValue: "pause_turn")), .failure("Unusable answer"), "no stop reason a person has to read")

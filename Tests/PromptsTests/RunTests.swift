@@ -120,7 +120,7 @@ import Titles
         fails([.text("some"), .end(.maxTokens)], .cutOff, says: "cut off at the limit", link: nil, button: "Run Again")
         fails([.end(.refusal)], .declined, says: "Claude declined", link: "Edit", button: "Run Again")
         fails([.fail(.network("no route"))], .failed, says: "Offline", link: nil, button: "Retry")
-        fails([.fail(.overloaded)], .failed, says: "Anthropic overloaded", link: nil, button: "Retry")
+        fails([.fail(.overloaded)], .failed, says: "Model overloaded", link: nil, button: "Retry")
         fails([.fail(.tooLong)], .failed, says: "Too long", link: "Edit", button: "Retry")
         fails([.fail(.outOfCredit)], .failed, says: "Out of credit", link: "Settings…", button: "Retry")
         fails([.fail(.unauthorized)], .failed, says: "API key rejected", link: "Settings…", button: "Retry")
@@ -215,7 +215,7 @@ import Titles
         try desk.press("Retry", on: prompt)
         desk.until { desk.kept(prompt).last?.text == "tres" && desk.runsOf(prompt).isEmpty }
         expectEqual(desk.kept(prompt).map(\.text), ["uno", "", "tres"], "only that one went again")
-        expectEqual(desk.model.requests.last?.model, "m-three")
+        expectEqual(desk.model.requests.last?.model, .named("m-three"))
     },
     test("Retry asks what failed where it stands: the runs that worked stay, and the turn and what was Before are as they were") {
         let desk = try Desk(), it = desk.h.skill(saying: "Say why.\n"), prompt = desk.h.prompt("a", at: CGPoint(x: 600, y: 40))
@@ -234,7 +234,7 @@ import Titles
         desk.run(prompt)
         desk.until { desk.kept(prompt).map(\.text) == ["uno", "dos", "tres"] && desk.board.runs(of: prompt) == nil }
         expectEqual(desk.model.requests.count, 5, "only those two went again")
-        expectEqual(Set(desk.model.requests.suffix(2).compactMap(\.model)), ["m-two", "m-three"])
+        expectEqual(Set(desk.model.requests.suffix(2).compactMap(\.model.id)), ["m-two", "m-three"])
         expectEqual(desk.model.requests.suffix(2).map(\.system), ["Say why, briefly.\n", "Say why, briefly.\n"], "with the skill as it is now")
         expectEqual(desk.model.requests.suffix(2).map { $0.messages.map(\.text) }, [["a"], ["a"]], "and what was said as it was said")
         expectEqual(desk.card(prompt).turns.map(\.id), turn)

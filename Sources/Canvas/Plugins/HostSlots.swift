@@ -254,7 +254,7 @@ extension CanvasEditor {
 
 // MARK: Settings panes
 
-/// The panes of the app's Settings window, one under another in plugin order. A pane is named, once:
+/// The panes of the app's Settings window, one under another in plugin order, the optional ones last. A pane is named, once:
 /// two with one title are `RegistryError.conflict` at startup.
 public enum SettingsPanes {}
 
@@ -266,11 +266,13 @@ extension SettingsPanes: KeyedExtensionPoint {
 }
 
 /// What `SettingsPanes` stores: what the pane is called (in the registry's report; the window heads
-/// no pane, a pane says what it is itself), and its view, made afresh each time the Settings window
+/// no pane, a pane says what it is itself), whether the app does without what it sets, and its view, made afresh each time the Settings window
 /// opens (it belongs to no board, so it's handed no editor). Only the sugar makes one.
 @MainActor
 public struct SettingsPane {
     public let title: String
+    /// Whether the window keeps it folded away under "Optional", so that nobody meets it who doesn't look for it.
+    public let isOptional: Bool
     let content: @MainActor () -> AnyView
 
     /// The pane's view, made now.
@@ -279,7 +281,7 @@ public struct SettingsPane {
 
 extension EnvironmentValues {
     /// Whether a Settings pane puts the keyboard in its first field as it appears: the window says
-    /// true to its first pane and false to the rest, so it opens with the keyboard at its top; a pane
+    /// true to the pane it was opened for, else its first, and false to the rest; a pane
     /// hosted alone takes it.
     public var settingsPaneTakesFocus: Bool {
         get { self[SettingsPaneFocusKey.self] }
@@ -559,11 +561,12 @@ extension PluginRegistrar {
         contribute(subtitle, to: WindowSubtitles.self)
     }
 
-    /// A pane of the app's Settings window, called `title`, its view made each time the window opens:
+    /// A pane of the app's Settings window, called `title`, its view made each time the window opens; `isOptional`
+    /// for what the app does without, folded away under the rest:
     ///
-    ///     registrar.settingsPane("Anthropic") { AnthropicSettingsView(keys: keys) }
-    public mutating func settingsPane<Content: View>(_ title: String, @ViewBuilder _ content: @escaping @MainActor () -> Content) {
-        contribute(SettingsPane(title: title, content: { AnyView(content()) }), to: SettingsPanes.self)
+    ///     registrar.settingsPane("AI") { ModelSettingsView(model: model) }
+    public mutating func settingsPane<Content: View>(_ title: String, isOptional: Bool = false, @ViewBuilder _ content: @escaping @MainActor () -> Content) {
+        contribute(SettingsPane(title: title, isOptional: isOptional, content: { AnyView(content()) }), to: SettingsPanes.self)
     }
 
     /// A file File ▸ `menu` ▸ `title` starts (`NewFiles`), made as the item is chosen:

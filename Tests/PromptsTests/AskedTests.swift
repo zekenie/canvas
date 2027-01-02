@@ -247,7 +247,7 @@ extension Desk {
     test("Run Again from a turn of an opened thread asks that thread alone, by its menu as by its button") {
         let desk = try Desk(), prompt = desk.h.prompt("Say it", at: .zero)
         desk.models(["claude-opus-5-6", "claude-sonnet-5-6"], on: prompt)
-        desk.model.fallback = { request in .success(ModelResponse(text: "\(request.model ?? "")")) }
+        desk.model.fallback = { request in .success(ModelResponse(text: "\(request.model.id ?? "")")) }
         desk.run(prompt)
         desk.over(prompt)
         try desk.press("Claude Opus 5.6, finished", on: prompt)
@@ -255,13 +255,13 @@ extension Desk {
         let was = desk.model.requests.count
         desk.editor.perform("runFromTurn", on: [prompt])
         desk.until { desk.model.requests.count > was && desk.board.runs(of: prompt) == nil }
-        expectEqual(desk.model.requests.dropFirst(was).map(\.model), ["claude-opus-5-6"])
+        expectEqual(desk.model.requests.dropFirst(was).map(\.model), [.named("claude-opus-5-6")])
         expectEqual(desk.words(prompt).header, "Claude Opus 5.6, all runs", "and it stays open")
     },
     test("what's sent lists every answer a reply goes on from, each under its model, and what's said once once") {
         let desk = try Desk(), prompt = desk.h.prompt("Say it", at: .zero)
         desk.models(["claude-opus-5-6", "claude-sonnet-5-6"], on: prompt)
-        desk.model.fallback = { request in .success(ModelResponse(text: request.model == "claude-opus-5-6" ? "from Opus" : "from Sonnet")) }
+        desk.model.fallback = { request in .success(ModelResponse(text: request.model == .named("claude-opus-5-6") ? "from Opus" : "from Sonnet")) }
         desk.run(prompt)
         desk.over(prompt)
         desk.write("And again", on: prompt)
@@ -292,7 +292,7 @@ extension Desk {
         let desk = try Desk(), prompt = desk.h.prompt("Say {{it}}", at: .zero)
         let notes = ["One", "Two"].map { desk.h.memo(MentionText(plain: $0), $0, at: CGPoint(x: 900, y: 0)) }
         desk.fill(prompt, "it", with: [(notes[0], "One"), (notes[1], "Two")])
-        desk.model.fallback = { request in .success(ModelResponse(text: "\(request.messages.last?.text ?? "") \(request.model ?? "")")) }
+        desk.model.fallback = { request in .success(ModelResponse(text: "\(request.messages.last?.text ?? "") \(request.model.id ?? "")")) }
         desk.models(["claude-opus-5-6", "claude-sonnet-5-6"], on: prompt)
         desk.run(prompt)
         desk.over(prompt)

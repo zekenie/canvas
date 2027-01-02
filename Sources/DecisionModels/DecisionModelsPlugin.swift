@@ -34,7 +34,7 @@ public struct DecisionModelsPlugin: OutwardPlugin {
         registrar.service { Decisions(model: model, memory: memory, editor: $0) }
         if let jev = model as? JevModel {
             let keys = jev.keys
-            registrar.settingsPane(TypeSafeSettingsView.pane) { TypeSafeSettingsView(keys: keys) }
+            registrar.settingsPane(TypeSafeSettingsView.pane, isOptional: true) { TypeSafeSettingsView(keys: keys) }
         }
     }
 }

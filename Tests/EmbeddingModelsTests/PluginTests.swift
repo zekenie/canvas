@@ -35,8 +35,8 @@ import TestKit
     test("OpenAI brings the Settings pane that keeps its key; a model that needs none brings no pane") {
         try withTemporaryStore { keys in
             let registry = try Registry(plugins: [EmbeddingModelsPlugin(model: OpenAIEmbeddingModel(keys: keys))])
-            expectEqual(registry.settingsPanes.map(\.title), ["OpenAI"])
-            expect(registry.report.hasSuffix("embeddings · settings pane OpenAI"), registry.report)
+            expectEqual(registry.settingsPanes.map(\.title), ["Measuring links"])
+            expect(registry.report.hasSuffix("embeddings · settings pane Measuring links"), registry.report)
         }
         expectEqual(try Registry(plugins: [EmbeddingModelsPlugin(model: ScriptedEmbeddingModel.hashing())]).settingsPanes.count, 0)
     },
@@ -47,7 +47,7 @@ import TestKit
         expectEqual(model.model, OpenAIEmbeddingModel.latest)
         expectEqual(model.keys, .standard)
         expectEqual(embeddings.memory.url, EmbeddingMemory.standard().url)
-        expectEqual(registry.settingsPanes.map(\.title), ["OpenAI"])
+        expectEqual(registry.settingsPanes.map(\.title), ["Measuring links"])
         let outward: any OutwardPlugin = EmbeddingModelsPlugin()
         expectEqual(outward.id, .embeddingModels)
     },

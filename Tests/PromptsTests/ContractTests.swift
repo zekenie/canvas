@@ -56,7 +56,7 @@ import TestKit
             .init(FilePath("a.md")!, of: ShapeID(), .text("A")), .init(FilePath("b.sh")!, of: ShapeID(), .refused("Scripts don’t run here")),
         ])
         let asked = run.asked(maxTokens: 100)
-        expectEqual([asked.system, asked.messages.first?.text, asked.model, asked.effort], ["Skill", "Do", "claude-x", "low"])
+        expectEqual([asked.system, asked.messages.first?.text, asked.model.id, asked.effort], ["Skill", "Do", "claude-x", "low"])
         expectEqual(asked.files?.files, [ModelFiles.File("a.md", text: "A"), ModelFiles.File("b.sh", refused: "Scripts don’t run here")])
         expectEqual(PromptRequest.Run(model: "m", message: "Do").asked(maxTokens: 1).system, nil)
         expectEqual(run.tokens, ModelTokens.estimate("Skill") + ModelTokens.estimate("Do"))

@@ -7,13 +7,16 @@ import SwiftUI
 import TestKit
 
 // The view's buttons are SwiftUI's own in a grouped form (no NSButton to find), so what they do is
-// tested on `AnthropicKeySettings`, `ClaudeCodeSettings` and `SignInSettings`; here, that the view
-// hosts each way, its field saves, Return signs in, and Tab walks it.
+// tested on `ConnectionSettings`, `ClaudeCodeSettings` and `SignInSettings`; here, that the view
+// asks for a key and no more, its fields save, and Tab walks it.
 
-/// The settings view in an unshown window, signing in to `account`, each way's Test asking `model`.
+/// The settings view in an unshown window, over `account`'s files and the stubbed network.
 @MainActor
-private func hostSettings(account: AnthropicAccount, model: ScriptedLanguageModel) -> (NSWindow, NSHostingView<AnthropicSettingsView>) {
-    let hosting = NSHostingView(rootView: AnthropicSettingsView(model: SignedInModel(account: account), keyModel: model, claudeCodeModel: model))
+private func hostSettings(account: AnthropicAccount, answering answers: StubProtocol.Answer...) -> (NSWindow, NSHostingView<ModelSettingsView>) {
+    let session = StubProtocol.session(answering: answers.first ?? .failure(.notConnectedToInternet))
+    StubProtocol.answer(answers.isEmpty ? [.failure(.notConnectedToInternet)] : answers)
+    let model = AppModel(small: ConnectedModel(connections: ModelConnectionStore(claudeKey: account.keys), session: session), named: SignedInModel(account: account))
+    let hosting = NSHostingView(rootView: ModelSettingsView(model: model))
     let window = NSWindow(contentRect: CGRect(origin: .zero, size: hosting.fittingSize), styleMask: [.titled], backing: .buffered, defer: false)
     // Closed by the test, which holds it: released on close too, it would be released once too often.
     window.isReleasedWhenClosed = false
@@ -22,39 +25,66 @@ private func hostSettings(account: AnthropicAccount, model: ScriptedLanguageMode
     return (window, hosting)
 }
 
+/// An account with no Claude Code on the Mac, as a newcomer's is.
+@MainActor
+private func withNewcomer(_ body: (AnthropicAccount) throws -> Void) throws {
+    try withTemporaryAccount { account, claude in
+        try body(AnthropicAccount(methodURL: account.methodURL, keys: account.keys,
+                                  claudeCode: ClaudeCode(executable: URL(fileURLWithPath: "/nonexistent/claude"), configDirectory: claude.configDirectory)))
+    }
+}
+
 @MainActor let settingsViewTests = Suite("The settings view", [
-    test("hosts at its own size; the API key's way has one secure field and the link to the console") {
-        try withTemporaryAccount { account, _ in
-            try account.setMethod(.apiKey)
-            let (window, hosting) = hostSettings(account: account, model: ScriptedLanguageModel())
+    test("with nothing connected it asks for a key and no more, the keyboard in its field") {
+        try withNewcomer { account in
+            let (window, hosting) = hostSettings(account: account)
             defer { window.close() }
             expectEqual(hosting.descendants(NSSecureTextField.self).count, 1)
             expectEqual(hosting.fittingSize.width, 480)
-            expect(hosting.fittingSize.height > 120 && hosting.fittingSize.height < 400, "\(hosting.fittingSize)")
-            expectEqual(AnthropicSettingsView.consoleURL.host(), "console.anthropic.com")
+            expect(hosting.fittingSize.height > 80 && hosting.fittingSize.height < 200, "\(hosting.fittingSize)")
+            let field = try require(hosting.descendants(NSSecureTextField.self).first)
+            expectEqual(field.placeholderString ?? field.placeholderAttributedString?.string, "Claude, OpenAI or OpenRouter")
+            window.spin(until: { (window.firstResponder as? NSTextView)?.delegate === field })
         }
     },
-    test("a key typed in the field, then Return, is saved") {
-        try withTemporaryAccount { account, _ in
-            try account.setMethod(.apiKey)
-            let keys = account.keys
-            let (window, hosting) = hostSettings(account: account, model: ScriptedLanguageModel())
+    test("a key typed in the field, then Return, is connected, and the pane then lets its model be chosen") {
+        try withNewcomer { account in
+            let models = StubProtocol.Answer.http(status: 200, body: #"{"data":[{"id":"claude-haiku-5-5","display_name":"Claude Haiku 5.5"}]}"#)
+            let (window, hosting) = hostSettings(account: account, answering: models, .http(status: 200, body: reply("OK")))
             defer { window.close() }
             let field = try require(hosting.descendants(NSSecureTextField.self).first)
+            expectEqual(hosting.controls(.popUpButton).count, 0, "no model to choose, nothing prompts could run on")
             window.focus(field)
             window.type(testKey)
             window.settle()
             window.pressReturn()
-            window.spin(until: { keys.read() == testKey })
+            window.spin(until: { account.keys.read() == testKey })
+            window.spin(until: { hosting.controls(.popUpButton).map(\.label) == ["Model"] })
         }
     },
-    test("the key field has the keyboard once the view appears") {
-        try withTemporaryAccount { account, _ in
-            try account.setMethod(.apiKey)
-            let (window, hosting) = hostSettings(account: account, model: ScriptedLanguageModel())
+    test("where Claude Code is on the Mac, what prompts run on is asked too; the plan's way asks Claude Code whom the app is signed in as") {
+        try withTemporaryAccount { account, claude in
+            try account.keys.write(testKey)
+            try account.setMethod(.claudeCode)
+            try claude.answer(.authStatus, stdout: claudeStatus(signedIn: true))
+            let (window, hosting) = hostSettings(account: account)
             defer { window.close() }
-            let field = try require(hosting.descendants(NSSecureTextField.self).first)
-            window.spin(until: { (window.firstResponder as? NSTextView)?.delegate === field })
+            window.spin(until: { hosting.controls(.popUpButton).count == 2 }, timeout: 10)
+            expectEqual(hosting.controls(.popUpButton).map { [$0.label, $0.title] }, [["Model", "Claude Haiku 5.5"], ["Prompts run on", "My Claude plan"]])
+            window.spin(until: { claude.ran(.authStatus) }, timeout: 10)
+            expectEqual(hosting.fittingSize.width, 480)
+        }
+    },
+    test("an address connected shows its fields, the keyboard in the first") {
+        try withNewcomer { account in
+            try ModelConnectionStore(claudeKey: account.keys).connect(address: URL(string: "http://localhost:11434/v1")!, key: nil)
+            let (window, hosting) = hostSettings(account: account)
+            defer { window.close() }
+            let fields = hosting.descendants(NSTextField.self).filter(\.isEditable)
+            expectEqual(fields.count, 2, "where it is, and its key")
+            let address = try require(fields.first { !($0 is NSSecureTextField) })
+            expectEqual(address.stringValue, "http://localhost:11434/v1")
+            window.spin(until: { (window.firstResponder as? NSTextView)?.delegate === address })
         }
     },
     test("a status change is announced, and a failure's detail is its hint") {
@@ -62,7 +92,7 @@ private func hostSettings(account: AnthropicAccount, model: ScriptedLanguageMode
             try keys.write(testKey)
             let model = ScriptedLanguageModel()
             model.queue(.unauthorized)
-            let settings = AnthropicKeySettings(keys: keys, model: model)
+            let settings = KeySettings(keys: keys, model: model)
             var heard: [String] = []
             settings.announce = { heard.append($0) }
             settings.test()
@@ -72,66 +102,35 @@ private func hostSettings(account: AnthropicAccount, model: ScriptedLanguageMode
             expectEqual(heard.count, 2, "a removal says nothing the field doesn't")
         }
     },
-    test("with no way chosen it shows Claude Code's, which asks Claude Code whom the app is signed in as; no key field") {
-        try withTemporaryAccount { account, claude in
-            try claude.answer(.authStatus, stdout: claudeStatus(signedIn: true))
-            let (window, hosting) = hostSettings(account: account, model: ScriptedLanguageModel())
-            defer { window.close() }
-            expectEqual(hosting.descendants(NSSecureTextField.self).count, 0)
-            window.spin(until: { claude.ran(.authStatus) }, timeout: 10)
-            expectEqual(hosting.fittingSize.width, 480)
-        }
-    },
-    test("signed out, Return signs in through Claude Code") {
-        try withTemporaryAccount { account, claude in
-            try account.setMethod(.claudeCode)
-            try claude.answer(.authStatus, stdout: claudeStatus(signedIn: false))
-            try claude.answer(.authLogin, stdout: "Login successful.\n")
-            let (window, _) = hostSettings(account: account, model: ScriptedLanguageModel())
-            defer { window.close() }
-            // Sign In… shows once Claude Code has said it's signed out; Return before then does nothing.
-            window.spin(until: {
-                window.pressReturn()
-                return claude.ran(.authLogin)
-            }, timeout: 10)
-        }
-    },
-    test("with another key's pane under it, signed out, Return in that pane's field saves its key and doesn't sign in") {
-        try withTemporaryAccount { account, claude in
-            try account.setMethod(.claudeCode)
-            try claude.answer(.authStatus, stdout: claudeStatus(signedIn: false))
-            try claude.answer(.authLogin, stdout: "Login successful.\n")
+    test("with another key's pane under it, Return in that pane's field saves its key alone") {
+        try withNewcomer { account in
             try withTemporaryStore { other in
-                let service = KeyService(name: "Other", placeholder: "Not saved", console: URL(string: "https://example.com")!,
-                                         keyDidChange: Notification.Name("SettingsViewTests.otherKeyDidChange"))
+                let (window, _) = hostSettings(account: account)
+                defer { window.close() }
+                let app = AppModel(small: ConnectedModel(connections: ModelConnectionStore(claudeKey: account.keys)), named: SignedInModel(account: account))
                 // As the Settings window hosts its panes: one under another, only the first taking the keyboard.
                 let hosting = NSHostingView(rootView: VStack(spacing: 0) {
-                    AnthropicSettingsView(model: SignedInModel(account: account), keyModel: ScriptedLanguageModel(), claudeCodeModel: ScriptedLanguageModel())
-                    KeySettingsView(settings: KeySettings(service: service, keys: other) { nil })
+                    ModelSettingsView(model: app)
+                    KeySettingsView("Other", settings: KeySettings(service: .test, keys: other) { nil })
                         .environment(\.settingsPaneTakesFocus, false)
                 })
-                let window = NSWindow(contentRect: CGRect(origin: .zero, size: hosting.fittingSize), styleMask: [.titled], backing: .buffered, defer: false)
-                window.isReleasedWhenClosed = false
                 window.contentView = hosting
                 window.settle()
-                defer { window.close() }
-                // Sign In… shows once Claude Code has said it's signed out: its row makes the pane taller.
-                let checking = hosting.fittingSize.height
-                window.spin(until: { hosting.fittingSize.height > checking }, timeout: 10)
-                let field = try require(hosting.descendants(NSSecureTextField.self).first, "the other pane's field, Claude Code's way having none")
+                let fields = hosting.descendants(NSSecureTextField.self)
+                expectEqual(fields.count, 2)
+                let field = try require(fields.min { $0.convert($0.bounds, to: nil).maxY < $1.convert($1.bounds, to: nil).maxY })
                 window.focus(field)
                 window.type("other-key-0123")
                 window.settle()
                 window.pressReturn()
                 window.spin(until: { other.read() == "other-key-0123" })
-                expect(!claude.ran(.authLogin), "Return went to Sign In…")
+                expectEqual(account.keys.read(), nil)
             }
         }
     },
     test("by keys: Tab comes round the pane's stops and back to the key field, each shown and named") {
-        try withTemporaryAccount { account, _ in
-            try account.setMethod(.apiKey)
-            let (window, hosting) = hostSettings(account: account, model: ScriptedLanguageModel())
+        try withNewcomer { account in
+            let (window, hosting) = hostSettings(account: account)
             defer { window.close() }
             let field = try require(hosting.descendants(NSSecureTextField.self).first)
             window.spin(until: { (window.firstResponder as? NSTextView)?.delegate === field })

@@ -35,7 +35,7 @@ public struct EmbeddingModelsPlugin: OutwardPlugin {
         registrar.contribute(embeddings, to: EmbeddingEngines.self)
         if let openAI = embeddings.model as? OpenAIEmbeddingModel {
             let keys = openAI.keys
-            registrar.settingsPane(OpenAISettingsView.pane) { OpenAISettingsView(keys: keys) }
+            registrar.settingsPane(OpenAISettingsView.pane, isOptional: true) { OpenAISettingsView(keys: keys) }
         }
     }
 }

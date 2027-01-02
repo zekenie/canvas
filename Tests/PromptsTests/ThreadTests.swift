@@ -140,7 +140,7 @@ import Titles
     test("each of two answers goes on by itself: a reply to both is asked of each with what it said, and picking one replies to it alone") {
         let desk = try Desk(), prompt = desk.h.prompt("Say it", at: .zero)
         desk.models(["claude-opus-5-6", "claude-sonnet-5-6"], on: prompt)
-        desk.model.fallback = { request in .success(ModelResponse(text: "\(request.model ?? "") \(request.messages.count)")) }
+        desk.model.fallback = { request in .success(ModelResponse(text: "\(request.model.id ?? "") \(request.messages.count)")) }
         desk.run(prompt)
         desk.over(prompt)
         desk.write("More", on: prompt)
@@ -148,7 +148,7 @@ import Titles
         desk.run(prompt)
         desk.until { desk.card(prompt).turns.count == 2 && desk.board.runs(of: prompt) == nil && desk.kept(prompt).count == 2 }
         expectEqual(desk.kept(prompt).map(\.text).sorted(), ["claude-opus-5-6 3", "claude-sonnet-5-6 3"])
-        for request in desk.model.requests.suffix(2) { expectEqual(request.messages[1].text, "\(request.model ?? "") 1", "its own words, not the other's") }
+        for request in desk.model.requests.suffix(2) { expectEqual(request.messages[1].text, "\(request.model.id ?? "") 1", "its own words, not the other's") }
         try desk.press("Claude Opus 5.6, finished", on: prompt)
         desk.write("And more", on: prompt)
         expectEqual(desk.button(prompt), "Reply")

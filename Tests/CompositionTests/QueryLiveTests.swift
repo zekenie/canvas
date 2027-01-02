@@ -179,8 +179,35 @@ struct QueryCaseNames {
     }
 }
 
-/// The model the evaluation asks (`AnthropicModel`, or `ClaudeCodeModel` with `QUERY_VIA=claude-code`),
-/// and what it answered each time it was asked.
+/// What a live evaluation asks: Claude with the key Settings saves, the one the prompts are judged on, or, as `way` says, what is
+/// connected in Settings (`settings`: another service's model, or one on the Mac), or Claude through the person's Claude Code,
+/// signed in in the app's folder (`claude-code`), which no feature asks: a prompt's runs do.
+@MainActor
+func evaluatedModel(via way: String?) -> any LanguageModel {
+    switch way {
+    case "settings": ConnectedModel()
+    case "claude-code": ClaudeCodeModel()
+    default: AnthropicModel()
+    }
+}
+
+/// Why `evaluatedModel` has nothing to ask with; nil where it has.
+@MainActor
+func missingModel(via way: String?) -> String? {
+    switch way {
+    case "settings": ModelConnectionStore.standard.read()?.model == nil ? "nothing connected in Infinite Canvas › Settings…" : nil
+    case "claude-code": nil
+    default: AnthropicKeyStore.standard.hasKey ? nil : "no Claude key: save one in Infinite Canvas › Settings…, or ask what is connected there (settings), or Claude Code (claude-code)"
+    }
+}
+
+/// What it asks with `style`, as the evaluation says it.
+@MainActor
+func evaluatedName(_ style: AskStyle, via way: String?) -> String {
+    style.model.id ?? (way == "settings" ? ModelConnectionStore.standard.read()?.model : nil) ?? AnthropicModel.small
+}
+
+/// The model the evaluation asks (`evaluatedModel`), and what it answered each time it was asked.
 @MainActor
 final class RecordingModel: LanguageModel {
     let model: any LanguageModel
@@ -262,7 +289,7 @@ func askAsSlash(_ evalCase: QueryEvalCase, editor: CanvasEditor, board: BoardID,
                            "\(evalCase.id): /query isn't offered for what's selected")
     switch await task.value {
     case .done: return editor.selectedShapeIDs
-    case .failed(let message):
+    case .failed(let message, _):
         if message == "No matches" { return [] }
         throw QuerySlashFailure(message: message)
     }
@@ -274,10 +301,7 @@ func askAsSlash(_ evalCase: QueryEvalCase, editor: CanvasEditor, board: BoardID,
 func runQueryCase(_ evalCase: QueryEvalCase, runs: Int, style: AskStyle) async -> [QueryEvalRun] {
     let pasteboard = NSPasteboard.withUniqueName()
     defer { pasteboard.releaseGlobally() }
-    // QUERY_VIA=claude-code asks through the person's Claude Code, signed in in the app's folder, as
-    // the app does when Settings signs in that way; else with the key Settings saves.
-    let viaClaudeCode = ProcessInfo.processInfo.environment["QUERY_VIA"] == "claude-code"
-    let recorder = RecordingModel(viaClaudeCode ? ClaudeCodeModel() : AnthropicModel())
+    let recorder = RecordingModel(evaluatedModel(via: ProcessInfo.processInfo.environment["QUERY_VIA"]))
     /// A failed run that asked nothing: the case's own fault.
     func broken(_ note: String) -> [QueryEvalRun] {
         [QueryEvalRun(caseID: evalCase.id, category: evalCase.category, run: 1, answers: [], passed: false, repaired: false,
@@ -459,21 +483,18 @@ private func tally(_ runs: [QueryEvalRun]) -> String {
     test("with QUERY_LIVE=1: each case asked as --ask asks it, scored by the shapes its answer matches") {
         let environment = ProcessInfo.processInfo.environment
         guard environment["QUERY_LIVE"] == "1" else { return }
-        guard environment["QUERY_VIA"] == "claude-code" || AnthropicKeyStore.standard.hasKey else {
-            return expect(false, "no key: save one in Infinite Canvas › Settings…, or ask through Claude Code (QUERY_VIA=claude-code)")
-        }
+        if let missing = missingModel(via: environment["QUERY_VIA"]) { return expect(false, missing) }
         let runs = max(Int(environment["QUERY_RUNS"] ?? "") ?? 3, 1)
         let jobs = max(Int(environment["QUERY_JOBS"] ?? "") ?? 4, 1)
         // The model --ask ships with, unless QUERY_MODEL names another.
         var style = environment["QUERY_MODEL"].flatMap { $0.isEmpty ? nil : AskStyle.named($0) } ?? AskStyle.shipped
         // QUERY_EFFORT: another effort than the model's style says (`low`, `medium`, `high`…); not for Haiku 4.5, which refuses one.
         if let effort = environment["QUERY_EFFORT"], !effort.isEmpty { style.effort = effort }
-        let model = style.model ?? AnthropicModel.haiku
+        let model = evaluatedName(style, via: environment["QUERY_VIA"])
         let only = environment["QUERY_CASES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) }
         let cases = try queryEvalCases().filter { only?.contains($0.id) ?? true }
         if let only { expectEqual(Set(cases.map(\.id)), only, "QUERY_CASES names cases there are") }
-        let settings = [style.temperature.map { "temperature \($0)" }, "\(style.maxTokens) tokens", style.effort.map { "effort \($0)" },
-                        style.fallbacks.map { "fallbacks \($0.rawValue)" }]
+        let settings = [style.temperature.map { "temperature \($0)" }, "\(style.maxTokens) tokens", style.effort.map { "effort \($0)" }]
         print("── \(cases.count) cases × \(runs) runs on \(model) (\(settings.compactMap { $0 }.joined(separator: ", "))), \(jobs) at a time")
 
         // Each case on a file of its own, a few at a time; its runs one after another.

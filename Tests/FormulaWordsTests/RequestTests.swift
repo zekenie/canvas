@@ -141,7 +141,6 @@ import TestKit
             expectEqual(request.maxTokens, style.maxTokens)
             expectEqual(request.temperature, style.temperature)
             expectEqual(request.effort, style.effort)
-            expectEqual(request.fallbacks, style.fallbacks)
         }
     },
     test("a type with many values says how many more there are, and words past a thousand characters are cut") {

@@ -7,18 +7,21 @@ import Foundation
 /// while the service is busy (AnthropicStream). The key is read from `keys` at every call, so a
 /// key saved in Settings works at once, and one removed stops working at once.
 public struct AnthropicModel: LanguageModel {
-    /// Claude Haiku 4.5: fast and cheap, the app's model.
-    public static let haiku = "claude-haiku-4-5"
+    /// Claude Haiku 5.5: the small model where Claude is what's asked, and the one every feature's prompt is
+    /// tested on. The evals in scripts/ read it here.
+    public static let small = "claude-haiku-5-5"
     public static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
     /// Where the models the key can use are listed (`catalog()`).
     public static let modelsEndpoint = URL(string: "https://api.anthropic.com/v1/models?limit=1000")!
     /// The `anthropic-version` header.
     public static let apiVersion = "2023-06-01"
-    /// The `anthropic-beta` header a request that asks for the service's fallback sends
-    /// (`ModelFallbacks.default`, the body's `"fallbacks": "default"`).
+    /// The `anthropic-beta` header a request sends to a model the service falls back from.
     public static let fallbackBeta = "server-side-fallback-2026-07-01"
+    /// The models the service answers for with another when they decline (the body's `"fallbacks": "default"`):
+    /// Sonnet 5.5's cyber and frontier-LLM declines go to Sonnet 5, and the rest still come back as refusals.
+    static let fallsBack: Set<String> = ["claude-sonnet-5-5"]
 
-    /// The model's id: the one that answers a request that names none (`ModelRequest.model`).
+    /// The small model's id: the one that answers a request that names none (`ModelChoice.small`).
     public let model: String
     /// Where the key is read from.
     public let keys: AnthropicKeyStore
@@ -35,7 +38,7 @@ public struct AnthropicModel: LanguageModel {
     let pause: @Sendable (Duration) async throws -> Void
 
     /// `session` and `sleep` are for tests, which stub the network with a `URLProtocol`.
-    public init(model: String = AnthropicModel.haiku, keys: AnthropicKeyStore = .standard, timeout: TimeInterval = 60,
+    public init(model: String = AnthropicModel.small, keys: AnthropicKeyStore = .standard, timeout: TimeInterval = 60,
                 session: URLSession? = nil, idleTimeout: TimeInterval = 120,
                 sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.model = model
@@ -50,7 +53,7 @@ public struct AnthropicModel: LanguageModel {
         // A file is read over several requests, which `stream` makes.
         if request.files != nil { return try await stream(request) { _ in } }
         if Task.isCancelled { throw .cancelled }
-        guard let key = keys.read() else { throw .notSignedIn }
+        guard let key = keys.read() else { throw .noKey }
         let urlRequest = self.urlRequest(for: request, key: key)
         let data: Data, response: URLResponse
         do {
@@ -78,7 +81,7 @@ public struct AnthropicModel: LanguageModel {
     }
 
     /// What's sent, in the API's names (snake case); what's nil is left out. An answer another model
-    /// gave in the asked one's place (`fallbacks`) is read as any other: the block that marks the
+    /// gave in the asked one's place (`fallsBack`) is read as any other: the block that marks the
     /// switch isn't text.
     private struct Body: Encodable {
         struct Message: Encodable {
@@ -101,24 +104,25 @@ public struct AnthropicModel: LanguageModel {
     }
 
     /// A request to the service with `key`, and no body yet.
-    func urlRequest(to url: URL, key: String, timeout: TimeInterval, fallbacks: ModelFallbacks? = nil) -> URLRequest {
+    func urlRequest(to url: URL, key: String, timeout: TimeInterval, fallsBack: Bool = false) -> URLRequest {
         var urlRequest = URLRequest(url: url, timeoutInterval: timeout)
         urlRequest.setValue(key, forHTTPHeaderField: "x-api-key")
         urlRequest.setValue(Self.apiVersion, forHTTPHeaderField: "anthropic-version")
-        if fallbacks != nil { urlRequest.setValue(Self.fallbackBeta, forHTTPHeaderField: "anthropic-beta") }
+        if fallsBack { urlRequest.setValue(Self.fallbackBeta, forHTTPHeaderField: "anthropic-beta") }
         return urlRequest
     }
 
     func urlRequest(for request: ModelRequest, key: String) -> URLRequest {
-        var urlRequest = urlRequest(to: Self.endpoint, key: key, timeout: timeout(for: request), fallbacks: request.fallbacks)
+        let model = request.model.id ?? model, fallsBack = Self.fallsBack.contains(model)
+        var urlRequest = urlRequest(to: Self.endpoint, key: key, timeout: timeout(for: request), fallsBack: fallsBack)
         urlRequest.httpMethod = "POST"
         urlRequest.setValue("application/json", forHTTPHeaderField: "content-type")
-        let body = Body(model: request.model ?? model, maxTokens: request.maxTokens,
+        let body = Body(model: model, maxTokens: request.maxTokens,
                         system: request.system.flatMap { $0.isEmpty ? nil : $0 },
                         messages: request.messages.map { Body.Message(role: $0.role.rawValue, content: $0.text) },
                         temperature: request.temperature,
                         stopSequences: request.stopSequences.isEmpty ? nil : request.stopSequences,
-                        outputConfig: request.effort.map(Body.OutputConfig.init), fallbacks: request.fallbacks?.rawValue)
+                        outputConfig: request.effort.map(Body.OutputConfig.init), fallbacks: fallsBack ? "default" : nil)
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase
         encoder.outputFormatting = .sortedKeys

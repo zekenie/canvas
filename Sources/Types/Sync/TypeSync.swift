@@ -33,7 +33,7 @@ public struct TypeSyncFailure: Equatable, Sendable {
         case signIn
         /// Nothing to try again: asked again, the model would answer the same. The schema is too
         /// long for the model to write whole, so the person edits it by hand (and the words follow);
-        /// or Claude declined, as it would again, so the person rewords what they wrote, and that
+        /// or Model declined, as it would again, so the person rewords what they wrote, and that
         /// edit syncs.
         case editByHand
     }
@@ -498,8 +498,7 @@ public final class TypeSync<Schema: SyncedSchema> {
         case let .success(answer): response = answer
         case .failure(.cancelled): return .idle
         case let .failure(error):
-            let needsSignIn = error == .notSignedIn || error == .unauthorized
-            return .failed(TypeSyncFailure(writing: call.writes, error.message, remedy: needsSignIn ? .signIn : .retry))
+            return .failed(TypeSyncFailure(writing: call.writes, error.message, remedy: error.needsSettings ? .signIn : .retry))
         }
         // Locked while it was out (or put in a frame that's locked, or its frame locked): nothing is
         // written, nothing is refused (no shake), and the pair stays as it was, so what the person

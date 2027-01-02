@@ -94,8 +94,7 @@ struct FormulaEvalRun: Sendable {
 /// Asks a case's words `runs` times on its board, as the field does, and scores each formula.
 @MainActor
 func runFormulaCase(_ evalCase: FormulaEvalCase, runs: Int, style: AskStyle) async -> [FormulaEvalRun] {
-    let viaClaudeCode = ProcessInfo.processInfo.environment["FORMULA_VIA"] == "claude-code"
-    let recorder = RecordingModel(viaClaudeCode ? ClaudeCodeModel() : AnthropicModel())
+    let recorder = RecordingModel(evaluatedModel(via: ProcessInfo.processInfo.environment["FORMULA_VIA"]))
     func broken(_ note: String) -> [FormulaEvalRun] {
         [FormulaEvalRun(caseID: evalCase.id, category: evalCase.category, run: 1, answers: [], passed: false, repaired: false, note: note,
                         milliseconds: 0, inputTokens: 0, outputTokens: 0)]
@@ -229,20 +228,17 @@ private func tally(_ runs: [FormulaEvalRun]) -> String {
     test("with FORMULA_LIVE=1: each case asked as the field asks it, scored by what its formula comes to") {
         let environment = ProcessInfo.processInfo.environment
         guard environment["FORMULA_LIVE"] == "1" else { return }
-        guard environment["FORMULA_VIA"] == "claude-code" || AnthropicKeyStore.standard.hasKey else {
-            return expect(false, "no key: save one in Infinite Canvas › Settings…, or ask through Claude Code (FORMULA_VIA=claude-code)")
-        }
+        if let missing = missingModel(via: environment["FORMULA_VIA"]) { return expect(false, missing) }
         let runs = max(Int(environment["FORMULA_RUNS"] ?? "") ?? 3, 1)
         let jobs = max(Int(environment["FORMULA_JOBS"] ?? "") ?? 4, 1)
         // The model `--ask` ships with, unless FORMULA_MODEL names another.
         var style = environment["FORMULA_MODEL"].flatMap { $0.isEmpty ? nil : AskStyle.named($0) } ?? AskStyle.shipped
         if let effort = environment["FORMULA_EFFORT"], !effort.isEmpty { style.effort = effort }
-        let model = style.model ?? AnthropicModel.haiku
+        let model = evaluatedName(style, via: environment["FORMULA_VIA"])
         let only = environment["FORMULA_CASES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) }
         let cases = try formulaEvalCases().filter { only?.contains($0.id) ?? true }
         if let only { expectEqual(Set(cases.map(\.id)), only, "FORMULA_CASES names cases there are") }
-        let settings: [String?] = [style.temperature.map { "temperature \($0)" }, "\(style.maxTokens) tokens", style.effort.map { "effort \($0)" },
-                        style.fallbacks.map { "fallbacks \($0.rawValue)" }]
+        let settings: [String?] = [style.temperature.map { "temperature \($0)" }, "\(style.maxTokens) tokens", style.effort.map { "effort \($0)" }]
         print("── \(cases.count) cases × \(runs) runs on \(model) (\(settings.compactMap { $0 }.joined(separator: ", "))), \(jobs) at a time")
 
         // Each case on a board of its own, a few at a time; its runs one after another.

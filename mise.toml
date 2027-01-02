@@ -137,7 +137,7 @@ run = './build.sh api "$usage_module"'
 # A task that calls Claude, over the network at a cost in tokens, asks before it does anything (a build
 # too): `mise run --yes TASK` answers, the flag before the task's name. test.sh runs none of them.
 [tasks."eval:query"]
-description = "Calls Claude: the --ask prompt over its cases; QUERY_VIA=claude-code, else the API key in Settings"
+description = "Calls a model: the --ask prompt over its cases; with the Claude key in Settings, or what is connected there (QUERY_VIA=settings)"
 confirm = "This calls Claude over the network, which costs tokens. Run it?"
 depends = ["guard"]
 run = [
@@ -146,7 +146,7 @@ run = [
 ]
 
 [tasks."eval:formulas"]
-description = "Calls Claude: formulas from words over the cases of scripts/formula-prompts; FORMULA_VIA=claude-code, else the API key in Settings"
+description = "Calls a model: formulas from words over the cases of scripts/formula-prompts; with the Claude key in Settings, or what is connected there (FORMULA_VIA=settings)"
 confirm = "This calls Claude over the network, which costs tokens. Run it?"
 depends = ["guard"]
 run = [

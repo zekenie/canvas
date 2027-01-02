@@ -1,7 +1,8 @@
 import Foundation
 
-/// How the app signs in to Claude: through the person's Claude Code, on their Claude plan, or with
-/// an Anthropic API key they saved.
+/// How the app asks Claude for a model by name, as a prompt does: through the person's Claude Code, on
+/// their Claude plan, or with the Anthropic API key they saved. The small model goes neither way: it is
+/// asked of the service connected, over its API (`ConnectedModel`).
 public enum SignInMethod: String, CaseIterable, Sendable {
     case claudeCode = "claude-code"
     case apiKey = "api-key"
@@ -9,7 +10,7 @@ public enum SignInMethod: String, CaseIterable, Sendable {
 
 /// Everything the app signs in to Claude with: the way chosen (a file beside the key, holding
 /// `SignInMethod`'s raw value, so worktree builds and the evaluation scripts read one), the key, and
-/// Claude Code. With no way chosen, a key saved is the API key's way, and Claude Code's is the rest.
+/// Claude Code.
 public struct AnthropicAccount: Sendable {
     /// The file the way chosen is kept in.
     public let methodURL: URL
@@ -30,13 +31,13 @@ public struct AnthropicAccount: Sendable {
                                 keys: keys, claudeCode: .standard)
     }
 
-    /// The way chosen; with none, the API key's if a key is saved, else Claude Code's.
+    /// The way chosen; with none, the API key's. Without a Claude key it's Claude Code's, whatever was chosen: the
+    /// key may have given its place to another service's.
     public func method() -> SignInMethod {
-        if let data = FileManager.default.contents(atPath: methodURL.path),
-           let method = SignInMethod(rawValue: String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) {
-            return method
-        }
-        return keys.hasKey ? .apiKey : .claudeCode
+        guard keys.hasKey else { return .claudeCode }
+        let chosen = FileManager.default.contents(atPath: methodURL.path)
+            .flatMap { SignInMethod(rawValue: String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) }
+        return chosen ?? .apiKey
     }
 
     /// Keeps `method` as the way chosen, making the directory if need be.
@@ -46,7 +47,7 @@ public struct AnthropicAccount: Sendable {
     }
 }
 
-/// The app's model: Claude, asked the way chosen (`AnthropicAccount.method()`, read at every call,
+/// Claude, asked for a model by name: the way chosen (`AnthropicAccount.method()`, read at every call,
 /// so a way chosen in Settings works at once), with a key (`AnthropicModel`) or through Claude Code
 /// (`ClaudeCodeModel`).
 public struct SignedInModel: LanguageModel {

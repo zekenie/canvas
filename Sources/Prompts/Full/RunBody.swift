@@ -463,7 +463,7 @@ final class RunBody: ScrolledBody, PageBody, AnswerPage {
                 .pressed(CardPress("stop", ThreadStyle.stop) { $0.promptParts?.runs?.stop(prompt, at: isOnly ? nil : index) }.once())
         } else if case .ended(.failed) = run.phase, PromptRun.isPutRightInSettings(run.reason) {
             end = CardPiece.words(ThreadStyle.settings, font: ThreadStyle.small, color: PromptStyle.quiet, underlined: true)
-                .pressed(CardPress(ThreadStyle.settings, ThreadStyle.settings) { _ in _ = AnthropicSettingsView.showSettings() })
+                .pressed(CardPress(ThreadStyle.settings, ThreadStyle.settings) { _ in _ = ModelSettingsView.showSettings() })
         }
         let whole = (states.map(\.words) + model + counts.map(\.words)).joined(separator: " ")
         let line = CardPiece.line(states.map(said) + after, end: end.map { [$0] } ?? [], height: ThreadStyle.statusHeight)

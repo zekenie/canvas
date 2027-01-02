@@ -363,11 +363,11 @@ In the guide, `docs/plugin-system.md`: [References](../plugin-system.md#referenc
   (ClosingTests).
   Never on undo, redo, paste, `canvas draw` or open: only typing, a commit, the panel's Interpret (the command `interpretReference`,
   on the only selected reference: `canInterpret`: words with no query, a translator installed, none asking, nobody typing, not read-only;
-  `interpret(_:)`) and Retry ask, and `languageModelSignInDidChange` asks again those that failed with no sign-in or a key rejected.
+  `interpret(_:)`) and Retry ask, and `languageModelSignInDidChange` asks again those that failed with no key or one rejected.
   With no translator installed nothing is asked and no Interpret is offered; with a translator but no model or queries,
   an attempt says `.unavailable` (the pill as nothing to ask).
   The Query section's lines for words are the words every host says (`InterpretationStatus`, `InterpretationWords`): busy "Interpreting…";
-  a failure's ("Not signed in", "Key rejected", the model's own words, "No query for these words", "Unusable answer",
+  a failure's ("Needs an API key", "Key rejected", the model's own words, "No query for these words", "Unusable answer",
   "No shape is called Plan D" for a title no shape has) with Open Settings… for a key and Retry otherwise (`InterpretationStatus.Action.button(retry:)`;
   `retry(_:)`: live while typed, else as Interpret); the Interpret row (`DetailCommandButton(command: .interpretReference, systemImage: "sparkles")`,
   titled as the command is, "Interpret", borderless, in the status line's place, only for words nobody has asked about and while they aren't typed;

@@ -201,7 +201,7 @@ private let promptClaims: [PromptClaim] = [
         expectEqual(result, .success("max(orders[paid].total)"))
         let request = try require(model.requests.first)
         expectEqual(request.system, try promptText())
-        expectEqual(request.model, "claude-haiku-5-5")
+        expectEqual(request.model, .small)
         expectEqual(request.messages.count, 1)
         expectEqual(request.messages[0].text, """
         <words>

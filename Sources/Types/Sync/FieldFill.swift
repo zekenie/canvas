@@ -18,7 +18,7 @@ public enum FieldFillStatus: Equatable, Sendable {
 
 /// Why a shape's last fill didn't write, in a fragment for a person, and what the panel offers under it: Retry,
 /// Open Settings… for a key none is saved or one refused (saving one tries again by itself), or nothing
-/// (`editByHand`: Claude declined, as it would again; the person rewords the words, and that edit fills).
+/// (`editByHand`: Model declined, as it would again; the person rewords the words, and that edit fills).
 public struct FieldFillFailure: Equatable, Sendable {
     public var message: String
     public var remedy: TypeSyncFailure.Remedy
@@ -248,8 +248,7 @@ public final class FieldFill {
         case let .success(answer): response = answer
         case .failure(.cancelled): return .idle
         case let .failure(error):
-            let needsSignIn = error == .notSignedIn || error == .unauthorized
-            return .failed(FieldFillFailure(error.message, remedy: needsSignIn ? .signIn : .retry))
+            return .failed(FieldFillFailure(error.message, remedy: error.needsSettings ? .signIn : .retry))
         }
         // Locked, made a type or turned off while it was out: nothing is written, nothing is refused (no shake), and
         // what the words were last filled from stays, so the next edit's fill reads this one's too.

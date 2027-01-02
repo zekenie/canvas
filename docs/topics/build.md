@@ -26,7 +26,8 @@ In the guide, `docs/plugin-system.md`: [The module graph](../plugin-system.md#th
   so the live tests build in their `run`); `mise run --yes TASK` answers, which an agent passes only for a run the person asked for.
   So does a task that has Jev asked, by its script or by the test app checking a board it draws: the language rules' prototype and evals,
   `eval:rules` and the `eval:rules:` tasks ([decision models](decision-models.md)).
-  `eval:query` signs in through `QUERY_VIA=claude-code` or the API key saved in Settings, `eval:formulas` the same through `FORMULA_VIA=claude-code`
+  `eval:query` asks Claude with the key saved in Settings, or what is connected there with `QUERY_VIA=settings`, `eval:formulas` the same with
+  `FORMULA_VIA=settings`
   ([formulas](formulas.md#words)), `eval:type-sync` through the key ([language models](language-models.md)).
   `ingest` runs the main checkout's `ingest` on the main checkout (its HEAD, lens and settings), as it is, from any checkout,
   since from a worktree it would draw through that worktree's own build, an app that isn't the one running ([ingest](ingest.md)).

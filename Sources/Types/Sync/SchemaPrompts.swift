@@ -65,11 +65,9 @@ public enum SchemaPrompts {
     /// it might not fit `toSchemaMaxTokens`, counting 2.5 bytes a token and leaving a sixth for what
     /// the edit adds. The person edits it by hand, and the prompt follows.
     public static let toSchemaMaxLength = 34_000
-    /// Both directions are the least edit that says it. Haiku 5.5, named on every request (the
-    /// editor's own model stays Haiku 4.5): it takes no temperature but its default, so the same way
-    /// every time is the prompts' to ask for, not a setting's; and it thinks as much as its effort
-    /// says, `medium` (its own default, said here).
-    public static let model = "claude-haiku-5-5"
+    /// Both directions are the least edit that says it, asked of the small model, with no temperature (the
+    /// models asked take none but their default), so the same way every time is the prompts' to ask for, not a
+    /// setting's; and it thinks as much as its effort says.
     public static let effort = "medium"
 
     /// Asks for the schema that says `prompt` (the type's words): the one the type has, edited. `previousPrompt` is
@@ -124,7 +122,7 @@ public enum SchemaPrompts {
             guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
             return "<\(tag.rawValue)>\n\(text)\n</\(tag.rawValue)>"
         }.joined(separator: "\n\n")
-        return ModelRequest(system: system, messages: [.user(message)], maxTokens: maxTokens, temperature: nil, model: model, effort: effort)
+        return ModelRequest(system: system, messages: [.user(message)], maxTokens: maxTokens, effort: effort)
     }
 
     /// Reads an answer: the text trimmed, and unwrapped (`ModelAnswer.unwrapped`: a safety net,
@@ -160,7 +158,7 @@ public enum SchemaPrompts {
         switch response.stopReason {
         case .endTurn: break
         case .maxTokens: return direction == .toSchema ? .failure(TypeSyncFailure.tooLongMessage) : unusable
-        case .refusal: return .failure("Claude declined")
+        case .refusal: return .failure("Model declined")
         default: return unusable
         }
         switch direction {

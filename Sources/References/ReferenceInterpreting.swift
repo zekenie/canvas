@@ -219,7 +219,7 @@ extension ReferenceStatus {
         switch status {
         case .interpreting: self = .interpreting
         case .unavailable: self = .unavailable
-        case .notSignedIn: self = .failed(.notSignedIn)
+        case .noKey: self = .failed(.noKey)
         case .keyRejected: self = .failed(.keyRejected)
         case .model(let message): self = .failed(.model(message))
         case .noQuery: self = .failed(.noQuery)

@@ -188,7 +188,7 @@ extension Desk {
     test("pasted with the person's words over several runs, one asked again alone shows its new answer, and the others keep theirs") {
         let desk = try Desk(), prompt = desk.h.prompt("Say it", at: CGPoint(x: 40, y: 40))
         desk.models(["claude-opus-5-6", "claude-sonnet-5-6"], on: prompt)
-        desk.model.fallback = { request in .success(ModelResponse(text: request.model ?? "")) }
+        desk.model.fallback = { request in .success(ModelResponse(text: request.model.id ?? "")) }
         desk.run(prompt)
         desk.over(prompt)
         for (name, words) in [("Claude Opus 5.6", "First"), ("Claude Sonnet 5.6", "Second")] {
@@ -428,7 +428,7 @@ extension Desk {
     test("of several runs side by side the one that's opened is typed in, its row says so, and a reply sends each its own") {
         let desk = try Desk(), prompt = desk.h.prompt("Say it", at: CGPoint(x: 40, y: 40))
         desk.models(["claude-opus-5-6", "claude-sonnet-5-6"], on: prompt)
-        desk.model.fallback = { request in .success(ModelResponse(text: "\(request.model ?? "") \(request.messages.count)")) }
+        desk.model.fallback = { request in .success(ModelResponse(text: "\(request.model.id ?? "") \(request.messages.count)")) }
         desk.run(prompt)
         desk.over(prompt)
         try desk.press("Claude Sonnet 5.6, finished", on: prompt)
@@ -590,7 +590,7 @@ extension Desk {
     test("pasted into another file, a turn with one of its several runs written over comes with that one") {
         let desk = try Desk(), prompt = desk.h.prompt("Say it", at: CGPoint(x: 40, y: 40))
         desk.models(["claude-opus-5-6", "claude-sonnet-5-6"], on: prompt)
-        desk.model.fallback = { request in .success(ModelResponse(text: request.model ?? "")) }
+        desk.model.fallback = { request in .success(ModelResponse(text: request.model.id ?? "")) }
         desk.run(prompt)
         desk.over(prompt)
         try desk.press("Claude Sonnet 5.6, finished", on: prompt)

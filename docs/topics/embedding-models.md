@@ -87,16 +87,17 @@ In the guide, `docs/plugin-system.md`: [Embedding models](../plugin-system.md#em
   The extension is the owner's one change to `texts.mjs`, which strips `.swift` only; it changes none of the corpus's 962 texts.
 - **The plugin.**
   `EmbeddingModelsPlugin(model:memory:)` (the memory in memory only unless given one with a file) lends its `Embeddings` through `EmbeddingEngines`.
-  It gives the key's Settings pane (`registrar.settingsPane("OpenAI")`, `OpenAISettingsView.pane`) only when its model is an `OpenAIEmbeddingModel`,
+  It gives the key's Settings pane (`registrar.settingsPane("Measuring links", isOptional: true)`, `OpenAISettingsView.pane`) only when its model is an
+  `OpenAIEmbeddingModel`,
   over that model's keys, so a registry with any other model has no OpenAI pane and never points at the key's file.
 - **The pane** is the language models' `KeySettingsView` over `KeySettings` made for `KeyService.openAI` (`OpenAIKeySettings(keys:model:)`,
   a typealias and an init: "OpenAI API key", its prompt "Saved" or "Not saved", "Get a key" to platform.openai.com),
-  so it is the Claude pane's key rows (`KeyRows`) in a pane of its own: Save, Remove, and Test, which embeds `OpenAISettingsView.testRequest` (one text,
+  headed "Measuring links", in the rows every key alone has (`KeyRows`): Save, Remove, and Test, which embeds `OpenAISettingsView.testRequest` (one text,
   "Test") with the saved key.
   Save and Remove post `Notification.Name.embeddingModelKeyDidChange` (never another service's).
   Nothing listens for it: a measure is a one-shot command, so what failed for want of a key is asked again by the next, not by itself,
   which is DecisionModels' reason for its notice; `KeyService` requires the name all the same.
-  `OpenAISettingsView.showSettings()` opens Settings with the action the Claude pane's sends.
+  `OpenAISettingsView.showSettings()` opens Settings with the action the AI pane's sends.
 - **Vectors vary.**
   Live vectors are not bitwise stable between calls or between Macs (the service's own floating point),
   so what is measured from them can differ a little between runs; the memory keeps the first a text was given, so one Mac is steady,

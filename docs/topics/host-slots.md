@@ -82,14 +82,18 @@ In the guide, `docs/plugin-system.md`: [Host slots](../plugin-system.md#host-slo
     `NewBoards.shared.show` and `bringForward` are what a test replaces to see the board made and the window without opening either.
     CanvasUITests' `newBoardsTests`.
     Shipped: none yet.
-  - Settings panes (`SettingsPanes`, keyed by title, in plugin order; `settings pane Claude`): `registrar.settingsPane(title) { … }`,
+  - Settings panes (`SettingsPanes`, keyed by title, in plugin order; `settings pane AI`): `registrar.settingsPane(title, isOptional:) { … }`,
     the view made each time the window opens, handed no editor.
-    Read as `registry.settingsPanes` (`SettingsPane`: `title`, `view()`).
-    Shipped: the sign-in's, Claude, which `LanguageModelsPlugin(model:)` adds only when its model is a `SignedInModel`, over that model's account,
-    so the pane and the model read one way, one key and one Claude Code, and a registry built with a test's `ScriptedLanguageModel` has no pane and never points
-    at the app's files ([language models](language-models.md)); then the TypeSafe key's, which `DecisionModelsPlugin(model:)` adds only when its model is a
-    `JevModel` ([decision models](decision-models.md)), then the OpenAI key's, which `EmbeddingModelsPlugin(model:)` adds only when its model is an
-    `OpenAIEmbeddingModel` ([embedding models](embedding-models.md)).
+    Read as `registry.settingsPanes` (`SettingsPane`: `title`, `isOptional`, `view()`).
+    An optional one (what the app does without) is folded away under "Optional", below the rest, so a newcomer meets one key's field;
+    it is made when that's opened.
+    A button that needs one opens the window at it by its title (`SettingsWindow.show(pane:)`, the title sent as `showSettings:`'s sender,
+    `ModelSettingsView.showSettings(pane:)`): it is unfolded, with the keyboard in its field.
+    Shipped: AI, which `LanguageModelsPlugin(model:)` adds only when its model is an `AppModel`, over that model's files,
+    so the pane and the model read one connection, and a registry built with a test's `ScriptedLanguageModel` has no pane and never points
+    at the app's files ([language models](language-models.md)); then, optional, Rule checking, the TypeSafe key's, which `DecisionModelsPlugin(model:)` adds
+    only when its model is a `JevModel` ([decision models](decision-models.md)), and Measuring links, the OpenAI key's, which `EmbeddingModelsPlugin(model:)`
+    adds only when its model is an `OpenAIEmbeddingModel` ([embedding models](embedding-models.md)).
     The window tells each pane whether it's the first (`EnvironmentValues.settingsPaneTakesFocus`, the core's, true by default),
     and only the first takes the keyboard as it opens.
   - Tool tips (`ToolTips`, keyed, at most one; `tool tips`): `registrar.toolTips { tool, registry in … }`.
@@ -199,12 +203,13 @@ In the guide, `docs/plugin-system.md`: [Host slots](../plugin-system.md#host-slo
   - The subtitle: `BoardWindowController` reads `registry.windowSubtitle(for:)` observed, so it follows a switch of board or a rename;
     with no plugin saying one it reads nothing, and is never read again.
   - `SettingsWindow` (moved here from Composition): `SettingsWindow(registry:)` hosts `registry.settingsPanes` one under another (`SettingsPanesView`),
-    unheaded, since a pane says what it is itself; `init(autosaveName:content:)` hosts any view.
+    unheaded, since a pane says what it is itself (its section's heading), the optional ones under a button, "Optional", that unfolds them;
+    `init(autosaveName:content:)` hosts any view.
     Made afresh each time it opens, sized before it goes in.
     It and the Keyboard Shortcuts window are a `SecondaryWindow` (`SecondaryWindow.swift`, an `NSWindow` whose `cancelOperation:` is Close),
     so Escape and ⌘. close them when nothing inside took the key (P5, P6).
-    A key's rows (LanguageModels' `KeyRows`: the Claude pane's on the API key's way, and every `KeySettingsView`'s,
-    TypeSafe's and OpenAI's panes) put the keyboard in the field as the pane appears when it's the window's first (`@FocusState`, `settingsPaneTakesFocus`),
+    The AI pane, and a key's rows (LanguageModels' `KeyRows`, in every `KeySettingsView`: TypeSafe's and OpenAI's panes), put the keyboard in the field as the
+    pane appears when it's the window's first (`@FocusState`, `settingsPaneTakesFocus`),
     make Save the default action while the field has the keyboard (Return saves the key typed there), say each status as it changes (`KeySettings.announce`,
     an announcement; tests set it) and give the status line `statusHelp` as its accessibility hint; Tab goes down from one pane's field to the next.
   - `ToolPicker(editor:)` reads `registry.toolTip(for:)`; it takes no `help:` closure.
@@ -378,9 +383,10 @@ In the guide, `docs/plugin-system.md`: [Host slots](../plugin-system.md#host-slo
   DecisionModelsTests' `pluginTests` (the TypeSafe pane with Jev, none with any other model),
   AutomationTests' `registrationTests` (the server handed every command, the plugin's own and another's, each run by name, an unknown one refused).
 - CompositionTests hold the shipped slots (ShippedTests: the three overlays in order, the covered height, the sidebar, the inspector, the subtitle,
-  no pane with the scripted models and the Claude, TypeSafe and OpenAI panes with the app's, the toolbar's tips, the commands as the command line lists them,
-  and the report's lines), the Settings window over the registry's panes with an account and a TypeSafe key store in temporary directories
-  (`settingsWindowTests`: the Claude, TypeSafe and OpenAI panes, the first focused and Tab going down 1 to 2 to 3 with the way back exact at each step,
+  no pane with the scripted models and the AI, Rule checking and Measuring links panes with the app's, the toolbar's tips, the commands as the command line
+  lists them,
+  and the report's lines), the Settings window over the registry's panes with every key's file in a temporary directory
+  (`settingsWindowTests`: one key's field, the keyboard in it, Space on Optional unfolding the other two, and Tab going down all three and back;
   the window the same size as it opens again), the window's behavior with Find (`findShippedTests`:
   ⌘F showing a hidden inspector without changing `showsDetails`, closing hiding it again; with nothing selected a shown inspector hiding once Find closes,
   over a selection staying; View › Hide Inspector while Find is open closing Find) and BoardDocumentTests the View items and keys (Show Sidebar ⌃⌘S,

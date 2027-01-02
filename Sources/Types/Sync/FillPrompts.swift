@@ -23,9 +23,7 @@ public enum FillPrompts {
 
     /// A ceiling, not a cost: the changes are a few members, but the model's thinking counts against it.
     public static let maxTokens = 4096
-    /// Haiku 5.5, named on every request (the editor's own model stays Haiku 4.5), at no temperature but its
-    /// default, thinking as much as its effort says.
-    public static let model = "claude-haiku-5-5"
+    /// How hard the small model thinks, at no temperature but its default.
     public static let effort = "medium"
 
     /// Asks for the changes to `values` (a JSON object, the note's values for `fields`' fields) that `words` say:
@@ -38,7 +36,7 @@ public enum FillPrompts {
                 guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
                 return "<\(tag)>\n\(text)\n</\(tag)>"
             }.joined(separator: "\n\n")
-        return ModelRequest(system: system, messages: [.user(message)], maxTokens: maxTokens, temperature: nil, model: model, effort: effort)
+        return ModelRequest(system: system, messages: [.user(message)], maxTokens: maxTokens, effort: effort)
     }
 
     /// A date as the request says today: its weekday, in English, and its day, `Wednesday 2026-10-21`, in the
@@ -61,7 +59,7 @@ public enum FillPrompts {
         let unusable = Answer.failure(LanguageModelError.malformedResponse.message)
         switch response.stopReason {
         case .endTurn: break
-        case .refusal: return .failure("Claude declined")
+        case .refusal: return .failure("Model declined")
         default: return unusable
         }
         let text = ModelAnswer.unwrapped(response.text, tag: "changes")

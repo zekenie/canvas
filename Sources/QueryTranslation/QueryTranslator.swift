@@ -74,7 +74,7 @@ public enum QueryTranslationError: Error, Sendable, Equatable {
         switch self {
         case .noQueries: "no_queries"
         case .noModel: "no_model"
-        case .model(let error, _): error == .notSignedIn ? "not_signed_in" : error == .unauthorized ? "key_rejected" : "model_failed"
+        case .model(let error, _): error == .noKey || error == .notSignedIn ? "not_signed_in" : error == .unauthorized ? "key_rejected" : "model_failed"
         case .declined: "declined"
         case .unanswerable: "unanswerable"
         case .unusable: "unusable_answer"
@@ -84,15 +84,15 @@ public enum QueryTranslationError: Error, Sendable, Equatable {
         }
     }
 
-    /// What to say: the model's own words for its failures ("Not signed in", "Rate limited").
+    /// What to say: the model's own words for its failures ("Needs an API key", "Rate limited").
     public var message: String {
         switch self {
         case .noQueries: "This app can't answer queries."
         case .noModel: "This app has no language model."
         case .model(let error, _): error.message
-        case .declined: "Claude declined"
+        case .declined: "Model declined"
         case .unanswerable(let why): "A query can't ask that" + (why.isEmpty ? "." : ": " + AskAnswer.sentence(why))
-        case .unusable(let what, _, _): "Claude's query didn't work: \(what)"
+        case .unusable(let what, _, _): "The model's query didn't work: \(what)"
         case .tooSlow: "Answering the question took more than \(Int(AskStyle.deadline.components.seconds)) seconds."
         case .cancelled: "The command was cancelled."
         case .refused(let error): error.message
@@ -353,7 +353,7 @@ public final class QueryTranslator {
                 let written = AskAnswer.read(response.text)
                 answers.append(written)
                 guard again, let repair else { throw .unusable(what + ".", query: written, refusal: nil) }
-                repaired = "Claude's first answer wasn't a query on one line; this is its second."
+                repaired = "The model's first answer wasn't a query on one line; this is its second."
                 request = AskRequest.repairing(request, answer: response.text, error: repair)
             case .query(let text):
                 answers.append(AskAnswer.read(response.text))
@@ -364,7 +364,7 @@ public final class QueryTranslator {
                     if bounds.timedOut { throw .tooSlow }
                     guard error.isRefusal else { throw .refused(error) }
                     guard again else { throw .unusable(AskRequest.said(error), query: text, refusal: error) }
-                    repaired = "Claude's first query was refused (\(error.reason.rawValue)); this is its second."
+                    repaired = "The model's first query was refused (\(error.reason.rawValue)); this is its second."
                     request = AskRequest.repairing(request, answer: response.text, error: AskRequest.refusal(of: text, error))
                 }
             }

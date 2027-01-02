@@ -188,12 +188,12 @@ import Topology
     },
     test("a failure says the words every host says, with its action; Retry asks again through the host, as does a sign-in") {
         let model = ScriptedLanguageModel()
-        model.queue(.notSignedIn)
+        model.queue(.noKey)
         let rig = try WordsRig(model)
         rig.host.words[rig.card] = "the pantry"
         try rig.interpretations.interpret("the pantry", at: rig.key, host: rig.host)
-        rig.spin(try rig.said == "failed: Not signed in")
-        expectEqual(InterpretationStatus.notSignedIn.action, .openSettings)
+        rig.spin(try rig.said == "failed: Needs an API key")
+        expectEqual(InterpretationStatus.noKey.action, .openSettings)
         model.queue(.rateLimited)
         NotificationCenter.default.post(name: .languageModelSignInDidChange, object: nil)
         expectEqual(rig.host.askedAgain, 1, "a sign-in asks again what wanted one")
@@ -219,7 +219,7 @@ import Topology
             (.cancelled, nil, nil),
             (.noQueries, "Unavailable", nil),
             (.noModel, "Unavailable", nil),
-            (.model(.notSignedIn, timedOut: false), "Not signed in", .openSettings),
+            (.model(.noKey, timedOut: false), "Needs an API key", .openSettings),
             (.model(.unauthorized, timedOut: false), "Key rejected", .openSettings),
             (.model(.rateLimited, timedOut: false), "Rate limited", .retry),
             (.model(.timedOut, timedOut: true), "Timed out", .retry),

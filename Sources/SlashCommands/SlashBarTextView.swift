@@ -89,12 +89,17 @@ public final class SlashBarTextView: EditingTextView {
 
 /// What the bar shows: the field at its left, and at its right what it acts on, quieter ("Groceries",
 /// "5 shapes", "All shapes"); while it waits for a command that answers later a spinner in the label's place,
-/// and when one fails, why ("No matches").
+/// and when one fails, why ("No matches"). A failure one thing puts right is under the field instead, on a line of its
+/// own with that thing's button ("Needs an API key", Set up…).
 @MainActor
 final class SlashBarView: NSView, CardAccessibilityLabeling {
     let field: NSView
     let acting: NSTextField
     private let spinner = NSProgressIndicator()
+    /// The line under the field: why a command failed, and the button that puts it right.
+    let why = NSTextField(labelWithString: "")
+    private let whySymbol = NSImageView()
+    private(set) lazy var fix = NSButton(title: "", target: self, action: #selector(pressFix))
     /// What it acts on, as it says when it says nothing else.
     private var actingText: String
     /// What VoiceOver calls the bar now, once what it acts on has changed since it opened.
@@ -107,8 +112,14 @@ final class SlashBarView: NSView, CardAccessibilityLabeling {
         case acting
         /// A spinner: a command that answers later hasn't yet.
         case waiting
-        /// Why the command that answered didn't do what it was asked.
-        case failed(String)
+        /// Why the command that answered didn't do what it was asked, and what puts it right.
+        case failed(String, SlashRemedy?)
+    }
+
+    /// How tall it is to show that: a line more with a remedy.
+    var height: CGFloat { SlashBarStyle.height + (remedy == nil ? 0 : SlashBarStyle.remedyHeight) }
+    private var remedy: SlashRemedy? {
+        if case .failed(_, let remedy) = state { remedy } else { nil }
     }
 
     init(field: NSView, acting label: String) {
@@ -129,8 +140,23 @@ final class SlashBarView: NSView, CardAccessibilityLabeling {
         addSubview(field)
         addSubview(acting)
         addSubview(spinner)
+        why.font = SlashBarStyle.labelFont
+        why.textColor = .secondaryLabelColor
+        why.lineBreakMode = .byTruncatingTail
+        whySymbol.contentTintColor = .secondaryLabelColor
+        whySymbol.symbolConfiguration = .init(pointSize: SlashBarStyle.labelFont.pointSize, weight: .regular)
+        whySymbol.setAccessibilityElement(false)
+        fix.controlSize = .small
+        fix.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        fix.bezelStyle = .rounded
+        for part in [whySymbol, why, fix] {
+            part.isHidden = true
+            addSubview(part)
+        }
         layoutParts()
     }
+
+    @objc private func pressFix() { remedy?.run() }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -148,17 +174,19 @@ final class SlashBarView: NSView, CardAccessibilityLabeling {
     /// Shows what the label's place says now.
     func show(_ state: State) {
         self.state = state
+        for part in [whySymbol, why, fix] { part.isHidden = remedy == nil }
         switch state {
+        case .failed(let message, let remedy?):
+            sayWhatItActsOn()
+            why.stringValue = message
+            whySymbol.image = remedy.symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
+            fix.title = remedy.title
         case .acting:
-            spinner.stopAnimation(nil)
-            acting.isHidden = false
-            acting.stringValue = actingText
-            acting.lineBreakMode = .byTruncatingHead
-            acting.toolTip = nil
+            sayWhatItActsOn()
         case .waiting:
             acting.isHidden = true
             spinner.startAnimation(nil)
-        case .failed(let message):
+        case .failed(let message, nil):
             spinner.stopAnimation(nil)
             acting.isHidden = false
             acting.stringValue = message
@@ -166,6 +194,14 @@ final class SlashBarView: NSView, CardAccessibilityLabeling {
             acting.toolTip = message
         }
         layoutParts()
+    }
+
+    private func sayWhatItActsOn() {
+        spinner.stopAnimation(nil)
+        acting.isHidden = false
+        acting.stringValue = actingText
+        acting.lineBreakMode = .byTruncatingHead
+        acting.toolTip = nil
     }
 
     override func resizeSubviews(withOldSize oldSize: NSSize) {
@@ -176,22 +212,36 @@ final class SlashBarView: NSView, CardAccessibilityLabeling {
     /// The field takes what the label (or the spinner) leaves, the label at most `labelShare` of the bar,
     /// a failure's words `failureShare`.
     private func layoutParts() {
-        let inset = SlashBarStyle.inset
+        let inset = SlashBarStyle.inset, line = remedy == nil ? bounds.height : SlashBarStyle.height
         let room = max(0, bounds.width - inset * 3)
         let side: CGFloat
         if state == .waiting {
             let size = spinner.fittingSize
             side = min(size.width, room)
-            spinner.frame = CGRect(x: bounds.width - inset - side, y: ((bounds.height - size.height) / 2).rounded(), width: side, height: size.height)
+            spinner.frame = CGRect(x: bounds.width - inset - side, y: ((line - size.height) / 2).rounded(), width: side, height: size.height)
         } else {
             // The cell's size, its padding with it: the intrinsic width leaves that out, and the label would cut its head off.
             let wanted = ceil(acting.cell?.cellSize.width ?? acting.intrinsicContentSize.width)
-            let share = state == .acting ? SlashBarStyle.labelShare : SlashBarStyle.failureShare
+            let share = state == .acting || remedy != nil ? SlashBarStyle.labelShare : SlashBarStyle.failureShare
             side = min(wanted, room * share)
             let labelHeight = ceil(acting.intrinsicContentSize.height)
-            acting.frame = CGRect(x: bounds.width - inset - side, y: ((bounds.height - labelHeight) / 2).rounded(),
+            acting.frame = CGRect(x: bounds.width - inset - side, y: ((line - labelHeight) / 2).rounded(),
                                   width: side, height: labelHeight)
         }
-        field.frame = CGRect(x: inset, y: 0, width: max(0, room - side), height: bounds.height)
+        field.frame = CGRect(x: inset, y: 0, width: max(0, room - side), height: line)
+        if remedy != nil { layoutRemedy(under: line) }
+    }
+
+    /// The symbol and the words at the left, the button at the right, which keeps its width.
+    private func layoutRemedy(under top: CGFloat) {
+        let inset = SlashBarStyle.inset
+        func centered(_ height: CGFloat) -> CGFloat { top + ((bounds.height - top - height) / 2).rounded() }
+        let button = fix.fittingSize
+        fix.frame = CGRect(x: bounds.width - inset - button.width, y: centered(button.height), width: button.width, height: button.height)
+        let symbol = whySymbol.image?.size ?? .zero
+        whySymbol.frame = CGRect(x: inset, y: centered(symbol.height), width: symbol.width, height: symbol.height)
+        let left = inset + (symbol.width > 0 ? symbol.width + SlashBarStyle.symbolGap : 0)
+        let height = ceil(why.intrinsicContentSize.height)
+        why.frame = CGRect(x: left, y: centered(height), width: max(0, fix.frame.minX - inset - left), height: height)
     }
 }

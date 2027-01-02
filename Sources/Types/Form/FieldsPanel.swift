@@ -173,7 +173,7 @@ struct FillLine: View {
         let id = id
         switch remedy {
         case .retry: return [DetailStatusAction(TypePanelText.retry) { [weak fill] in fill?.retry(id) }]
-        case .signIn: return [DetailStatusAction(TypePanelText.openSettings) { AnthropicSettingsView.showSettings() }]
+        case .signIn: return [DetailStatusAction(TypePanelText.openSettings) { ModelSettingsView.showSettings() }]
         case .editByHand: return []
         }
     }

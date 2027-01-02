@@ -40,7 +40,7 @@ extension KeySettings {
 /// machine for OpenAI: saving a key is what allows it.
 public struct OpenAISettingsView: View {
     /// What the pane is called in the Settings window.
-    public static let pane = "OpenAI"
+    public static let pane = "Measuring links"
 
     private let keys: OpenAIKeyStore
     private let model: (any EmbeddingModel)?
@@ -54,12 +54,12 @@ public struct OpenAISettingsView: View {
     /// The texts Test sends: one, as small as a real call gets.
     public static let testRequest = ["Test"]
 
-    /// Opens Settings, where the key is saved: the same action Anthropic's pane sends up the
-    /// responder chain (`AnthropicSettingsView.showSettingsAction`). False if nothing answered it.
+    /// Opens Settings, where the key is saved: the same action the AI pane's sends, for this pane, up the
+    /// responder chain (`ModelSettingsView.showSettingsAction`). False if nothing answered it.
     @discardableResult
-    public static func showSettings() -> Bool { AnthropicSettingsView.showSettings() }
+    public static func showSettings() -> Bool { ModelSettingsView.showSettings(pane: pane) }
 
     public var body: some View {
-        KeySettingsView(settings: OpenAIKeySettings(keys: keys, model: model))
+        KeySettingsView(Self.pane, settings: OpenAIKeySettings(keys: keys, model: model))
     }
 }

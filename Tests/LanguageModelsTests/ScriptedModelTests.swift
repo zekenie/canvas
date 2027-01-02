@@ -69,37 +69,39 @@ import TestKit
         language-models  service LanguageModelState
         """)
     },
-    test("the signed-in model brings the Settings pane where it signs in; a model that needs none brings no pane") {
+    test("the app's model brings the Settings pane where it is connected; a model that needs none brings no pane") {
         try withTemporaryAccount { account, _ in
-            let registry = try Registry(plugins: [LanguageModelsPlugin(model: SignedInModel(account: account))])
-            expectEqual(registry.settingsPanes.map(\.title), ["Claude"])
-            expect(registry.report.hasSuffix("service LanguageModelState · settings pane Claude"), registry.report)
+            let app = AppModel(small: ConnectedModel(connections: ModelConnectionStore(claudeKey: account.keys)), named: SignedInModel(account: account))
+            let registry = try Registry(plugins: [LanguageModelsPlugin(model: app)])
+            expectEqual(registry.settingsPanes.map(\.title), ["AI"])
+            expectEqual(registry.settingsPanes.map(\.isOptional), [false])
+            expect(registry.report.hasSuffix("service LanguageModelState · settings pane AI"), registry.report)
         }
         expectEqual(try Registry(plugins: [LanguageModelsPlugin(model: ScriptedLanguageModel())]).settingsPanes.count, 0)
         try withTemporaryStore { keys in
             expectEqual(try Registry(plugins: [LanguageModelsPlugin(model: AnthropicModel(keys: keys))]).settingsPanes.count, 0,
-                        "a model with a key alone signs in to nothing")
+                        "a model with a key alone is connected nowhere")
         }
     },
-    test("the app's model is Claude Haiku 4.5, asked the way the app's account signs in") {
-        let model = SignedInModel()
-        expectEqual(model.model, "claude-haiku-4-5")
-        expectEqual(model.withKey.keys, .standard)
-        expectEqual(model.account.methodURL, AnthropicAccount.standard.methodURL)
-        expectEqual(model.throughClaudeCode.model, "claude-haiku-4-5")
-        expectEqual(model.throughClaudeCode.claudeCode.configDirectory, ClaudeCode.standardConfigDirectory)
+    test("the app's model asks the small one of what is connected in the app's files, and a named one the way its account signs in") {
+        let model = AppModel()
+        expectEqual(model.small.connections, .standard)
+        expectEqual(model.small.connections.claudeKey, .standard)
+        expectEqual(model.named.withKey.keys, .standard)
+        expectEqual(model.named.account.methodURL, AnthropicAccount.standard.methodURL)
+        expectEqual(model.named.throughClaudeCode.claudeCode.configDirectory, ClaudeCode.standardConfigDirectory)
     },
 ])
 
 /// What an observer heard.
 @MainActor final class Heard {
-    var statuses: [AnthropicKeySettings.Status] = []
+    var statuses: [KeySettings.Status] = []
 }
 
 @MainActor let settingsTests = Suite("The settings", [
     test("save writes what's typed, trimmed, and clears the field") {
         try withTemporaryStore { keys in
-            let settings = AnthropicKeySettings(keys: keys, model: ScriptedLanguageModel())
+            let settings = KeySettings(keys: keys, model: ScriptedLanguageModel())
             expect(!settings.hasKey && !settings.canSave && !settings.canTest)
             settings.draft = "  \(testKey) \n"
             expect(settings.canSave && settings.canTest)
@@ -114,7 +116,7 @@ import TestKit
     test("remove removes it") {
         try withTemporaryStore { keys in
             try keys.write(testKey)
-            let settings = AnthropicKeySettings(keys: keys, model: ScriptedLanguageModel())
+            let settings = KeySettings(keys: keys, model: ScriptedLanguageModel())
             expect(settings.hasKey)
             settings.remove()
             expect(!settings.hasKey)
@@ -125,9 +127,9 @@ import TestKit
     },
     test("saving and removing a key say so to whoever waits for one; a save that fails doesn't") {
         try withTemporaryStore { keys in
-            let settings = AnthropicKeySettings(keys: keys, model: ScriptedLanguageModel())
+            let settings = KeySettings(keys: keys, model: ScriptedLanguageModel())
             let heard = Heard()
-            let observer = NotificationCenter.default.addObserver(forName: .languageModelSignInDidChange, object: settings, queue: nil) { _ in
+            let observer = NotificationCenter.default.addObserver(forName: KeyService.test.keyDidChange, object: settings, queue: nil) { _ in
                 MainActor.assumeIsolated { heard.statuses.append(settings.status) }
             }
             defer { NotificationCenter.default.removeObserver(observer) }
@@ -136,8 +138,8 @@ import TestKit
             settings.remove()
             expectEqual(heard.statuses, [.saved, .removed], "after the file changed, so a call made then reads it")
             // A directory where the key's folder should be: the save fails, and nothing is said.
-            let blocked = AnthropicKeySettings(keys: AnthropicKeyStore(url: URL(fileURLWithPath: "/dev/null/key")), model: ScriptedLanguageModel())
-            let blockedObserver = NotificationCenter.default.addObserver(forName: .languageModelSignInDidChange, object: blocked, queue: nil) { _ in
+            let blocked = KeySettings(keys: AnthropicKeyStore(url: URL(fileURLWithPath: "/dev/null/key")), model: ScriptedLanguageModel())
+            let blockedObserver = NotificationCenter.default.addObserver(forName: KeyService.test.keyDidChange, object: blocked, queue: nil) { _ in
                 MainActor.assumeIsolated { heard.statuses.append(blocked.status) }
             }
             defer { NotificationCenter.default.removeObserver(blockedObserver) }
@@ -155,12 +157,12 @@ import TestKit
             try keys.write(testKey)
             let model = ScriptedLanguageModel(answers: ["OK"])
             model.holdsAnswers = true
-            let settings = AnthropicKeySettings(keys: keys, model: model)
+            let settings = KeySettings(keys: keys, model: model)
             settings.test()
             expectEqual(settings.status, .testing)
             expect(!settings.canTest, "not twice at once")
             spinRunLoop(until: { model.waiting == 1 })
-            expectEqual(model.lastRequest, AnthropicSettingsView.testRequest)
+            expectEqual(model.lastRequest, testKeyRequest)
             expectEqual(model.lastRequest?.maxTokens, 5)
             model.release()
             spinRunLoop(until: { settings.status != .testing })
@@ -173,7 +175,7 @@ import TestKit
             try keys.write(testKey)
             let model = ScriptedLanguageModel()
             model.queue(.unauthorized)
-            let settings = AnthropicKeySettings(keys: keys, model: model)
+            let settings = KeySettings(keys: keys, model: model)
             settings.test()
             spinRunLoop(until: { settings.status != .testing })
             expectEqual(settings.status, .failed(LanguageModelError.unauthorized.message))
@@ -183,7 +185,7 @@ import TestKit
     },
     test("test saves what's typed first, so it tests that key") {
         try withTemporaryStore { keys in
-            let settings = AnthropicKeySettings(keys: keys, model: ScriptedLanguageModel(answers: ["OK"]))
+            let settings = KeySettings(keys: keys, model: ScriptedLanguageModel(answers: ["OK"]))
             settings.draft = testKey
             settings.test()
             expectEqual(keys.read(), testKey)
@@ -194,7 +196,7 @@ import TestKit
     test("with no key, Test does nothing") {
         try withTemporaryStore { keys in
             let model = ScriptedLanguageModel(answers: ["OK"])
-            let settings = AnthropicKeySettings(keys: keys, model: model)
+            let settings = KeySettings(keys: keys, model: model)
             settings.test()
             expectEqual(settings.status, .idle)
             expect(model.requests.isEmpty)
@@ -204,7 +206,7 @@ import TestKit
         try withTemporaryStore { keys in
             try keys.write(testKey)
             let model = ScriptedLanguageModel(answers: ["OK"])
-            let settings = AnthropicKeySettings(keys: keys, model: model)
+            let settings = KeySettings(keys: keys, model: model)
             // The key's folder, read-only: the new key can't be written beside the old one.
             let folder = keys.url.deletingLastPathComponent()
             try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
@@ -224,7 +226,7 @@ import TestKit
             try keys.write(testKey)
             let model = ScriptedLanguageModel(answers: ["OK"])
             model.holdsAnswers = true
-            let settings = AnthropicKeySettings(keys: keys, model: model)
+            let settings = KeySettings(keys: keys, model: model)
             expect(settings.canRemove)
             settings.test()
             expect(!settings.canRemove)
@@ -243,7 +245,7 @@ import TestKit
         try withTemporaryStore { keys in
             try keys.write(testKey)
             let model = ScriptedLanguageModel(answers: ["OK"])
-            let settings = AnthropicKeySettings(keys: keys, model: model)
+            let settings = KeySettings(keys: keys, model: model)
             settings.test()
             spinRunLoop(until: { settings.status != .testing })
             expectEqual(settings.status, .works)
@@ -272,26 +274,26 @@ import TestKit
         try withTemporaryStore { keys in
             try keys.write(testKey)
             let model = ScriptedLanguageModel()
-            let settings = AnthropicKeySettings(keys: keys, model: model)
+            let settings = KeySettings(keys: keys, model: model)
             expect(settings.hasKey && settings.canRemove)
             try keys.remove()           // by hand, or by another window
-            model.queue(.notSignedIn)         // as the app's model finds it: it reads the file at every call
+            model.queue(.noKey)               // as the app's model finds it: it reads the file at every call
             settings.test()
             spinRunLoop(until: { settings.status != .testing })
-            expectEqual(settings.statusText, "Not signed in")
-            expect(!settings.hasKey, "the field's prompt is back to sk-ant-…, not Saved")
+            expectEqual(settings.statusText, "Needs an API key")
+            expect(!settings.hasKey, "the field's prompt says so, not Saved")
             expect(!settings.canRemove && !settings.canTest)
         }
     },
     test("a new one reads the store as it is and says nothing (the Settings window makes one each time it opens)") {
         try withTemporaryStore { keys in
-            let first = AnthropicKeySettings(keys: keys, model: ScriptedLanguageModel(answers: ["OK"]))
+            let first = KeySettings(keys: keys, model: ScriptedLanguageModel(answers: ["OK"]))
             first.draft = testKey
             first.test()
             spinRunLoop(until: { first.status != .testing })
             expectEqual(first.status, .works)
             try keys.remove()           // by hand, or by another window
-            let again = AnthropicKeySettings(keys: keys, model: ScriptedLanguageModel())
+            let again = KeySettings(keys: keys, model: ScriptedLanguageModel())
             expectEqual(again.status, .idle)
             expectEqual(again.statusText, nil)
             expectEqual(again.draft, "")
@@ -300,7 +302,7 @@ import TestKit
     },
 ])
 
-extension AnthropicKeySettings {
+extension KeySettings {
     /// Turns the run loop a few times, for a test that may have started.
     func settleTest() {
         for _ in 0..<5 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }

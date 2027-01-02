@@ -92,7 +92,7 @@ enum ConstraintCommands {
                 do throws(QueryTranslationError) {
                     query = try await translator.translate(says, about: .accepting(holder: holder)).query
                 } catch {
-                    return InterpretationStatus(error).map { .failed($0.words) } ?? .done
+                    return InterpretationStatus(error)?.answer ?? .done
                 }
             }
             // Stopped, or the file closed, while the model answered: nothing to write.

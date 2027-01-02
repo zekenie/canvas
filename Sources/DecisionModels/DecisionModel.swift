@@ -111,8 +111,8 @@ public struct DecisionModelError: Error, Equatable, Sendable {
     public enum Failure: Equatable, Sendable {
         /// No API key is saved (Settings…).
         case noKey
-        /// Not signed in to the service a language model is asked through (Settings…): no way chosen,
-        /// no key saved, or Claude Code missing, signed out or refused.
+        /// Not signed in to what a language model is asked through (Settings…): Claude Code missing,
+        /// signed out or refused.
         case notSignedIn
         /// The key was refused: wrong, revoked or disabled.
         case unauthorized
@@ -138,7 +138,7 @@ public struct DecisionModelError: Error, Equatable, Sendable {
     }
 
     public var failure: Failure
-    /// Whose model it is, as a person knows it: "TypeSafe", "Anthropic".
+    /// Whose model it is, as a person knows it: "TypeSafe".
     public var provider: String
 
     public init(_ failure: Failure, provider: String) {
@@ -149,6 +149,7 @@ public struct DecisionModelError: Error, Equatable, Sendable {
     /// The same failure a language model had, said as `provider`'s.
     public init(_ error: LanguageModelError, of provider: String) {
         let failure: Failure = switch error {
+        case .noKey: .noKey
         case .notSignedIn: .notSignedIn
         case .unauthorized: .unauthorized
         case .rateLimited: .rateLimited

@@ -77,18 +77,18 @@ let referenceRule = "The query is stored and run later."
     },
     test("each failure, by reason and message") {
         let cases: [(Result<ModelResponse, LanguageModelError>, QueryTranslationError, reason: String, message: String)] = [
-            (.failure(.notSignedIn), .model(.notSignedIn, timedOut: false), "not_signed_in", "Not signed in"),
+            (.failure(.noKey), .model(.noKey, timedOut: false), "not_signed_in", "Needs an API key"),
             (.failure(.unauthorized), .model(.unauthorized, timedOut: false), "key_rejected", "API key rejected"),
             (.failure(.rateLimited), .model(.rateLimited, timedOut: false), "model_failed", "Rate limited"),
             (.failure(.cancelled), .cancelled, "cancelled", "The command was cancelled."),
-            (.success(ModelResponse(text: "chore", stopReason: .refusal)), .declined, "declined", "Claude declined"),
+            (.success(ModelResponse(text: "chore", stopReason: .refusal)), .declined, "declined", "Model declined"),
             (.success(ModelResponse(text: "UNANSWERABLE: where shapes sit")), .unanswerable("where shapes sit"), "unanswerable",
              "A query can't ask that: where shapes sit."),
             (.success(ModelResponse(text: "UNANSWERABLE: canvas calculate 'count({note})'")), .unanswerable("canvas calculate 'count({note})'"), "unanswerable",
              "A query can't ask that: canvas calculate 'count({note})'"),
             (.success(ModelResponse(text: "UNANSWERABLE")), .unanswerable(""), "unanswerable", "A query can't ask that."),
             (.success(ModelResponse(text: "chore", stopReason: .maxTokens)), .unusable("its answer was cut off.", query: "chore", refusal: nil),
-             "unusable_answer", "Claude's query didn't work: its answer was cut off."),
+             "unusable_answer", "The model's query didn't work: its answer was cut off."),
         ]
         for (answer, error, reason, message) in cases {
             let failure = try translationFailure(answer)

@@ -64,7 +64,7 @@ struct FormulaWordsFacts: Equatable, Sendable {
     /// The request: the system prompt and the message, asked in `style` (the model, and how).
     func request(system: String, style: AskStyle) -> ModelRequest {
         ModelRequest(system: system, messages: [.user(message)], maxTokens: style.maxTokens, temperature: style.temperature,
-                     model: style.model, effort: style.effort, fallbacks: style.fallbacks)
+                     model: style.model, effort: style.effort)
     }
 
     /// The second try: the request, what the model wrote, and what was wrong with it.

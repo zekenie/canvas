@@ -368,7 +368,7 @@ public final class Interpretations {
     /// A key was saved or removed in Settings: the words that failed for want of one try again.
     private func keyDidChange() {
         let waiting = entries.compactMap { key, entry -> InterpretationKey? in
-            if case .failed(let status) = entry.stage, status == .notSignedIn || status == .keyRejected { return key }
+            if case .failed(let status) = entry.stage, status == .noKey || status == .keyRejected { return key }
             return nil
         }
         for key in waiting { retry(at: key) }

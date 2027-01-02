@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Evals for a note's fields filled from its words (FieldFill): does the model set what the words say, and only that?
 The request is put together as the app puts it: the system prompt, max_tokens, the model and its effort out of
-Sources/Types/Sync/FillPrompts.swift (`system`, `maxTokens`, `model`, `effort`), the user message as
+Sources/Types/Sync/FillPrompts.swift (`system`, `maxTokens`, `effort`), the user message as
 `FillPrompts.request` lays it out, and the answer read and written as `FillPrompts.parse` and `FieldFill.apply` do
 (a member no field names passed over, a group set member by member, a list whole, null taking a value away, empties
 not kept), so there's one copy of the prompt.
@@ -24,7 +24,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from evalkit import SOURCES, Fatal, block, call, literal, load_key, number_setting, read_swift, text_setting, unwrap  # noqa: E402
+from evalkit import SOURCES, Fatal, block, call, literal, load_key, number_setting, read_swift, small_model, text_setting, unwrap  # noqa: E402
 from fill_cases import ABSENT, CASES, TODAY  # noqa: E402
 from gen_cases import fmt  # noqa: E402
 
@@ -34,7 +34,7 @@ NO_CHANGE = "NO_CHANGE"
 
 def swift_settings():
     src = read_swift(SWIFT)
-    return {"system": literal(src, "system", SWIFT), "model": text_setting(src, "model", SWIFT),
+    return {"system": literal(src, "system", SWIFT), "model": small_model(),
             "effort": text_setting(src, "effort", SWIFT), "max_tokens": int(number_setting(src, "maxTokens", SWIFT))}
 
 

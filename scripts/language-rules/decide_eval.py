@@ -20,6 +20,8 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SWIFT = os.path.join(ROOT, "Sources/DecisionModels/LanguageDecisionModel.swift")
+# The small model where Claude is asked, as the app has it.
+ANTHROPIC = os.path.join(ROOT, "Sources/LanguageModels/AnthropicModel.swift")
 FLAG, HOLD = 0.7, 0.3   # DecisionCutoffs.standard
 
 
@@ -193,7 +195,7 @@ def main():
     a = a.parse_args()
     source = open(SWIFT).read()
     system = swift_string(source, "system")
-    model = swift_setting(source, "haiku55")
+    model = swift_setting(open(ANTHROPIC).read(), "small")
     effort = swift_setting(source, "effort")
     reqs = requests_of(a.run)
     if a.limit:

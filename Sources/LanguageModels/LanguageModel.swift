@@ -2,8 +2,9 @@ import Foundation
 
 // A language model, as the app's plugins see it: a request (a system prompt and a conversation) in,
 // a response (text) out, or an error with a short message a person can read. Nothing here knows
-// which model answers, or what a plugin asks it for; `SignedInModel` is the app's (Claude with an
-// API key, `AnthropicModel`, or through the person's Claude Code, `ClaudeCodeModel`), and
+// which model answers, whose it is, or what a plugin asks it for. A request says the small model, or
+// one by name (`ModelChoice`); `AppModel` is the app's, which asks the small one of the service the
+// person connected (`ConnectedModel`) and a named one of Claude (`SignedInModel`), and
 // `ScriptedLanguageModel` answers tests.
 
 /// One turn of a conversation: what the user said, or what the model answered.
@@ -27,6 +28,21 @@ public struct ModelMessage: Equatable, Sendable {
     public static func assistant(_ text: String) -> ModelMessage { ModelMessage(role: .assistant, text: text) }
 }
 
+/// Which model a request asks.
+public enum ModelChoice: Hashable, Sendable {
+    /// The app's small model, whichever that is: the service the person connected says (Settings, `ConnectedModel`).
+    /// What a feature asks for, so that none of them names a model or whose it is.
+    case small
+    /// One model by its id, which a person chose (a prompt's) or an evaluation compares: Claude's in the app.
+    case named(String)
+
+    /// The id, of a named one.
+    public var id: String? {
+        guard case let .named(id) = self else { return nil }
+        return id
+    }
+}
+
 /// What to ask a model.
 public struct ModelRequest: Equatable, Sendable {
     /// The instructions the conversation runs under: the task, its rules, the answer's format.
@@ -40,24 +56,18 @@ public struct ModelRequest: Equatable, Sendable {
     public var temperature: Double?
     /// Text that ends the answer where the model writes it (it isn't included).
     public var stopSequences: [String]
-    /// Which model answers, by its id (`claude-sonnet-5-5`); nil for the one the editor's model is
-    /// (`AnthropicModel.model`). For a plugin whose task one model does better than the app's.
-    public var model: String?
-    /// How much the model spends on its answer, thinking included (`low`, `medium`, `high`,
-    /// `xhigh`, `max`); nil for its default. Only for a model that takes it: Haiku 4.5 refuses a
-    /// request that says one.
+    /// Which model answers.
+    public var model: ModelChoice
+    /// How hard the model should think (`low`, `medium`, `high`, `xhigh`, `max`); nil for its default.
+    /// Whoever asks the service says it as that service does, or leaves it out of a request to a small
+    /// model that has no such setting. A named model must take it: Haiku 4.5 refuses a request that says one.
     public var effort: String?
-    /// Whether the service may answer with another model when this one declines (a refusal): nil
-    /// for never, so a refusal comes back as one. Only for a model the service falls back from
-    /// (Sonnet 5.5).
-    public var fallbacks: ModelFallbacks?
     /// What the model may read while it answers; nil for nothing, the request then being one
     /// question and one answer, with no tool.
     public var files: ModelFiles?
 
     public init(system: String? = nil, messages: [ModelMessage], maxTokens: Int = 1024, temperature: Double? = nil,
-                stopSequences: [String] = [], model: String? = nil, effort: String? = nil, fallbacks: ModelFallbacks? = nil,
-                files: ModelFiles? = nil) {
+                stopSequences: [String] = [], model: ModelChoice = .small, effort: String? = nil, files: ModelFiles? = nil) {
         self.system = system
         self.messages = messages
         self.maxTokens = maxTokens
@@ -65,17 +75,8 @@ public struct ModelRequest: Equatable, Sendable {
         self.stopSequences = stopSequences
         self.model = model
         self.effort = effort
-        self.fallbacks = fallbacks
         self.files = files
     }
-}
-
-/// Which model the service answers with when the one asked declines.
-public enum ModelFallbacks: String, Equatable, Sendable {
-    /// The one the service recommends for why it declined (Anthropic's server-side fallback, its
-    /// `"default"` form): Sonnet 5.5's cyber and frontier-LLM declines go to Sonnet 5, and the rest
-    /// still come back as refusals.
-    case `default`
 }
 
 /// Why a model stopped writing. Open-ended, as the API's list grows; compare with the constants.
@@ -117,8 +118,9 @@ public struct ModelResponse: Equatable, Sendable {
 /// done about it (a status line with Retry or Open Settings…, Settings' Test); none of them ever
 /// holds a key or a token.
 public enum LanguageModelError: Error, Equatable, Sendable {
-    /// Not signed in (Settings…): no way chosen, no key saved, or Claude Code not found, signed out
-    /// or its sign-in refused.
+    /// No service is connected to ask the small model of, or no key is saved for a named one (Settings…).
+    case noKey
+    /// Not signed in to Claude Code (Settings…): not found, signed out or its sign-in refused.
     case notSignedIn
     /// The key was refused (401): wrong, revoked or disabled.
     case unauthorized
@@ -158,6 +160,7 @@ public enum LanguageModelError: Error, Equatable, Sendable {
     /// without when it resets where `resets` says that.
     public var message: String {
         switch self {
+        case .noKey: "Needs an API key"
         case .notSignedIn: "Not signed in"
         case .unauthorized: "API key rejected"
         case .rateLimited: "Rate limited"
@@ -166,10 +169,10 @@ public enum LanguageModelError: Error, Equatable, Sendable {
             Self.firstSentence(of: resets == nil ? words : String(words.prefix { $0 != "·" && $0 != "|" })) ?? "Usage limit reached"
         case let .modelUnavailable(words): Self.firstSentence(of: words) ?? "Model not available"
         case .tooLong: "Too long"
-        case .overloaded: "Anthropic overloaded"
+        case .overloaded: "Model overloaded"
         case let .server(status, message):
-            status < 500 ? Self.firstSentence(of: message) ?? "Anthropic error \(status)" : "Anthropic error \(status)"
-        case .network: "Can’t reach Anthropic"
+            status < 500 ? Self.firstSentence(of: message) ?? "Model error \(status)" : "Model error \(status)"
+        case .network: "Can’t reach the model"
         case .timedOut: "Timed out"
         case .malformedResponse: "Unusable answer"
         case let .claudeCode(words): Self.firstSentence(of: words) ?? "Claude Code failed"
@@ -194,10 +197,13 @@ public enum LanguageModelError: Error, Equatable, Sendable {
         switch self {
         case .rateLimited, .overloaded, .network, .timedOut: true
         case let .server(status, _): status >= 500
-        case .notSignedIn, .unauthorized, .outOfCredit, .usageLimit, .modelUnavailable, .tooLong, .malformedResponse, .claudeCode,
+        case .noKey, .notSignedIn, .unauthorized, .outOfCredit, .usageLimit, .modelUnavailable, .tooLong, .malformedResponse, .claudeCode,
              .cancelled: false
         }
     }
+
+    /// Whether Settings is where it is put right: no key saved, not signed in, or the key saved refused.
+    public var needsSettings: Bool { self == .noKey || self == .notSignedIn || self == .unauthorized }
 
     /// Whether the service is only busy, so a streamed call asks again by itself: not the network's
     /// failure or a wait too long, which a call that costs money doesn't repeat unasked.
@@ -224,7 +230,7 @@ extension LanguageModelError: LocalizedError {
     public var errorDescription: String? { message }
 }
 
-/// Something that answers requests: Claude over the network in the app (`AnthropicModel`), a
+/// Something that answers requests: a service over the network in the app (`AppModel`), a
 /// scripted double in tests (`ScriptedLanguageModel`). Plugins reach the editor's through
 /// `editor.languageModel` (LanguageModelsPlugin), never by making one.
 public protocol LanguageModel: Sendable {
@@ -238,8 +244,8 @@ public protocol LanguageModel: Sendable {
     func stream(_ request: ModelRequest, events: @escaping @Sendable (ModelEvent) async -> Void)
         async throws(LanguageModelError) -> ModelResponse
 
-    /// The way a request would be asked now; nil when nothing is signed in, so it would fail with
-    /// `.notSignedIn`. Cheap: it asks no service and runs no `claude`, so a sign-in that has run
+    /// The way a request for a named model would be asked now; nil when nothing is signed in, so it would
+    /// fail with `.notSignedIn`. Cheap: it asks no service and runs no `claude`, so a sign-in that has run
     /// out is learned only from the call that fails.
     func signInMethod() async -> SignInMethod?
 

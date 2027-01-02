@@ -3,9 +3,9 @@ import Foundation
 import Observation
 
 extension Notification.Name {
-    /// Posted on the main thread when the sign-in changes in Settings: the API key saved, replaced
-    /// or removed (`AnthropicKeySettings`), the way chosen (`SignInSettings`), or Claude Code signed
-    /// in (`ClaudeCodeSettings`). What failed for want of a sign-in may go now, so a plugin that said
+    /// Posted on the main thread when what answers changes in Settings: a service or an address connected or
+    /// forgotten, or its model chosen (`ConnectionSettings`), the way prompts go chosen (`SignInSettings`), or
+    /// Claude Code signed in (`ClaudeCodeSettings`). What failed for want of it may go now, so a plugin that said
     /// so can try again by itself.
     public static let languageModelSignInDidChange = Notification.Name("LanguageModels.signInDidChange")
 }
@@ -28,18 +28,13 @@ public struct KeyService: Equatable, Sendable {
         self.console = console
         self.keyDidChange = keyDidChange
     }
-
-    /// Anthropic's: Claude, the language model.
-    public static let anthropic = KeyService(name: "Anthropic", placeholder: "sk-ant-…",
-                                             console: URL(string: "https://console.anthropic.com/settings/keys")!,
-                                             keyDidChange: .languageModelSignInDidChange)
 }
 
 /// What a Settings pane's key does, apart from its view (so tests drive it headlessly): save the key
 /// typed, remove the saved one, and test it with a tiny real call. Saving and removing post the
 /// service's `keyDidChange`. Its status speaks only of a test and of what failed: the field's prompt
-/// says whether a key is saved. One for every service with a key: Anthropic's
-/// (`AnthropicKeySettings`) and DecisionModels' TypeSafe's, each made with its own test.
+/// says whether a key is saved. One for every service a key alone connects: DecisionModels' TypeSafe and
+/// EmbeddingModels' OpenAI, each made with its own test. The language model's has more to say (`ConnectionSettings`).
 @MainActor
 @Observable
 public final class KeySettings {
@@ -167,8 +162,17 @@ public final class KeySettings {
 
     /// The status, as the line beside Test says it; nil when there's nothing to say (idle, and
     /// after a save or a removal, which the field says).
-    public var statusText: String? {
-        switch status {
+    public var statusText: String? { status.text }
+
+    /// The status's tooltip: the system's words for a failure to save or remove, else its text
+    /// (which one line may cut short).
+    public var statusHelp: String? { status.help }
+}
+
+extension KeySettings.Status {
+    /// As the line beside Test says it; nil for nothing to say.
+    public var text: String? {
+        switch self {
         case .idle, .saved, .removed: nil
         case .testing: "Testing…"
         case .works: "Works"
@@ -176,28 +180,9 @@ public final class KeySettings {
         }
     }
 
-    /// The status's tooltip: the system's words for a failure to save or remove, else its text
-    /// (which one line may cut short).
-    public var statusHelp: String? {
-        guard case let .failed(message, detail) = status else { return statusText }
+    /// Its tooltip: the system's words for a failure, if it has any, else its text.
+    public var help: String? {
+        guard case let .failed(message, detail) = self else { return text }
         return detail ?? message
-    }
-}
-
-/// The Anthropic key's settings: `KeySettings` made for Anthropic, tested with a five-token call.
-public typealias AnthropicKeySettings = KeySettings
-
-extension KeySettings {
-    /// The Anthropic key in `keys`, tested with `model` (by default, Claude Haiku reading `keys`).
-    public convenience init(keys: AnthropicKeyStore, model: (any LanguageModel)? = nil) {
-        let model = model ?? AnthropicModel(keys: keys)
-        self.init(service: .anthropic, keys: keys) {
-            do throws(LanguageModelError) {
-                _ = try await model.respond(to: AnthropicSettingsView.testRequest)
-                return nil
-            } catch {
-                return error.message
-            }
-        }
     }
 }

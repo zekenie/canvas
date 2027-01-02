@@ -4,12 +4,12 @@ import LanguageModels
 import TestKit
 
 @MainActor let languageDecisionTests = Suite("A language model's decisions", [
-    test("asks Haiku 5.5 at medium effort, once, with the state, the preface said once, and each question with its two answers") {
+    test("asks the small model at medium effort, once, with the state, the preface said once, and each question with its two answers") {
         let language = ScriptedLanguageModel(answers: [#"{"1": "Flag it", "2": "No"}"#])
         _ = try outcome(of: LanguageDecisionModel(model: language))
         expectEqual(language.requests.count, 1)
         let request = try require(language.lastRequest)
-        expectEqual(request.model, "claude-haiku-5-5")
+        expectEqual(request.model, .small)
         expectEqual(request.effort, "medium")
         expectEqual(request.temperature, nil)
         expectEqual(request.maxTokens, 2048)
@@ -27,7 +27,7 @@ import TestKit
         let model = LanguageDecisionModel(model: language)
         let first = try require(try outcome(of: model).successValue)
         expectEqual(first.yes, ["all": 1, "r0": 0.5])
-        expectEqual(first.model, "claude-haiku-5-5")
+        expectEqual(first.model, "small")
         expectEqual(try require(try outcome(of: model).successValue).yes, ["all": 0, "r0": 1])
     },
     test("an answer in other words is left out: asked whether it fails, a bare yes isn't read as either") {
@@ -44,18 +44,18 @@ import TestKit
         expectEqual(try require(try outcome(of: model).successValue).yes, ["all": 1])
         expectEqual(try require(try outcome(of: model).successValue).yes, ["all": 1, "r0": 1], "a brace in words after the object")
     },
-    test("an answer with no object is unusable; the language model's failures are said as Anthropic's") {
+    test("an answer with no object is unusable; the language model's failures are said as a model's") {
         let language = ScriptedLanguageModel(answers: ["I can't tell."])
-        language.queue(.notSignedIn)
+        language.queue(.noKey)
         language.queue(.network("offline"))
         language.queue(.unauthorized)
         let model = LanguageDecisionModel(model: language)
         expectEqual(try require(try outcome(of: model).failureValue).message, "Unusable answer")
         let noKey = try require(try outcome(of: model).failureValue)
-        expectEqual(noKey.message, "Not signed in")
+        expectEqual(noKey.message, "No Model key")
         expect(noKey.needsKey)
-        expectEqual(try require(try outcome(of: model).failureValue).message, "Can’t reach Anthropic")
-        expectEqual(try require(try outcome(of: model).failureValue).message, "Anthropic key rejected")
+        expectEqual(try require(try outcome(of: model).failureValue).message, "Can’t reach Model")
+        expectEqual(try require(try outcome(of: model).failureValue).message, "Model key rejected")
     },
     test("what it spent is the language model's") {
         let language = ScriptedLanguageModel()

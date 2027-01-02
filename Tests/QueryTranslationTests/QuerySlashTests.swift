@@ -111,8 +111,10 @@ import Topology
         rig.editor.selectedShapeIDs = [rig.pantry, rig.cellar]
         expectEqual(try rig.ask("the attic", on: .selection([rig.pantry, rig.cellar])), .failed("No matches"))
         expectEqual(rig.editor.selectedShapeIDs, [rig.pantry, rig.cellar])
-        model.queue(.notSignedIn)
-        expectEqual(try rig.ask("the attic", on: rig.everything), .failed("Not signed in"))
+        model.queue(.noKey)
+        expectEqual(try rig.ask("the attic", on: rig.everything), .failed("Needs an API key", remedy: SlashRemedy("Set up…", symbol: "key", mended: .languageModelSignInDidChange) {}))
+        model.queue(.rateLimited)
+        expectEqual(try rig.ask("the attic", on: rig.everything), .failed("Rate limited"), "nothing in Settings to put right")
         model.queue(#""Garage""#)
         model.queue(#""Garage""#)
         expectEqual(try rig.ask("the garage", on: rig.everything), .failed("No shape is called Garage"), "a title nothing has, named")

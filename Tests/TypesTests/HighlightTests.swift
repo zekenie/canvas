@@ -174,10 +174,9 @@ final class RedrawCounter: CanvasEditorDelegate {
     },
     test("the request asks Haiku 5.5 at medium effort, its temperature its own and no fallback, told of a schema by its guide, the words and the schema in their blocks") {
         let request = ProseMapPrompt.request(SchemaTarget.self, prose: " a pet \n", target: "{}")
-        expectEqual(request.model, "claude-haiku-5-5")
+        expectEqual(request.model, .small)
         expectEqual(request.effort, "medium")
         expectEqual(request.temperature, nil)
-        expectEqual(request.fallbacks, nil)
         expectEqual(request.maxTokens, 2048)
         let system = try require(request.system)
         expect(system.hasPrefix("A user writes in a few plain words what their schema says."), system)
@@ -263,7 +262,7 @@ final class RedrawCounter: CanvasEditorDelegate {
     },
     test("a pair that failed, or whose answer can't be read, isn't asked about again, but once a key is saved in Settings") {
         let b = try HighlightBench()
-        b.answer = .failure(.notSignedIn)
+        b.answer = .failure(.noKey)
         let id = b.add(jiraSchema, words: jiraPrompt)
         b.frame()
         b.settle()

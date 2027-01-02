@@ -18,7 +18,7 @@ extension AnthropicModel {
     public func stream(_ request: ModelRequest, events: @escaping @Sendable (ModelEvent) async -> Void)
         async throws(LanguageModelError) -> ModelResponse {
         if Task.isCancelled { throw .cancelled }
-        guard let key = keys.read() else { throw .notSignedIn }
+        guard let key = keys.read() else { throw .noKey }
         let files = request.files.flatMap { $0.files.isEmpty ? nil : $0 }
         var messages = Self.messages(of: request)
         var answer = StreamedAnswer()
@@ -97,15 +97,15 @@ extension AnthropicModel {
         }
     }
 
+    /// No fallback (`fallsBack`): what streams is a prompt's run on the model the person chose, which another's answer must not pass for.
     func streamRequest(for request: ModelRequest, messages: [JSON], noMoreReads: Bool, key: String) -> URLRequest {
-        let model = request.model ?? model
+        let model = request.model.id ?? model
         var body: [String: JSON] = ["model": .string(model), "max_tokens": .number(Double(request.maxTokens)), "stream": true,
                                     "messages": .array(messages)]
         if let system = request.system, !system.isEmpty { body["system"] = .string(system) }
         if let temperature = request.temperature { body["temperature"] = .number(temperature) }
         if !request.stopSequences.isEmpty { body["stop_sequences"] = .array(request.stopSequences.map(JSON.string)) }
         if let effort = request.effort { body["output_config"] = ["effort": .string(effort)] }
-        if let fallbacks = request.fallbacks { body["fallbacks"] = .string(fallbacks.rawValue) }
         if ModelCatalog.thinksOnlyWhenAsked(model) { body["thinking"] = ["type": "adaptive"] }
         let hasFiles = request.files?.files.isEmpty == false
         if hasFiles || request.messages.contains(where: { !$0.reads.isEmpty }) {
@@ -114,7 +114,7 @@ extension AnthropicModel {
             // The tool stays named, as the history uses it, and may not be called again.
             if noMoreReads || !hasFiles { body["tool_choice"] = ["type": "none"] }
         }
-        var urlRequest = urlRequest(to: Self.endpoint, key: key, timeout: idleTimeout, fallbacks: request.fallbacks)
+        var urlRequest = urlRequest(to: Self.endpoint, key: key, timeout: idleTimeout)
         urlRequest.httpMethod = "POST"
         urlRequest.setValue("application/json", forHTTPHeaderField: "content-type")
         let encoder = JSONEncoder()

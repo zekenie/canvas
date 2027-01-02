@@ -105,7 +105,7 @@ extension InterpretationStatus.Action {
     @MainActor public func button(retry: @escaping @MainActor () -> Void) -> DetailStatusAction {
         switch self {
         case .retry: DetailStatusAction(InterpretationWords.retry, perform: retry)
-        case .openSettings: DetailStatusAction(InterpretationWords.openSettings) { _ = AnthropicSettingsView.showSettings() }
+        case .openSettings: DetailStatusAction(InterpretationWords.openSettings) { _ = ModelSettingsView.showSettings() }
         }
     }
 }

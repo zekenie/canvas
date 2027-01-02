@@ -62,7 +62,7 @@ private func hostPane(keys: OpenAIKeyStore, model: ScriptedEmbeddingModel) -> (N
             }
         }
     },
-    test("the pane hosts at Anthropic's width with one secure field, and takes the keyboard as it appears") {
+    test("the pane hosts at the AI pane's width with one secure field, and takes the keyboard as it appears") {
         try withTemporaryStore { keys in
             let (window, hosting) = hostPane(keys: keys, model: ScriptedEmbeddingModel.hashing())
             defer { window.close() }
@@ -75,7 +75,7 @@ private func hostPane(keys: OpenAIKeyStore, model: ScriptedEmbeddingModel) -> (N
             window.settle()
             window.pressReturn()
             window.spin(until: { keys.read() == testKey })
-            expectEqual(OpenAISettingsView.pane, "OpenAI")
+            expectEqual(OpenAISettingsView.pane, "Measuring links")
         }
     },
 ])

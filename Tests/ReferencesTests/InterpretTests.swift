@@ -199,14 +199,14 @@ import Topology
 
     test("no key, and unanswerable: the status line says so, with Open Settings… or Retry; the pill says failed") {
         let model = ScriptedLanguageModel()
-        model.queue(.notSignedIn)
+        model.queue(.noKey)
         let h = try interpretHarness(model)
         let field = try typeAndRest(h, model)
         defer { field.close() }
         spin({ if case .failed? = h.status(field.id) { true } else { false } }())
-        expectEqual(h.status(field.id), .failed(.notSignedIn))
-        expectEqual(try content(h, field.id).status, ReferenceStatusLine(text: "Not signed in", isWarning: true, isBusy: false, action: .openSettings))
-        expectEqual(h.state(of: field.id), .failed(text: "blocked work", .notSignedIn))
+        expectEqual(h.status(field.id), .failed(.noKey))
+        expectEqual(try content(h, field.id).status, ReferenceStatusLine(text: "Needs an API key", isWarning: true, isBusy: false, action: .openSettings))
+        expectEqual(h.state(of: field.id), .failed(text: "blocked work", .noKey))
         expectEqual(try header(h, field.id).subtitle, nil)
 
         let other = ScriptedLanguageModel(answers: ["UNANSWERABLE: where shapes sit"])
@@ -218,7 +218,7 @@ import Topology
 
         let failures: [(LanguageModelError, String, ReferenceStatusLine.Action)] = [
             (.unauthorized, "Key rejected", .openSettings), (.rateLimited, "Rate limited", .retry), (.timedOut, "Timed out", .retry),
-            (.network("offline"), "Can’t reach Anthropic", .retry),
+            (.network("offline"), "Can’t reach the model", .retry),
         ]
         for (error, text, action) in failures {
             let scripted = ScriptedLanguageModel()
@@ -396,12 +396,12 @@ import Topology
 
     test("a sign-in in Settings asks again the words that failed for want of one") {
         let model = ScriptedLanguageModel()
-        model.queue(.notSignedIn)
+        model.queue(.noKey)
         model.queue("box")
         let h = try interpretHarness(model)
         let id = h.addReference(words: "blocked work")
         try require(h.editor.references).interpret(id)
-        spin({ if case .failed(.notSignedIn)? = h.status(id) { true } else { false } }())
+        spin({ if case .failed(.noKey)? = h.status(id) { true } else { false } }())
         NotificationCenter.default.post(name: .languageModelSignInDidChange, object: nil)
         spin(h.reference(id)?.query != nil)
         expectEqual(h.reference(id)?.query, "box")

@@ -267,7 +267,7 @@ private let listingAnswers: [String: [String: Double]] = [
         let ids = try listings(stage)
         let listing = try require(ids["Listing"])
         try stage.chip(listing, query: nil)
-        stage.translating(.failure(.notSignedIn))
+        stage.translating(.failure(.noKey))
         stage.editor.ruleChips?.interpret(others, type: listing)
         stage.spin(0.2)
         return .image(try stage.panelPicture(of: listing, tab: .of(RulesTab.self), size: CGSize(width: 320, height: 460)))

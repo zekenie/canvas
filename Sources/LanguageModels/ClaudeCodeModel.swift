@@ -6,12 +6,12 @@ import Programs
 /// session kept, in an empty directory, its system prompt the request's, the conversation on its
 /// standard input, and the answer read from its JSON; at most four at once (`ModelTurns.shared`),
 /// each stopped when the task asking is cancelled or its time is up. Its usage is the person's
-/// Claude plan's. What `claude -p` has no way to say is left out: a request's `temperature`,
-/// `stopSequences` and `fallbacks`, which no shipped request sets. `stream` is a run of its own
+/// Claude plan's. What `claude -p` has no way to say is left out: a request's `temperature`
+/// and `stopSequences`, which no shipped request sets. `stream` is a run of its own
 /// kind, its lines read as they come, with the request's files in a folder of its own to read
 /// (ClaudeCodeStream).
 public struct ClaudeCodeModel: LanguageModel {
-    /// The model that answers a request that names none: the app's (`AnthropicModel.haiku`).
+    /// The model that answers a request that names none (`AnthropicModel.small`).
     public let model: String
     public let claudeCode: ClaudeCode
     /// Seconds to wait for an answer, at the least, as `AnthropicModel.timeout`: a request that may
@@ -25,7 +25,7 @@ public struct ClaudeCodeModel: LanguageModel {
 
     /// `runTimeout` and `idleTimeout` are a streamed run's (`stream`), which a person watches and
     /// may stop: half an hour in all, five minutes without a line.
-    public init(model: String = AnthropicModel.haiku, claudeCode: ClaudeCode = .standard, timeout: TimeInterval = 60,
+    public init(model: String = AnthropicModel.small, claudeCode: ClaudeCode = .standard, timeout: TimeInterval = 60,
                 runTimeout: TimeInterval = 1_800, idleTimeout: TimeInterval = 300) {
         self.init(model: model, claudeCode: claudeCode, timeout: timeout, turns: .shared, runTimeout: runTimeout, idleTimeout: idleTimeout)
     }
@@ -84,7 +84,7 @@ public struct ClaudeCodeModel: LanguageModel {
     /// account's connectors included), no skills or commands (signed in, Claude Code copies the
     /// account's skills into its folder), and no session kept.
     func arguments(for request: ModelRequest) -> [String] {
-        var arguments = ["-p", "--output-format", "json", "--model", request.model ?? model, "--tools", "",
+        var arguments = ["-p", "--output-format", "json", "--model", request.model.id ?? model, "--tools", "",
                          "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"]
         if let system = request.system, !system.isEmpty { arguments += ["--system-prompt", system] }
         if let effort = request.effort { arguments += ["--effort", effort] }

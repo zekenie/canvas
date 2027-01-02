@@ -657,7 +657,7 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
   The caller says what it `accepts`: `.yesNo`, where anything else is a slip, or `.several`, where one value or a list is taken as it is
   and the model is told so after what it fills (`FormulaWordsFacts.takesSeveral`).
   `isAvailable` says whether a prompt, a model and an engine are there; the line that asks isn't shown without them.
-- **The model** is the one `--ask` asks, with its settings: the translator's `style` (`AskStyle.shipped`, Haiku 5.5, unless a list passes another),
+- **The model** is the one `--ask` asks, with its settings: the translator's `style` (`AskStyle.shipped`, the small model, unless a list passes another),
   read at the question.
   The system prompt is `Shipped/ask-formula.txt`, read by `FormulaWordsPlugin()` (a test that asks passes its own: `init(prompt:)`;
   where there is no shipped text the service asks nothing).
@@ -700,7 +700,7 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
   or comes to what can't go there; never for what a shape's own value is to blame for.
   The second is given as it is, a slip and all.
   A refusal, a cut-off or empty answer and the model's failures are `FormulaWordsProblem`s, whose `words` are the app's one set (`InterpretationStatus`:
-  Not signed in, Key rejected, Rate limited, Timed out…; `No formula for these words` for a refusal and for `CANNOT`) and whose `action` is Open Settings or
+  Needs an API key, Key rejected, Rate limited, Timed out…; `No formula for these words` for a refusal and for `CANNOT`) and whose `action` is Open Settings or
   Retry.
   Cancelling the task asking takes the question back (`cancelled`, which says nothing), and so does a file closed with one out,
   before the model is asked or while it is: the editor is held weakly, and not across an await.

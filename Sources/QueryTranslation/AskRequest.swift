@@ -8,52 +8,43 @@ import QueryLanguage
 /// command's bounds: how many titles and selected shapes the request names, how long the whole
 /// command may take, and until when a refused query is sent back for a second try.
 public struct AskStyle: Sendable, Equatable {
-    /// The model, by its id; nil for the editor's own (`editor.languageModel`'s, Claude Haiku 4.5).
-    public var model: String?
+    /// The model: the small one, but for an evaluation that compares it with another.
+    public var model: ModelChoice
     /// Nil sends none: the model's default.
     public var temperature: Double?
     public var maxTokens: Int
-    /// How much the model spends on its answer, thinking included; nil for none said (Haiku 4.5
-    /// refuses a request that says one).
+    /// How hard the model thinks; nil for none said (Haiku 4.5 refuses a request that says one).
     public var effort: String?
-    /// Whether the service may answer with another model when this one declines; nil for never.
-    public var fallbacks: ModelFallbacks?
 
-    public init(model: String? = nil, temperature: Double? = nil, maxTokens: Int, effort: String? = nil, fallbacks: ModelFallbacks? = nil) {
+    public init(model: ModelChoice = .small, temperature: Double? = nil, maxTokens: Int, effort: String? = nil) {
         self.model = model
         self.temperature = temperature
         self.maxTokens = maxTokens
         self.effort = effort
-        self.fallbacks = fallbacks
     }
 
-    /// The editor's model, Claude Haiku 4.5: its most predictable answers, and room for a query.
-    public static let haiku = AskStyle(temperature: 0, maxTokens: 400)
-    /// Claude Sonnet 5.5: no temperature (it refuses any but its default), room to think (it
-    /// thinks adaptively when not told otherwise), a little effort, and the service's fallback on
-    /// a decline (a cyber or frontier-LLM one is answered by Sonnet 5; any other still comes back
-    /// a refusal, `declined`).
-    public static let sonnet = AskStyle(model: "claude-sonnet-5-5", maxTokens: 2_048, effort: "low", fallbacks: .default)
-    /// Claude Haiku 5.5: no temperature (it refuses any but its default), twice the room Sonnet 5.5 gets
-    /// (its thinking is in it, and a question that crosses two relationships ran past 2,048 tokens and was
-    /// cut off), `high` effort (it thinks, and at `low` it missed the bar), and no fallbacks (the service
-    /// has none for it: a decline stays one).
-    public static let haiku55 = AskStyle(model: "claude-haiku-5-5", maxTokens: 4_096, effort: "high")
-    /// What ships: the model the evaluations picked, the cheaper that clears the bar. Round 4
+    /// Claude Haiku 4.5, for an evaluation: its most predictable answers, and room for a query.
+    public static let haiku = AskStyle(model: .named("claude-haiku-4-5"), temperature: 0, maxTokens: 400)
+    /// Claude Sonnet 5.5, for an evaluation: no temperature (it refuses any but its default), room to think (it
+    /// thinks adaptively when not told otherwise), and a little effort.
+    public static let sonnet = AskStyle(model: .named("claude-sonnet-5-5"), maxTokens: 2_048, effort: "low")
+    /// What ships: the small model, with no temperature (the models asked take none but their default), twice
+    /// the room Sonnet 5.5 gets (its thinking is in it, and a question that crosses two relationships ran past
+    /// 2,048 tokens and was cut off), and `high` effort (at `low` Claude's missed the bar). Claude's small
+    /// model is the one the evaluations picked, the cheaper that clears the bar. Round 4
     /// (`scripts/query-prompts/README.md`, ten rounds of 192 runs each) put Haiku 5.5 at 1,907 of
     /// 1,920 after repair (99.3%), nine of ten rounds clearing the bar, against Sonnet 5.5's 1,920 of
     /// 1,920, a question some 18 times cheaper. Haiku 4.5 misses it ("state" at 80%: it read "links
     /// to" as mentions too), and so did Haiku 5.5 at `low` effort (91%); `medium` met it by a run (96%).
-    /// Every request names it; the editor's own model stays Haiku 4.5, which answers only a request that names none.
-    public static let shipped = haiku55
+    public static let shipped = AskStyle(maxTokens: 4_096, effort: "high")
 
-    /// The style for a model named by its id (an evaluation's `QUERY_MODEL`): Sonnet 5.5's or Haiku
-    /// 5.5's for its id, else the editor's model's settings with that model (none: the editor's own).
-    public static func named(_ model: String?) -> AskStyle {
-        if model == sonnet.model { return sonnet }
-        if model == haiku55.model { return haiku55 }
+    /// The style for a model named by its id (an evaluation's `QUERY_MODEL`): what ships for Claude's small
+    /// model, Sonnet 5.5's own, else Haiku 4.5's settings with that model.
+    public static func named(_ model: String) -> AskStyle {
+        if model == AnthropicModel.small { return shipped }
+        if model == sonnet.model.id { return sonnet }
         var style = haiku
-        style.model = model.flatMap { $0.isEmpty ? nil : $0 }
+        style.model = .named(model)
         return style
     }
 
@@ -96,7 +87,7 @@ public enum AskRequest {
             block(.titles, listed(titles)),
         ] + facts.filter { Tag(rawValue: $0.tag) == nil }.map { block($0.tag, $0.text) }).compactMap { $0 }.joined(separator: "\n\n")
         return ModelRequest(system: system, messages: [.user(message)], maxTokens: style.maxTokens, temperature: style.temperature,
-                            model: style.model, effort: style.effort, fallbacks: style.fallbacks)
+                            model: style.model, effort: style.effort)
     }
 
     /// The second try: the request, the model's first answer as it wrote it, and `error`.

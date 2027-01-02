@@ -154,7 +154,7 @@ struct TypeSyncLine: View {
         let id = id
         switch remedy {
         case .retry: return [DetailStatusAction(TypePanelText.retry) { [weak sync] in sync?.retry(id) }]
-        case .signIn: return [DetailStatusAction(TypePanelText.openSettings) { AnthropicSettingsView.showSettings() }]
+        case .signIn: return [DetailStatusAction(TypePanelText.openSettings) { ModelSettingsView.showSettings() }]
         case .editByHand: return []
         }
     }

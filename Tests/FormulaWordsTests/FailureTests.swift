@@ -119,9 +119,9 @@ import Topology
 @MainActor let failureTests = Suite("When there is no formula", [
     test("each failure of the model says itself in the app's words, and what can be done about it") {
         let cases: [(LanguageModelError, String, InterpretationStatus.Action?)] = [
-            (.notSignedIn, "Not signed in", .openSettings), (.unauthorized, "Key rejected", .openSettings), (.rateLimited, "Rate limited", .retry),
-            (.overloaded, "Anthropic overloaded", .retry), (.network("offline"), "Can’t reach Anthropic", .retry), (.timedOut, "Timed out", .retry),
-            (.server(status: 503, message: ""), "Anthropic error 503", .retry), (.malformedResponse, "Unusable answer", .retry),
+            (.noKey, "Needs an API key", .openSettings), (.unauthorized, "Key rejected", .openSettings), (.rateLimited, "Rate limited", .retry),
+            (.overloaded, "Model overloaded", .retry), (.network("offline"), "Can’t reach the model", .retry), (.timedOut, "Timed out", .retry),
+            (.server(status: 503, message: ""), "Model error 503", .retry), (.malformedResponse, "Unusable answer", .retry),
         ]
         for (error, words, action) in cases {
             let model = ScriptedLanguageModel()

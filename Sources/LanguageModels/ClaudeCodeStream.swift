@@ -80,7 +80,7 @@ extension ClaudeCodeModel {
     /// other, shut inside the folder it runs in, for one turn more than there may be reads.
     func streamArguments(for request: ModelRequest, system: URL) -> [String] {
         var arguments = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--model",
-                         request.model ?? model, "--system-prompt-file", system.path, "--strict-mcp-config", "--disable-slash-commands",
+                         request.model.id ?? model, "--system-prompt-file", system.path, "--strict-mcp-config", "--disable-slash-commands",
                          "--no-session-persistence"]
         if let files = request.files, !files.files.isEmpty {
             arguments += ["--restricted", "--permission-mode", "dontAsk", "--tools", "Read", "--max-turns", String(files.maxReads + 2)]

@@ -47,17 +47,18 @@ In the guide, `docs/plugin-system.md`: [Decision models](../plugin-system.md#dec
   so it is an `OutwardPlugin` ([build](build.md), What ships): anything but the app and its extension hands over `DecisionModelsPlugin(model:memory:)` of its
   own, its memory in memory only unless given one with a file.
   It lists right after LanguageModels.
-  It gives the key's Settings pane (`registrar.settingsPane("TypeSafe")`, `TypeSafeSettingsView.pane`) only when its model is a `JevModel`,
+  It gives the key's Settings pane (`registrar.settingsPane("Rule checking", isOptional: true)`, `TypeSafeSettingsView.pane`) only when its model is a
+  `JevModel`,
   over that model's keys, so a registry with any other model has no TypeSafe pane and never points at the key's file.
 - **The pane** is the language models' `KeySettingsView` over `KeySettings` made for `KeyService.typeSafe` (`TypeSafeKeySettings(keys:model:)`,
   a typealias and an init: "TypeSafe API key", its prompt "Saved" or "Not saved", "Get a key" to typesafe.ai),
-  so it is the Claude pane's key rows (`KeyRows`) in a pane of its own: Save, Remove, and Test,
+  headed "Rule checking", in the rows every key alone has (`KeyRows`): Save, Remove, and Test,
   which asks `TypeSafeSettingsView.testRequest` (one question) of the model with the saved key;
   Save and Remove post `Notification.Name.decisionModelKeyDidChange` (never the language model's), so what failed for want of a key can ask again by itself.
-  Under the Claude pane, its field doesn't take the keyboard as the window opens (the window's first pane does: `settingsPaneTakesFocus`,
-  [host slots](host-slots.md)), and Tab goes down to it (and on to [OpenAI's](embedding-models.md), the third).
-  `TypeSafeSettingsView.showSettings()` opens Settings with the action the Claude pane's sends.
-- **A language model, asked in words** (`LanguageDecisionModel(model:modelID:effort:maxTokens:)`, Haiku 5.5, effort `medium`, 2,048 tokens):
+  It is folded away under Optional, as the app does without it ([host slots](host-slots.md)); opened, Tab goes down to its field from the AI pane's,
+  and on to [OpenAI's](embedding-models.md).
+  `TypeSafeSettingsView.showSettings()` opens Settings with the action the AI pane's sends.
+- **A language model, asked in words** (`LanguageDecisionModel(model:choice:effort:maxTokens:)`, the small model, effort `medium`, 2,048 tokens):
   its `system` prompt and one user message (`message(for:)`: the state as `prettyText` in `<state>`, the preface, then the questions numbered in `<questions>`,
   each followed by `Answer "<yes>" or "<no>".`, then the answer's form), read from the last JSON object in its answer: a question's yes words 1, its no words 0,
   "unsure" 0.5, without case, the space around them or a closing period; other words leave it out, no object is an unusable answer.

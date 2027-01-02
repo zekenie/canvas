@@ -187,7 +187,7 @@ public final class PromptRunner {
 
     private func saySignedOut(_ prompt: ShapeID) {
         board?.say(CardNotice(ThreadStyle.notSignedIn, tone: .red, choices: [.init(ThreadStyle.notSignedInID, ThreadStyle.settings)]), of: prompt) { _ in
-            AnthropicSettingsView.showSettings()
+            ModelSettingsView.showSettings()
         }
     }
 

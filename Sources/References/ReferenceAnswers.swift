@@ -38,11 +38,11 @@ public enum ReferenceStatus: Equatable, Sendable {
 public enum ReferenceFailure: Equatable, Sendable {
     /// The query ran past the engine's deadline.
     case tooSlow
-    /// Not signed in to Claude, or the sign-in was refused: Settings is where that's mended.
-    case notSignedIn
+    /// No model connected to ask, or its key was refused: Settings is where that’s mended.
+    case noKey
     case keyRejected
     /// The model failed in a way asking again may mend, in its own words ("Rate limited", "Can’t
-    /// reach Anthropic", "Timed out").
+    /// reach the model", "Timed out").
     case model(String)
     /// The model declined, or said no query can ask that.
     case noQuery
@@ -56,7 +56,7 @@ public enum ReferenceFailure: Equatable, Sendable {
     @MainActor public var message: String {
         switch self {
         case .tooSlow: ReferenceStyle.tooSlow
-        case .notSignedIn: InterpretationWords.notSignedIn
+        case .noKey: InterpretationWords.noKey
         case .keyRejected: InterpretationWords.keyRejected
         case .model(let message): message
         case .noQuery: InterpretationWords.noQuery
@@ -66,7 +66,7 @@ public enum ReferenceFailure: Equatable, Sendable {
     }
 
     /// What a person can do about it: Settings where a key is missing, else ask again.
-    public var action: ReferenceStatusLine.Action { self == .notSignedIn || self == .keyRejected ? .openSettings : .retry }
+    public var action: ReferenceStatusLine.Action { self == .noKey || self == .keyRejected ? .openSettings : .retry }
 }
 
 /// What ReferenceState keeps for each dynamic reference (one whose record holds a query), on any

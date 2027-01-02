@@ -93,19 +93,21 @@ QUERY_LIVE=1 QUERY_MODEL=claude-haiku-5-5 QUERY_EFFORT=medium QUERY_EVAL_OUT=hai
 - `QUERY_RUNS`: how many times each case is asked (default 3).
 - `QUERY_MODEL`: the model to ask, by its id, with its settings from `AskStyle.named`.
   `claude-sonnet-5-5` gets Sonnet's settings: no temperature, 2,048 tokens, effort `low`, and the
-  service's fallback on a decline (`"fallbacks": "default"`). `claude-haiku-5-5` gets Haiku 5.5's: no
-  temperature, 2,048 tokens, effort `high`, no fallback. Any other id gets Haiku 4.5's: temperature
-  0, 400 tokens. Without it, the model `--ask` ships with (`AskStyle.shipped`, Haiku 5.5).
+  service's fallback on a decline (`"fallbacks": "default"`). `claude-haiku-5-5` gets what ships: no
+  temperature, 4,096 tokens, effort `high`. Any other id gets Haiku 4.5's: temperature
+  0, 400 tokens. Without it, the small model (`AskStyle.shipped`; Claude's is Haiku 5.5).
 - `QUERY_EFFORT`: another effort than the model's style says (`low`, `medium`, `high`…). Not for Haiku 4.5,
   which refuses one: every run would fail.
 - `QUERY_CASES`: a comma-separated list of case ids to run instead of all of them.
 - `QUERY_JOBS`: how many cases are asked at once (default 4). Each case's runs go one after another.
 - `QUERY_EVAL_OUT=<round>`: appends a row per run to `results.tsv`, `<round>` in its first column.
-- `QUERY_VIA=claude-code`: asks through Claude Code (`claude -p`, on your Claude plan) as the app does
-  when Settings signs in that way, in the app's own folder, so sign in there first (Settings › Claude ›
-  Sign In…); without it, with the key.
+- `QUERY_VIA=settings`: asks what is connected in Infinite Canvas › Settings… (OpenAI, OpenRouter, a model on the
+  Mac), with the model chosen there: how to tell whether another model answers well enough. One that clears the
+  bar goes in `ModelConnection.tested`, and Settings no longer says "Untested" of it.
+- `QUERY_VIA=claude-code`: asks through Claude Code (`claude -p`, on your Claude plan), in the app's own folder, so
+  sign in there first (Settings › AI › Prompts run on). No feature asks this way: it answers worse.
 
-The key is the one Settings saves (Infinite Canvas › Settings…, ⌘,),
+The key is the Claude key Settings saves (Infinite Canvas › Settings…, ⌘,),
 `~/Library/Application Support/InfiniteCanvas/anthropic-api-key`. Nothing prints or writes it.
 Without a key the suite fails at once. It calls `https://api.anthropic.com/v1/messages`, so if a
 sandbox blocks the network, run it outside the sandbox. A full round of Haiku 5.5, the shipped
@@ -136,8 +138,8 @@ The numbers from the round that decides go in the commit message that settles it
 ## Which model ships
 
 Haiku 5.5 (`claude-haiku-5-5`: no temperature, 4,096 tokens, effort `high`, no fallback: the
-service has none for it), named on every `--ask` request; the editor's own model stays Haiku 4.5,
-which answers only a request that names none. It clears the bar over ten rounds, though not every round (Sonnet
+service has none for it) is Claude's small model (`AnthropicModel.small`), which every feature asks where Claude is
+connected. It clears the bar over ten rounds, though not every round (Sonnet
 5.5 clears all ten). Round 4 (ten rounds of 192 runs each, a Sonnet round and a Haiku round started
 together, three pairs at a time; the per-run rows aren't kept, only these numbers):
 

@@ -51,6 +51,7 @@ FORMULA_LIVE=1 FORMULA_MODEL=claude-sonnet-5-5 FORMULA_EVAL_OUT=sonnet-1 TEST_FI
 - `FORMULA_CASES`: a comma-separated list of case ids to run instead of all of them.
 - `FORMULA_JOBS`: how many cases are asked at once (default 4). Each is on a board of its own.
 - `FORMULA_EVAL_OUT=<round>`: appends a row per run to `results.tsv`, `<round>` in its first column.
+- `FORMULA_VIA=settings`: asks what is connected in Settings, with the model chosen there.
 - `FORMULA_VIA=claude-code`: asks through Claude Code (`claude -p`, on your Claude plan), in the app's own folder; without it, with the key.
 
 The key is the one Settings saves, `~/Library/Application Support/InfiniteCanvas/anthropic-api-key`. Nothing prints or writes it. It

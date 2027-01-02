@@ -263,7 +263,7 @@ struct LaidTurn {
 
         /// What puts right what stopped a run, where that isn't trying again.
         private func remedy(for reason: String) -> CardPiece? {
-            if PromptRun.isPutRightInSettings(reason) { return link(ThreadStyle.settings) { _ in _ = AnthropicSettingsView.showSettings() } }
+            if PromptRun.isPutRightInSettings(reason) { return link(ThreadStyle.settings) { _ in _ = ModelSettingsView.showSettings() } }
             return [LanguageModelError.tooLong.message, LanguageModelError.modelUnavailable("").message].contains(reason) ? edit : nil
         }
 
@@ -725,7 +725,7 @@ extension PromptRun {
 
     /// Whether what stopped a run is put right in Settings, and not by trying again.
     static func isPutRightInSettings(_ reason: String) -> Bool {
-        [LanguageModelError.notSignedIn, .unauthorized, .outOfCredit].map(\.message).contains(reason)
+        [LanguageModelError.noKey, .notSignedIn, .unauthorized, .outOfCredit].map(\.message).contains(reason)
             || reason.localizedCaseInsensitiveContains("limit") && reason != LanguageModelError.rateLimited.message
     }
 

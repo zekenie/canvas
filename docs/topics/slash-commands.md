@@ -308,7 +308,7 @@ In the guide, `docs/plugin-system.md`: [Slash commands](../plugin-system.md#slas
   `waiting` (what VoiceOver hears while the bar waits: `/query`'s "Interpreting…", the words every host of words says),
   `when:` over the target and the editor (which targets offer it: `/query`'s says several shapes or everything, never one),
   `accepts:` (as a shape's command's by default) and `answer:`, asked with the target, what was typed and the editor,
-  which hands back a `Task<SlashAnswer, Never>`, the work it takes time to do (`SlashAnswer.done`, or `.failed(words)`);
+  which hands back a `Task<SlashAnswer, Never>`, the work it takes time to do (`SlashAnswer.done`, or `.failed(words, remedy:)`);
   the task holds nothing that keeps the editor alive (what it needs taken at once, as `QueryTranslator` takes it, the editor weakly),
   so a file closed while it waits goes.
   One that makes something new says so (`makingNew()`: the engineering kit's five, StickyNotes' `/bulk-create`):
@@ -396,6 +396,12 @@ In the guide, `docs/plugin-system.md`: [Slash commands](../plugin-system.md#slas
   Its answer: done, the bar closes (if what the command did, a selection changed, hasn't closed it); failed, the label's place says why (`failure`, `label`;
   tail-cut, its tooltip whole, up to `SlashBarStyle.failureShare` of the bar: `SlashBarStyle` is public with `labelFont` and `failureRoom`, the width in points,
   so a plugin's test measures the words it gives a failure against it) and VoiceOver hears it, the field still the person's, Return asking again.
+  A failure one thing puts right, which isn't on the line, carries a `SlashRemedy` (`title`, `symbol`, `run`, `mended`): `/query`'s and `/constrain`'s
+  "Needs an API key" has "Set up…", which opens Settings (`InterpretationStatus.answer`, [language models](language-models.md)).
+  The bar then grows a line under the field (`SlashBarStyle.remedyHeight`, `editor.cardDidResize()`) with why and the button, the label saying what it acts on.
+  Return is the button's while the line is as it was, since running it again would fail the same.
+  Another window opening leaves the bar up, as its field stays its window's first responder.
+  Once `mended` is posted the bar runs the line again by itself (`askAgain`), and again if it is posted while that waits (a second key pasted over a wrong one).
   An edit of the line, or a name completed in it (`didEdit`, `edited`), stops the wait and says again what it acts on;
   every way the bar closes stops it (the command's task cancelled, its answer dropped), and so does the editor going (the bar's `isolated deinit`).
   `SlashBarFieldEvents` carries `willAnswer` and `edited` beside `willRun`, which a field's maker hands its typing (Mentions' does).
@@ -560,7 +566,8 @@ In the guide, `docs/plugin-system.md`: [Slash commands](../plugin-system.md#slas
   a disc that offers nothing, a card edited; ⇧7; an offscreen selection revealed and the bar staying through the glide; with nothing selected,
   every shape on the board, at the top of the clear part in the middle, the camera where it was, "All shapes", a command run on them all and announced counted),
   a command that answers later (the bar waiting with its line and a spinner, "Asking" heard, done closing it; failed, the words in the label's place and heard,
-  an edit saying again what it acts on, Return asking again; Escape, the selection changing and an edit each stopping the wait), the list (counted, narrowing,
+  an edit saying again what it acts on, Return asking again; failed with a remedy, its line and button, Return pressing it, put right asking again by itself,
+  an edit or closing ending that; Escape, the selection changing and an edit each stopping the wait), the list (counted, narrowing,
   Tab completing, a choice's rows, the marks, `stack` left out), running (Return on the reach in one step, the bar gone first, the canvas with the keyboard,
   the selection kept, the step announced; with nothing typed, Return completing the first row for every shape and running nothing, held too,
   a second running the line; a whole line, a pick, a partial run announced with its count), closing (Escape twice, ⌘., the `/` deleted, a press off it,

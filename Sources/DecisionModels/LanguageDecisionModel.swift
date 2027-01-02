@@ -3,36 +3,34 @@ import CanvasRPC
 import Foundation
 import LanguageModels
 
-/// A decision model that asks a language model (Claude Haiku 5.5, by default) and reads its answers
+/// A decision model that asks a language model (the small one, by default) and reads its answers
 /// in words: each question answered with its own yes or no words, word for word, or "unsure"; a yes
 /// is 1, a no 0 and unsure 0.5. Words, not "yes" and "no": asked whether something fails, a model
 /// answering "yes" was read as "it holds" (the prototype's first round, 2026-10-27). It proves the
-/// seam isn't shaped around Jev, and answers where a person would rather use their Anthropic key.
+/// seam isn't shaped around Jev, and answers where a person would rather use the key they have.
 public struct LanguageDecisionModel: DecisionModel {
-    /// Claude Haiku 5.5.
-    public static let haiku55 = "claude-haiku-5-5"
     /// What its errors call it.
-    public static let provider = "Anthropic"
+    public static let provider = "Model"
 
     /// The language model asked.
     public let model: any LanguageModel
-    /// Which of its models answers, by id.
-    public let modelID: String
+    /// Which of its models answers.
+    public let choice: ModelChoice
     /// How much it spends on an answer, nil for its default: `medium`, as the prototype's boards
     /// were judged.
     public let effort: String?
     /// The most an answer may run to, its thinking included.
     public let maxTokens: Int
 
-    public init(model: any LanguageModel, modelID: String = LanguageDecisionModel.haiku55, effort: String? = "medium",
+    public init(model: any LanguageModel, choice: ModelChoice = .small, effort: String? = "medium",
                 maxTokens: Int = 2048) {
         self.model = model
-        self.modelID = modelID
+        self.choice = choice
         self.effort = effort
         self.maxTokens = maxTokens
     }
 
-    public var name: String { modelID }
+    public var name: String { choice.id ?? "small" }
     public var cutoffs: DecisionCutoffs { .standard }
 
     /// The task, as the system prompt says it: knowing nothing of what's asked about.
@@ -58,7 +56,7 @@ public struct LanguageDecisionModel: DecisionModel {
 
     public func modelRequest(for request: DecisionRequest) -> ModelRequest {
         ModelRequest(system: Self.system, messages: [.user(Self.message(for: request))], maxTokens: maxTokens,
-                     model: modelID, effort: effort)
+                     model: choice, effort: effort)
     }
 
     public func decide(_ request: DecisionRequest) async throws(DecisionModelError) -> DecisionAnswers {
@@ -71,7 +69,7 @@ public struct LanguageDecisionModel: DecisionModel {
         guard let yes = Self.answers(response.text, questions: request.questions) else {
             throw DecisionModelError(.malformedResponse, provider: Self.provider)
         }
-        return DecisionAnswers(model: modelID, yes: yes,
+        return DecisionAnswers(model: name, yes: yes,
                                usage: DecisionUsage(inputTokens: response.inputTokens, outputTokens: response.outputTokens))
     }
 

@@ -32,7 +32,7 @@ except ImportError:  # meta-validation is skipped without it, and says so
 
 sys.path.insert(0, HERE)
 from gen_cases import fmt, STARTER, ORDER  # noqa: E402
-from evalkit import Fatal, block, call as kit_call, is_wrapper, literal as kit_literal, load_key, read_swift, unwrap  # noqa: E402,F401
+from evalkit import Fatal, block, call as kit_call, is_wrapper, literal as kit_literal, load_key, read_swift, small_model, unwrap  # noqa: E402,F401
 
 # ------------------------------------------------------------------ the contract, read out of the Swift
 
@@ -264,7 +264,7 @@ def system_prompt(direction, schemas="", relationship=False, formulas=False):
 
 
 def swift_settings():
-    """Reads each direction's max_tokens, the model, its effort and the tags a prompt is answered in
+    """Reads each direction's max_tokens, the small model, its effort and the tags a prompt is answered in
     out of the Swift, so the evals send what the app does and read what it reads."""
     global MODEL, EFFORT, ANSWER_TAG, JSON_WORDS_OVER
     src = swift_source()
@@ -283,7 +283,7 @@ def swift_settings():
 
     for cfg in CONFIG.values():
         cfg["max_tokens"] = int(number(cfg["max_tokens_name"]))
-    MODEL = text("model")
+    MODEL = small_model()
     EFFORT = text("effort")
     ANSWER_TAG = text("answerTag")
     asked = f"<{ANSWER_TAG}> and </{ANSWER_TAG}>"

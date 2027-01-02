@@ -3,16 +3,18 @@ import Canvas
 import Foundation
 import SwiftUI
 
-/// A Settings pane for a service's API key alone (TypeSafe's): its rows (`KeyRows`) and where to get
-/// one. Its field takes the keyboard as it appears when the window says it's the first pane
+/// A Settings pane for a service's API key alone (TypeSafe's), headed by what the key is for: its rows
+/// (`KeyRows`) and where to get one. Its field takes the keyboard as it appears when the window says it's the first pane
 /// (`settingsPaneTakesFocus`).
 public struct KeySettingsView: View {
+    private let title: String
     @State private var settings: KeySettings
     @FocusState private var keyFieldFocused: Bool
     @Environment(\.settingsPaneTakesFocus) private var takesFocus
 
     /// `settings` is kept the first time the view is made; later ones are let go.
-    public init(settings: @autoclosure () -> KeySettings) {
+    public init(_ title: String, settings: @autoclosure () -> KeySettings) {
+        self.title = title
         _settings = State(initialValue: settings())
     }
 
@@ -25,6 +27,8 @@ public struct KeySettingsView: View {
         Form {
             Section {
                 KeyRows(settings: settings, focused: $keyFieldFocused, isFocused: keyFieldFocused)
+            } header: {
+                Text(title)
             } footer: {
                 Link("Get a key", destination: settings.service.console)
                     .font(.caption)
@@ -37,22 +41,9 @@ public struct KeySettingsView: View {
     }
 }
 
-extension FocusedValues {
-    /// True while a key's field has the keyboard (`KeyRows`): Return saves the key typed there, so
-    /// no other pane's button is the default meanwhile (the Claude pane's Sign In…).
-    var typingKey: Bool? {
-        get { self[TypingKey.self] }
-        set { self[TypingKey.self] = newValue }
-    }
-}
-
-private struct TypingKey: FocusedValueKey {
-    typealias Value = Bool
-}
-
 /// A key's rows, in a pane's section: a secure field ("<name> API key", its prompt "Saved" or how
 /// the service's keys start, where the key is kept its tooltip), then Save, Remove, the status and
-/// Test. Every key's are these: the Claude pane's on the API key's way, and every `KeySettingsView`.
+/// Test. Every `KeySettingsView`'s are these.
 struct KeyRows: View {
     @Bindable var settings: KeySettings
     let focused: FocusState<Bool>.Binding
@@ -65,7 +56,6 @@ struct KeyRows: View {
                     prompt: Text(settings.hasKey ? "Saved" : settings.service.placeholder))
             .onSubmit { settings.save() }
             .focused(focused)
-            .focusedValue(\.typingKey, true)
             .help(KeySettingsView.storageHelp(settings.keys))
         HStack(spacing: SettingsStyle.buttonSpacing) {
             // The default button only while its own field has the keyboard: the window may hold

@@ -50,7 +50,7 @@ Keys: `TYPESAFE_API_KEY` (else its export line in `~/.zshrc`) and the Anthropic 
 
 ## Round 3, 2026-10-29: words that find
 
-`chips_eval.py`: ten phrases a person might write as a chip in a rule (on Votes, Cars and Listings), turned into queries by Haiku 5.5 as `translate` would ask (the shipped prompt and its stored-query line read from `Shipped/`, the model and effort from `AskStyle.haiku55`), with a draft line for a query bound to the shape checked (`:scope`, `:scope-start`, `:scope-end`); each answer is run for two sample shapes, `:scope` written as their ids, two runs a phrase. `OUT=DIR VARIANT=connections python3 scripts/language-rules/chips_eval.py 2`.
+`chips_eval.py`: ten phrases a person might write as a chip in a rule (on Votes, Cars and Listings), turned into queries by Haiku 5.5 as `translate` would ask (the shipped prompt and its stored-query line read from `Shipped/`, the model and effort from `AskStyle.shipped`), with a draft line for a query bound to the shape checked (`:scope`, `:scope-start`, `:scope-end`); each answer is run for two sample shapes, `:scope` written as their ids, two runs a phrase. `OUT=DIR VARIANT=connections python3 scripts/language-rules/chips_eval.py 2`.
 
 - **Given the rule's sentence as its subject**, the model tried to write the rule itself and gave up ("a query can't compare…"): 10 of 20 right.
 - **Asked for the shapes the words name** (`VARIANT=framed`): 14 of 20.

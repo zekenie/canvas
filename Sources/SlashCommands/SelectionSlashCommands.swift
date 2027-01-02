@@ -1,12 +1,37 @@
 import Canvas
+import Foundation
 
 /// What a command that answers later came to (`SelectionSlashCommand`).
 public enum SlashAnswer: Sendable, Equatable {
     /// Done: the bar closes, if what the command did hasn't closed it already (a selection changed).
     case done
-    /// Not done, and why, in a few words ("No matches", "Not signed in"): the bar says it, its line still in
-    /// its field to change and run again.
-    case failed(String)
+    /// Not done, and why, in a few words ("No matches", "Needs an API key"): the bar says it, its line still in
+    /// its field to change and run again, and offers what puts it right, where one thing does.
+    case failed(String, remedy: SlashRemedy? = nil)
+}
+
+/// The one thing that puts right why a command failed, which isn't on its line ("Set up…", which opens Settings): a
+/// button under the line, and Return's while the line is as it was.
+public struct SlashRemedy: Sendable, Equatable {
+    /// The button's title.
+    public var title: String
+    /// The symbol before why it failed.
+    public var symbol: String?
+    /// Posted once it may have been put right: the bar, if it still shows, runs the line again by itself.
+    public var mended: Notification.Name?
+    public var run: @MainActor @Sendable () -> Void
+
+    public init(_ title: String, symbol: String? = nil, mended: Notification.Name? = nil, run: @escaping @MainActor @Sendable () -> Void) {
+        self.title = title
+        self.symbol = symbol
+        self.mended = mended
+        self.run = run
+    }
+
+    /// By what is said and heard of it: what it runs can't be compared.
+    public static func == (one: SlashRemedy, other: SlashRemedy) -> Bool {
+        one.title == other.title && one.symbol == other.symbol && one.mended == other.mended
+    }
 }
 
 /// A command about the target as a whole rather than about each of its shapes, typed in the command bar

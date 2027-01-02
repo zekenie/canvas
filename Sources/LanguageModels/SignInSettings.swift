@@ -4,11 +4,10 @@ import Observation
 
 /// What the Settings window's Claude Code does, apart from its view (so tests drive it headlessly):
 /// say whether Claude Code is installed and the app signed in to it, and as whom; sign in (Anthropic's
-/// page, in the browser), cancel that, and sign out; and test it with a tiny real call. Coming to
+/// page, in the browser), cancel that, and sign out. Coming to
 /// signed in posts `languageModelSignInDidChange`, and so does signing out. A sign-in outlives the
 /// settings that started it (the person may close Settings while the browser waits): it's the
-/// app's one (`ClaudeCodeSignIns`), and settings made meanwhile wait for it. Its status speaks only
-/// of a test: the account line says the rest.
+/// app's one (`ClaudeCodeSignIns`), and settings made meanwhile wait for it.
 @MainActor
 @Observable
 public final class ClaudeCodeSettings {
@@ -23,15 +22,6 @@ public final class ClaudeCodeSettings {
         case signedIn(ClaudeCodeAccount)
     }
 
-    public enum Status: Equatable, Sendable {
-        case idle
-        case testing
-        /// The test call was answered.
-        case works
-        /// The test call failed: what went wrong, in a fragment.
-        case failed(String)
-    }
-
     public private(set) var state: State = .checking {
         didSet {
             // A sign-in started here is said by `ClaudeCodeSignIns`, and the first answer only says
@@ -40,34 +30,22 @@ public final class ClaudeCodeSettings {
             NotificationCenter.default.post(name: .languageModelSignInDidChange, object: self)
         }
     }
-    public private(set) var status: Status = .idle {
-        didSet {
-            guard status != oldValue, let text = statusText else { return }
-            announce(text)
-        }
-    }
-
-    /// Says a status to whoever uses VoiceOver, as it changes (`statusText`), and where a sign-in
-    /// or a sign-out comes to: by default the app's announcement; a test sets it to hear what was
+    /// Says where a sign-in or a sign-out comes to to whoever uses VoiceOver: by default the app's announcement; a test sets it to hear what was
     /// said.
-    @ObservationIgnored public var announce: @MainActor (String) -> Void = AnthropicKeySettings.announceToVoiceOver
+    @ObservationIgnored public var announce: @MainActor (String) -> Void = KeySettings.announceToVoiceOver
 
     @ObservationIgnored public let claudeCode: ClaudeCode
-    @ObservationIgnored private let model: any LanguageModel
     @ObservationIgnored private var checking: Task<Void, Never>?
     @ObservationIgnored private var waitingForSignIn: Task<Void, Never>?
     @ObservationIgnored private var signingOut: Task<Void, Never>?
-    @ObservationIgnored private var testing: Task<Void, Never>?
     /// Whether Claude Code has answered since the settings were made.
     @ObservationIgnored private var hasAnswered = false
 
-    /// `model` is what Test asks (by default, Claude through `claudeCode`). Waits for a sign-in under
-    /// way; else asks at once whether the app is signed in, when `asksNow` (Claude Code's way is
+    /// Waits for a sign-in under way; else asks at once whether the app is signed in, when `asksNow` (Claude Code's way is
     /// shown), or stays `checking` until `refresh()`, so a person signed in with a key never has
     /// their `claude` run.
-    public init(claudeCode: ClaudeCode, model: (any LanguageModel)? = nil, asksNow: Bool = true) {
+    public init(claudeCode: ClaudeCode, asksNow: Bool = true) {
         self.claudeCode = claudeCode
-        self.model = model ?? ClaudeCodeModel(claudeCode: claudeCode)
         if let underWay = ClaudeCodeSignIns.underWay(for: claudeCode) {
             state = .signingIn
             wait(for: underWay)
@@ -80,22 +58,11 @@ public final class ClaudeCodeSettings {
         checking?.cancel()
         waitingForSignIn?.cancel()
         signingOut?.cancel()
-        testing?.cancel()
     }
-
-    /// The request Test sends: as small as a real call gets, to the model the features ask, with
-    /// room for its thinking.
-    public static let testRequest = ModelRequest(system: "Reply with the word OK.", messages: [.user("OK?")], maxTokens: 1024,
-                                                 model: "claude-haiku-5-5", effort: "low")
 
     public var canSignIn: Bool { state == .signedOut }
-    public var canTest: Bool {
-        guard case .signedIn = state else { return false }
-        return status != .testing
-    }
     public var canSignOut: Bool {
-        guard case .signedIn = state else { return false }
-        return status != .testing
+        if case .signedIn = state { true } else { false }
     }
 
     /// Asks Claude Code again whether the app is signed in, unless it's signing in or out. What the
@@ -119,7 +86,6 @@ public final class ClaudeCodeSettings {
     public func signIn() {
         guard canSignIn else { return }
         checking?.cancel()
-        status = .idle
         state = .signingIn
         wait(for: ClaudeCodeSignIns.start(claudeCode))
     }
@@ -146,7 +112,6 @@ public final class ClaudeCodeSettings {
     public func signOut() {
         guard canSignOut else { return }
         checking?.cancel()
-        status = .idle
         state = .checking
         let claudeCode = claudeCode
         signingOut = Task {
@@ -159,25 +124,6 @@ public final class ClaudeCodeSettings {
         }
     }
 
-    /// Asks Claude something tiny through Claude Code.
-    public func test() {
-        guard canTest else { return }
-        status = .testing
-        let model = model
-        testing = Task {
-            let outcome: Status
-            do throws(LanguageModelError) {
-                _ = try await model.respond(to: Self.testRequest)
-                outcome = .works
-            } catch {
-                outcome = .failed(error.message)
-            }
-            guard !Task.isCancelled else { return }
-            status = outcome
-            testing = nil
-        }
-    }
-
     /// The account line: who the app is signed in as ("ann@example.com · Max"), or where it is.
     public var accountText: String {
         switch state {
@@ -186,16 +132,6 @@ public final class ClaudeCodeSettings {
         case .signedOut: "Not signed in"
         case .signingIn: "Signing in…"
         case let .signedIn(account): [account.email, account.plan].compactMap { $0 }.joined(separator: " · ").nonEmpty ?? "Signed in"
-        }
-    }
-
-    /// A test's progress or outcome; nil when there's nothing to say.
-    public var statusText: String? {
-        switch status {
-        case .idle: nil
-        case .testing: "Testing…"
-        case .works: "Works"
-        case let .failed(message): message
         }
     }
 }
@@ -244,34 +180,43 @@ extension ClaudeCodeSettings.State {
     }
 }
 
-/// The Settings window's sign-in, apart from its view: the way chosen, and each way's own settings.
-/// Choosing a way keeps it (`AnthropicAccount.setMethod`) and posts `languageModelSignInDidChange`;
+/// Which way a prompt goes, as Settings chooses it, apart from its view: the person's Claude plan, or their
+/// Claude key. Choosing a way keeps it (`AnthropicAccount.setMethod`) and posts `languageModelSignInDidChange`;
 /// Claude Code is asked whether the app is signed in only while its way is the one chosen.
 @MainActor
 @Observable
 public final class SignInSettings {
-    /// The way chosen (with none chosen yet, the one the model asks: `AnthropicAccount.method()`).
+    /// The way chosen (`AnthropicAccount.method()`).
     public private(set) var method: SignInMethod
+    /// Whether Claude Code is on this Mac: without it there is one way, and nothing to choose. Looked for, never run.
+    public private(set) var hasClaudeCode = false
     /// Why the way chosen couldn't be kept, with the system's words; nil when nothing failed.
     public private(set) var failure: String?
 
     public let account: AnthropicAccount
-    public let key: AnthropicKeySettings
     public let claudeCode: ClaudeCodeSettings
 
     /// Says a failure to keep the way chosen to whoever uses VoiceOver: by default the app's
     /// announcement; a test sets it to hear what was said.
-    @ObservationIgnored public var announce: @MainActor (String) -> Void = AnthropicKeySettings.announceToVoiceOver
+    @ObservationIgnored public var announce: @MainActor (String) -> Void = KeySettings.announceToVoiceOver
 
-    /// The ways of `model`'s account; `keyModel` and `claudeCodeModel` are what each way's Test asks
-    /// (by default, the model's own for that way).
-    public init(model: SignedInModel, keyModel: (any LanguageModel)? = nil, claudeCodeModel: (any LanguageModel)? = nil) {
-        let method = model.account.method()
-        account = model.account
+    public init(account: AnthropicAccount) {
+        let method = account.method()
+        self.account = account
         self.method = method
-        key = AnthropicKeySettings(keys: model.account.keys, model: keyModel ?? model.withKey)
-        claudeCode = ClaudeCodeSettings(claudeCode: model.account.claudeCode, model: claudeCodeModel ?? model.throughClaudeCode,
-                                        asksNow: method == .claudeCode)
+        claudeCode = ClaudeCodeSettings(claudeCode: account.claudeCode, asksNow: method == .claudeCode)
+        look()
+    }
+
+    /// Whether there is a Claude key for the other way.
+    public var hasKey: Bool { account.keys.hasKey }
+
+    private func look() {
+        let claudeCode = account.claudeCode
+        Task { [weak self] in
+            let found = await claudeCode.executable(lookingAgain: true) != nil
+            self?.hasClaudeCode = found
+        }
     }
 
     /// Chooses `method`: kept, and said to whoever waits for a sign-in. Claude Code's way asks
@@ -280,7 +225,7 @@ public final class SignInSettings {
         guard method != self.method || failure != nil else { return }
         do {
             try account.setMethod(method)
-            self.method = method
+            self.method = account.method()
             failure = nil
             NotificationCenter.default.post(name: .languageModelSignInDidChange, object: self)
         } catch {
@@ -290,9 +235,11 @@ public final class SignInSettings {
         if self.method == .claudeCode { claudeCode.refresh() }
     }
 
-    /// Asks Claude Code again where the app stands, if its way is the one chosen (the app has come
-    /// forward: Claude Code may have been installed meanwhile).
+    /// Looks again: the app has come forward (Claude Code may have been installed meanwhile), or a key was
+    /// connected or forgotten, which may change the way.
     public func refresh() {
+        method = account.method()
+        look()
         if method == .claudeCode { claudeCode.refresh() }
     }
 }

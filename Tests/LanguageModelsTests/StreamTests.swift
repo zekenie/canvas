@@ -44,14 +44,22 @@ private func asking(_ files: ModelFiles? = nil, maxTokens: Int = 1_024) -> Model
             expectEqual(received.request.value(forHTTPHeaderField: "x-api-key"), testKey)
             expectEqual(received.request.value(forHTTPHeaderField: "anthropic-version"), "2023-06-01")
             expectEqual(received.request.timeoutInterval, 120)
-            expectEqual(requestJSON(received), ["model": "claude-haiku-4-5", "max_tokens": 1024, "stream": true, "system": "Be brief.",
+            expectEqual(requestJSON(received), ["model": "claude-haiku-5-5", "max_tokens": 1024, "stream": true, "system": "Be brief.",
                                                 "output_config": ["effort": "high"], "messages": [["role": "user", "content": "Hi"]]])
         }
     },
     test("a model that only thinks when asked is asked to") {
         try withStreamingModel(answering: [.events(answerTurn("OK"))]) { model, _ in
-            _ = try streamed(model, ModelRequest(messages: [.user("Hi")], model: "claude-sonnet-4-6")).result.get()
+            _ = try streamed(model, ModelRequest(messages: [.user("Hi")], model: .named("claude-sonnet-4-6"))).result.get()
             expectEqual(requestJSON(try require(StubProtocol.received.first))["thinking"], ["type": "adaptive"])
+        }
+    },
+    test("streamed, no other model answers for the one named: no fallback is asked for, even of a model the service falls back from") {
+        try withStreamingModel(answering: [.events(answerTurn("OK"))]) { model, _ in
+            _ = try streamed(model, ModelRequest(messages: [.user("Hi")], model: .named("claude-sonnet-5-5"))).result.get()
+            let received = try require(StubProtocol.received.first)
+            expectEqual(requestJSON(received)["fallbacks"], nil)
+            expectEqual(received.request.value(forHTTPHeaderField: "anthropic-beta"), nil)
         }
     },
     test("a file it asks for is sent back after what it wrote, its thinking's signature with it, and it goes on") {
@@ -223,7 +231,7 @@ private func asking(_ files: ModelFiles? = nil, maxTokens: Int = 1_024) -> Model
     test("with no key it is not signed in, and sends nothing") {
         try withTemporaryStore { keys in
             let model = AnthropicModel(keys: keys, session: StubProtocol.session(answering: .hang))
-            expectEqual(try streamed(model).result, .failure(.notSignedIn))
+            expectEqual(try streamed(model).result, .failure(.noKey))
             expectEqual(try awaitResult { await model.signInMethod() }, nil)
             try keys.write(testKey)
             expectEqual(try awaitResult { await model.signInMethod() }, .apiKey)
@@ -295,7 +303,7 @@ private func asking(_ files: ModelFiles? = nil, maxTokens: Int = 1_024) -> Model
         try withTemporaryAccount { _, claude in
             try claude.stream(streamLines([messageStart(input: 5)] + thinkingBlock(0, "Hm", signature: "s") + textBlock(1, ["He", "llo"])
                                           + messageEnd("end_turn", output: 2)) + [resultLine("Hello", input: 5, output: 2)])
-            let request = ModelRequest(system: "Be brief.", messages: [.user("Hi")], maxTokens: 500, model: "claude-haiku-5-5", effort: "low")
+            let request = ModelRequest(system: "Be brief.", messages: [.user("Hi")], maxTokens: 500, model: .named("claude-haiku-5-5"), effort: "low")
             let (result, events) = try streamed(ClaudeCodeModel(claudeCode: claude.claudeCode), request)
             expectEqual(try result.get(), ModelResponse(text: "Hello", inputTokens: 5, outputTokens: 2))
             expectEqual(events, [.thinking, .text("He"), .text("llo"), .usage(input: 5, output: 2)])

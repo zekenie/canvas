@@ -98,7 +98,7 @@ Each name is a card's, `.claude/rules/NAME.md`, and its text's, `docs/topics/NAM
 - drawings: what a program drew, kept by name in the file
 - placing: where a box of shapes lands
 - neighbors: hovering a shape lights what's a step away, X keeps it lit, and ⌘ numbers it to go there
-- language-models: the model plugins ask, its two ways of signing in to Claude
+- language-models: the model plugins ask, and the service it is connected to
 - decision-models: the model plugins ask yes-or-no questions of, with a probability each
 - embedding-models: the model plugins turn text into vectors with
 - prose-maps: which words of a text say which part of a lower-level text

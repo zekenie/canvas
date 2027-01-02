@@ -59,8 +59,8 @@ In the guide, `docs/plugin-system.md`: [Prose maps](../plugin-system.md#prose-ma
 - The request (`ProseMapPrompt`): `system(for:context:)` is the `frame` with the target's name (`{name}`) and guide (`{guide}`,
   less its final line breaks) in it, and the context after it, a blank line apart, only when there's one (so a request without is sent what it always was:
   a type's `highlightsReferences` only for words that name other types); `request(_:prose:target:context:)` is one user message of `<prose>` and the target's
-  block, each trimmed, an empty one left out, to Haiku 5.5 (`model`) at `effort` medium, its temperature its own, `maxTokens` 2,048,
-  no `fallbacks` (the service has none for it); `links(from:)` reads the answer, a JSON array of `{"text", "address"}` (Foundation's `JSONSerialization`):
+  block, each trimmed, an empty one left out, to the small model at `effort` medium, its temperature its own, `maxTokens` 2,048;
+  `links(from:)` reads the answer, a JSON array of `{"text", "address"}` (Foundation's `JSONSerialization`):
   an end-of-turn answer, unwrapped (`ModelAnswer.unwrapped`, tag `links`), whole or its last run of lines from `[` to `]` that reads;
   items without words or an address left out.
   The prompt literals follow Types' rule (`SchemaPrompts`): raw, flush left, closed on a line of their own after a blank line.

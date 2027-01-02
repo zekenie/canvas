@@ -103,6 +103,35 @@ func withTemporaryStore(_ body: (AnthropicKeyStore) throws -> Void) throws {
     try body(AnthropicKeyStore(url: directory.appending(path: "InfiniteCanvas/anthropic-api-key", directoryHint: .notDirectory)))
 }
 
+/// The connection's files in a new temporary directory, nothing connected; removed after.
+@MainActor
+func withTemporaryConnections(_ body: (ModelConnectionStore) throws -> Void) throws {
+    try withTemporaryStore { try body(ModelConnectionStore(claudeKey: $0)) }
+}
+
+extension KeyService {
+    /// A service of the tests' own, for what every service's key does.
+    static let test = KeyService(name: "Test", placeholder: "Not saved", console: URL(string: "https://example.com/keys")!,
+                                 keyDidChange: Notification.Name("LanguageModelsTests.keyDidChange"))
+}
+
+/// What a test key's Test asks.
+let testKeyRequest = ModelRequest(messages: [.user("OK?")], maxTokens: 5)
+
+extension KeySettings {
+    /// The test service's key in `keys`, its Test asking `model`.
+    convenience init(keys: any KeyFile, model: ScriptedLanguageModel) {
+        self.init(service: .test, keys: keys) {
+            do throws(LanguageModelError) {
+                _ = try await model.respond(to: testKeyRequest)
+                return nil
+            } catch {
+                return error.message
+            }
+        }
+    }
+}
+
 /// Claude, with `testKey` saved in a temporary store, over a session that reaches only the stub.
 @MainActor
 func withStubbedModel(answering answer: StubProtocol.Answer, _ body: (AnthropicModel) throws -> Void) throws {

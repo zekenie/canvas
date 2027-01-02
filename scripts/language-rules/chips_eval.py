@@ -3,7 +3,7 @@
 Each case is a phrase a person might write in brackets in a rule on a type, on one of the prototype's
 boards (Cars, Votes, Listings, open in the test app). The request is built as `translate(_:about:)` builds
 it (AskRequest's blocks: question, vocabulary, board, titles, fields, instances), with the shipped prompt
-and its stored-query rule line read from Shipped/, the model and effort read from AskStyle.haiku55 in the
+and its stored-query rule line read from Shipped/, the effort read from AskStyle.shipped in the
 Swift, plus the line and `:scope` words a query bound to the shape checked adds: `Shipped/ask-bound.txt`, filled in as
 `BoundWords` fills it (VARIANT=shipped, the default), or the drafts it was written from (VARIANT=framed, connections). The
 query the model writes is
@@ -43,8 +43,10 @@ def sections(text):
 
 BOUND = sections(open(ROOT + "/Shipped/ask-bound.txt").read())
 swift = open(ROOT + "/Sources/QueryTranslation/AskRequest.swift").read()
-m = re.search(r'static let haiku55 = AskStyle\(model: "([^"]+)", maxTokens: ([\d_]+), effort: "(\w+)"\)', swift)
-MODEL, MAX_TOKENS, EFFORT = m.group(1), int(m.group(2).replace("_", "")), m.group(3)
+m = re.search(r'static let shipped = AskStyle\(maxTokens: ([\d_]+), effort: "(\w+)"\)', swift)
+MAX_TOKENS, EFFORT = int(m.group(1).replace("_", "")), m.group(2)
+# The small model where Claude is asked, as the app has it.
+MODEL = re.search(r'static let small = "([^"]+)"', open(ROOT + "/Sources/LanguageModels/AnthropicModel.swift").read()).group(1)
 
 
 def key():

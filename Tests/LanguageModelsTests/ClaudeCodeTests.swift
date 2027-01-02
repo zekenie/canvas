@@ -11,7 +11,7 @@ import TestKit
             try claude.answer(.print, stdout: claudeResult("Yes"))
             let model = ClaudeCodeModel(claudeCode: claude.claudeCode)
             let request = ModelRequest(system: "Answer in one word.", messages: [.user("Is the sky blue?")], maxTokens: 300,
-                                       model: "claude-haiku-5-5", effort: "medium")
+                                       model: .named("claude-haiku-5-5"), effort: "medium")
             expectEqual(try outcome(of: model, request).map(\.text), .success("Yes"))
             expectEqual(claude.arguments(.print), ["-p", "--output-format", "json", "--model", "claude-haiku-5-5", "--tools", "",
                                                    "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
@@ -26,7 +26,7 @@ import TestKit
             try claude.answer(.print, stdout: claudeResult("OK"))
             _ = try outcome(of: ClaudeCodeModel(claudeCode: claude.claudeCode))
             let arguments = try require(claude.arguments(.print))
-            expectEqual(arguments[arguments.firstIndex(of: "--model")! + 1], "claude-haiku-4-5")
+            expectEqual(arguments[arguments.firstIndex(of: "--model")! + 1], AnthropicModel.small)
             expect(!arguments.contains("--system-prompt") && !arguments.contains("--effort"), "\(arguments)")
             expectEqual(claude.environment(.print)["CLAUDE_CODE_EFFORT_LEVEL"], nil)
         }
@@ -330,28 +330,28 @@ private func signInChanges(_ body: () throws -> Void) rethrows -> Int {
     test("Claude Code's account line: whom the app is signed in as and on which plan, not signed in, or not installed") {
         try withTemporaryAccount { account, claude in
             try claude.answer(.authStatus, stdout: claudeStatus(signedIn: true))
-            let settings = ClaudeCodeSettings(claudeCode: account.claudeCode, model: ScriptedLanguageModel())
+            let settings = ClaudeCodeSettings(claudeCode: account.claudeCode)
             expectEqual(settings.accountText, "Checking…")
             runsFor({ settings.state != .checking })
             expectEqual(settings.accountText, "ann@example.com · Max")
-            expect(settings.canTest && settings.canSignOut && !settings.canSignIn)
+            expect(settings.canSignOut && !settings.canSignIn)
             try claude.answer(.authStatus, stdout: claudeStatus(signedIn: false))
             settings.refresh()
             expectEqual(settings.accountText, "ann@example.com · Max", "what it said stays until the answer comes")
             runsFor({ settings.state == .signedOut })
             expectEqual(settings.accountText, "Not signed in")
-            expect(settings.canSignIn && !settings.canTest && !settings.canSignOut)
+            expect(settings.canSignIn && !settings.canSignOut)
             let missing = ClaudeCodeSettings(claudeCode: ClaudeCode(executable: URL(fileURLWithPath: "/nonexistent/claude"),
-                                                                    configDirectory: claude.configDirectory), model: ScriptedLanguageModel())
+                                                                    configDirectory: claude.configDirectory))
             runsFor({ missing.state != .checking })
             expectEqual(missing.accountText, "Not installed")
-            expect(!missing.canSignIn && !missing.canTest)
+            expect(!missing.canSignIn && !missing.canSignOut)
         }
     },
     test("signing in: Signing in… while the browser waits, then whom, said to VoiceOver and to whoever waits for a sign-in") {
         try withTemporaryAccount { account, claude in
             try claude.answer(.authStatus, stdout: claudeStatus(signedIn: false))
-            let settings = ClaudeCodeSettings(claudeCode: account.claudeCode, model: ScriptedLanguageModel())
+            let settings = ClaudeCodeSettings(claudeCode: account.claudeCode)
             var heard: [String] = []
             settings.announce = { heard.append($0) }
             runsFor({ settings.state == .signedOut })
@@ -372,7 +372,7 @@ private func signInChanges(_ body: () throws -> Void) rethrows -> Int {
         try withTemporaryAccount { account, claude in
             try claude.answer(.authStatus, stdout: claudeStatus(signedIn: false))
             try claude.answer(.authLogin, stdout: "", stderr: "Login cancelled", status: 1)
-            let settings = ClaudeCodeSettings(claudeCode: account.claudeCode, model: ScriptedLanguageModel())
+            let settings = ClaudeCodeSettings(claudeCode: account.claudeCode)
             var heard: [String] = []
             settings.announce = { heard.append($0) }
             runsFor({ settings.state == .signedOut })
@@ -381,7 +381,6 @@ private func signInChanges(_ body: () throws -> Void) rethrows -> Int {
                 runsFor({ settings.state != .signingIn })
             }
             expectEqual(settings.state, .signedOut)
-            expectEqual(settings.statusText, nil, "the account line says it")
             expectEqual(heard, ["Not signed in"])
             expectEqual(changes, 0)
         }
@@ -391,7 +390,7 @@ private func signInChanges(_ body: () throws -> Void) rethrows -> Int {
             try claude.answer(.authStatus, stdout: claudeStatus(signedIn: false))
             try claude.hang(.authLogin)
             defer { claude.endAll(.authLogin) }
-            let settings = ClaudeCodeSettings(claudeCode: account.claudeCode, model: ScriptedLanguageModel())
+            let settings = ClaudeCodeSettings(claudeCode: account.claudeCode)
             runsFor({ settings.state == .signedOut })
             let changes = signInChanges {
                 settings.signIn()
@@ -408,7 +407,7 @@ private func signInChanges(_ body: () throws -> Void) rethrows -> Int {
         try withTemporaryAccount { account, claude in
             try claude.answer(.authStatus, stdout: claudeStatus(signedIn: true))
             try claude.answer(.authLogout, stdout: "Successfully logged out from your Anthropic account.\n")
-            let settings = ClaudeCodeSettings(claudeCode: account.claudeCode, model: ScriptedLanguageModel())
+            let settings = ClaudeCodeSettings(claudeCode: account.claudeCode)
             var heard: [String] = []
             settings.announce = { heard.append($0) }
             runsFor({ settings.canSignOut })
@@ -423,56 +422,62 @@ private func signInChanges(_ body: () throws -> Void) rethrows -> Int {
             expectEqual(changes, 1)
         }
     },
-    test("Test asks something tiny of the features' model through Claude Code, and says it works or why not") {
-        try withTemporaryAccount { account, claude in
-            try claude.answer(.authStatus, stdout: claudeStatus(signedIn: true))
-            let model = ScriptedLanguageModel()
-            model.queue(ModelResponse(text: "OK"))
-            model.queue(.rateLimited)
-            let settings = ClaudeCodeSettings(claudeCode: account.claudeCode, model: model)
-            var heard: [String] = []
-            settings.announce = { heard.append($0) }
-            runsFor({ settings.canTest })
-            settings.test()
-            runsFor({ settings.status != .testing })
-            expectEqual(model.requests, [ClaudeCodeSettings.testRequest])
-            expectEqual(ClaudeCodeSettings.testRequest.model, "claude-haiku-5-5")
-            expectEqual(settings.statusText, "Works")
-            settings.test()
-            runsFor({ settings.status != .testing })
-            expectEqual(settings.statusText, "Rate limited")
-            expectEqual(heard, ["Testing…", "Works", "Testing…", "Rate limited"])
-        }
-    },
-    test("with no way chosen it's Claude Code's; choosing one keeps it and says so to whoever waits for a sign-in") {
+    test("with a key and no way chosen it's the key's; choosing one keeps it and says so to whoever waits for a sign-in") {
         try withTemporaryAccount { account, _ in
-            let settings = SignInSettings(model: SignedInModel(account: account), keyModel: ScriptedLanguageModel(),
-                                          claudeCodeModel: ScriptedLanguageModel())
-            expectEqual(settings.method, .claudeCode)
-            expectEqual(signInChanges { settings.choose(.claudeCode) }, 0, "it's the way already")
-            expectEqual(signInChanges { settings.choose(.apiKey) }, 1)
-            expectEqual(account.method(), .apiKey)
+            try account.keys.write(testKey)
+            let settings = SignInSettings(account: account)
             expectEqual(settings.method, .apiKey)
+            expectEqual(signInChanges { settings.choose(.apiKey) }, 0, "it's the way already")
             expectEqual(signInChanges { settings.choose(.claudeCode) }, 1)
             expectEqual(account.method(), .claudeCode)
-            expectEqual(SignInSettings(model: SignedInModel(account: account)).method, .claudeCode, "read again as Settings opens")
+            expectEqual(settings.method, .claudeCode)
+            expectEqual(signInChanges { settings.choose(.apiKey) }, 1)
+            expectEqual(account.method(), .apiKey)
+            settings.choose(.claudeCode)
+            expectEqual(SignInSettings(account: account).method, .claudeCode, "read again as Settings opens")
         }
     },
     test("a key saved before there was a choice is the API key's way") {
         try withTemporaryAccount { account, _ in
             try account.keys.write(testKey)
-            let settings = SignInSettings(model: SignedInModel(account: account), keyModel: ScriptedLanguageModel(),
-                                          claudeCodeModel: ScriptedLanguageModel())
+            let settings = SignInSettings(account: account)
             expectEqual(settings.method, .apiKey)
-            expect(settings.key.hasKey)
+            expect(settings.hasKey)
+        }
+    },
+    test("without a Claude key it's Claude Code's, whatever was chosen: another service's key took its place") {
+        try withTemporaryAccount { account, _ in
+            try account.keys.write(testKey)
+            try account.setMethod(.apiKey)
+            let settings = SignInSettings(account: account)
+            expectEqual(settings.method, .apiKey)
+            try account.keys.remove()
+            settings.refresh()
+            expectEqual(settings.method, .claudeCode)
+            expect(!settings.hasKey)
+            try account.keys.write(testKey)
+            settings.refresh()
+            expectEqual(settings.method, .apiKey, "chosen still, once there is one")
+        }
+    },
+    test("whether Claude Code is on this Mac is looked for, never run") {
+        try withTemporaryAccount { account, claude in
+            try account.keys.write(testKey)
+            let settings = SignInSettings(account: account)
+            runsFor({ settings.hasClaudeCode })
+            expect(!claude.ran(.authStatus))
+            let missing = AnthropicAccount(methodURL: account.methodURL, keys: account.keys,
+                                           claudeCode: ClaudeCode(executable: URL(fileURLWithPath: "/nonexistent/claude"), configDirectory: claude.configDirectory))
+            let without = SignInSettings(account: missing)
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
+            expect(!without.hasClaudeCode)
         }
     },
     test("with the API key's way, claude is never run, the app coming forward or not; choosing Claude Code's asks it") {
         try withTemporaryAccount { account, claude in
-            try account.setMethod(.apiKey)
+            try account.keys.write(testKey)
             try claude.answer(.authStatus, stdout: claudeStatus(signedIn: true))
-            let settings = SignInSettings(model: SignedInModel(account: account), keyModel: ScriptedLanguageModel(),
-                                          claudeCodeModel: ScriptedLanguageModel())
+            let settings = SignInSettings(account: account)
             settings.refresh()                              // the app comes forward
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
             expect(!claude.ran(.authStatus), "a key's way never runs claude")
@@ -490,7 +495,7 @@ private func signInChanges(_ body: () throws -> Void) rethrows -> Int {
             try claude.answer(.authStatus, stdout: claudeStatus(signedIn: false))
             var settings: ClaudeCodeSettings?
             let first = signInChanges {
-                settings = ClaudeCodeSettings(claudeCode: account.claudeCode, model: ScriptedLanguageModel())
+                settings = ClaudeCodeSettings(claudeCode: account.claudeCode)
                 runsFor({ settings?.state == .signedOut })
             }
             expectEqual(first, 0)
@@ -507,12 +512,12 @@ private func signInChanges(_ body: () throws -> Void) rethrows -> Int {
             try claude.answer(.authStatus, stdout: claudeStatus(signedIn: false))
             try claude.hang(.authLogin)
             defer { claude.endAll(.authLogin) }
-            var settings: ClaudeCodeSettings? = ClaudeCodeSettings(claudeCode: account.claudeCode, model: ScriptedLanguageModel())
+            var settings: ClaudeCodeSettings? = ClaudeCodeSettings(claudeCode: account.claudeCode)
             runsFor({ settings?.state == .signedOut })
             settings?.signIn()
             runsFor({ claude.pid(.authLogin) != nil })     // waiting in the browser
             settings = nil                                  // Settings closed while the browser waits
-            let reopened = ClaudeCodeSettings(claudeCode: account.claudeCode, model: ScriptedLanguageModel())
+            let reopened = ClaudeCodeSettings(claudeCode: account.claudeCode)
             expectEqual(reopened.state, .signingIn)
             // The person approves: the login ends, and Claude Code says the app is signed in.
             try claude.answer(.authStatus, stdout: claudeStatus(signedIn: true))
@@ -530,13 +535,13 @@ private func signInChanges(_ body: () throws -> Void) rethrows -> Int {
             try firstClaude.answer(.authStatus, stdout: claudeStatus(signedIn: false))
             try firstClaude.hang(.authLogin)
             defer { firstClaude.endAll(.authLogin) }
-            let signingIn = ClaudeCodeSettings(claudeCode: first.claudeCode, model: ScriptedLanguageModel())
+            let signingIn = ClaudeCodeSettings(claudeCode: first.claudeCode)
             runsFor({ signingIn.state == .signedOut })
             signingIn.signIn()
             runsFor({ firstClaude.pid(.authLogin) != nil })
             try withTemporaryAccount { second, secondClaude in
                 try secondClaude.answer(.authStatus, stdout: claudeStatus(signedIn: true))
-                let other = ClaudeCodeSettings(claudeCode: second.claudeCode, model: ScriptedLanguageModel())
+                let other = ClaudeCodeSettings(claudeCode: second.claudeCode)
                 expectEqual(other.state, .checking)
                 runsFor({ other.state != .checking })
                 expectEqual(other.accountText, "ann@example.com · Max")
@@ -610,7 +615,7 @@ private func signInChanges(_ body: () throws -> Void) rethrows -> Int {
         try withTemporaryAccount { _, claude in
             try claude.hang(.print)
             defer { claude.endAll(.print) }
-            let model = ClaudeCodeModel(model: AnthropicModel.haiku, claudeCode: claude.claudeCode, timeout: 60, turns: ModelTurns(limit: 2))
+            let model = ClaudeCodeModel(model: AnthropicModel.small, claudeCode: claude.claudeCode, timeout: 60, turns: ModelTurns(limit: 2))
             // The first two have the turns before the others ask: nothing says which of four at once would.
             var calls = (0..<2).map { _ in Call(model) }
             runsFor({ claude.started(.print) == 2 })

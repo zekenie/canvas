@@ -75,7 +75,7 @@ import TestKit
         expectEqual(error.hint, "Ask more specifically, or write the query yourself.")
         expectEqual(error.data?["query"], "chore[capton=1]")
         let problem = try require(checked("chore[capton=1]", on: h))
-        expectEqual(error.message, "Claude's query didn't work: " + ([problem.message] + (problem.hint.map { [$0] } ?? [])).joined(separator: " "))
+        expectEqual(error.message, "The model's query didn't work: " + ([problem.message] + (problem.hint.map { [$0] } ?? [])).joined(separator: " "))
         let span = try require(problem.span)
         expectEqual(error.data?["line"], 1)
         expectEqual(error.data?["column"], .number(Double(span.offset + 1)))
@@ -85,33 +85,33 @@ import TestKit
         let twice = ScriptedLanguageModel(answers: ["One.\nTwo.", "Three.\nFour."])
         let second = try refused(["query", "--ask", "which chores?"], on: try askHarness(twice))
         expectEqual(second.reason, "unusable_answer")
-        expectEqual(second.message, "Claude's query didn't work: it wrote several lines, and the last isn't a query.")
+        expectEqual(second.message, "The model's query didn't work: it wrote several lines, and the last isn't a query.")
         expectEqual(second.data?["query"], "Three.\nFour.")
         expectEqual(second.data?["line"], nil)
     },
     test("each of the model's answers and failures as the command line reports it") {
-        let keyHint = "Sign in to Claude in Infinite Canvas › Settings… (⌘,), or write the query yourself: `canvas query-guide`."
+        let keyHint = "Save an API key in Infinite Canvas › Settings… (⌘,), or write the query yourself: `canvas query-guide`."
         let transient = "Try again in a moment, or write the query yourself."
         let cases: [(Result<ModelResponse, LanguageModelError>, reason: String, message: String, hint: String?, isTransient: Bool?)] = [
-            (.failure(.notSignedIn), "not_signed_in", "Not signed in", keyHint, nil),
+            (.failure(.noKey), "not_signed_in", "Needs an API key", keyHint, nil),
             (.failure(.unauthorized), "key_rejected", "API key rejected", keyHint, nil),
             (.failure(.rateLimited), "model_failed", "Rate limited", transient, true),
-            (.failure(.overloaded), "model_failed", "Anthropic overloaded", transient, true),
-            (.failure(.server(status: 500, message: "")), "model_failed", "Anthropic error 500", transient, true),
+            (.failure(.overloaded), "model_failed", "Model overloaded", transient, true),
+            (.failure(.server(status: 500, message: "")), "model_failed", "Model error 500", transient, true),
             (.failure(.server(status: 400, message: "Your credit balance is too low. Buy more.")), "model_failed",
              "Your credit balance is too low", "Write the query yourself.", false),
-            (.failure(.network("The Internet connection appears to be offline.")), "model_failed", "Can’t reach Anthropic", transient, true),
+            (.failure(.network("The Internet connection appears to be offline.")), "model_failed", "Can’t reach the model", transient, true),
             (.failure(.timedOut), "model_failed", "Timed out", transient, true),
             (.failure(.malformedResponse), "model_failed", "Unusable answer", "Write the query yourself.", false),
-            (.success(ModelResponse(text: "chore", stopReason: .refusal)), "declined", "Claude declined", nil, nil),
+            (.success(ModelResponse(text: "chore", stopReason: .refusal)), "declined", "Model declined", nil, nil),
             (.success(ModelResponse(text: "UNANSWERABLE: where shapes sit isn't in the language")), "unanswerable",
              "A query can't ask that: where shapes sit isn't in the language.",
              "Queries find shapes by what they are, what's inside what and what connects to what; not where they are or how they look. A sum or an average of an attribute over what a query finds is its `--sum` or `--avg`, in groups with `--by`; any number worked out for each shape is `canvas calculate '<query>' '<formula>'` (the canvas skill's reference/formulas.md).", nil),
             (.success(ModelResponse(text: "UNANSWERABLE")), "unanswerable", "A query can't ask that.",
              "Queries find shapes by what they are, what's inside what and what connects to what; not where they are or how they look. A sum or an average of an attribute over what a query finds is its `--sum` or `--avg`, in groups with `--by`; any number worked out for each shape is `canvas calculate '<query>' '<formula>'` (the canvas skill's reference/formulas.md).", nil),
-            (.success(ModelResponse(text: "chore", stopReason: .maxTokens)), "unusable_answer", "Claude's query didn't work: its answer was cut off.",
+            (.success(ModelResponse(text: "chore", stopReason: .maxTokens)), "unusable_answer", "The model's query didn't work: its answer was cut off.",
              "Ask more specifically, or write the query yourself.", nil),
-            (.success(ModelResponse(text: "")), "unusable_answer", "Claude's query didn't work: it answered nothing.",
+            (.success(ModelResponse(text: "")), "unusable_answer", "The model's query didn't work: it answered nothing.",
              "Ask more specifically, or write the query yourself.", nil),
         ]
         for (answer, reason, message, hint, isTransient) in cases {

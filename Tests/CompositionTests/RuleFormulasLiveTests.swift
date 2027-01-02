@@ -104,7 +104,7 @@ private struct RuleRun: Sendable {
 
 @MainActor
 private func run(_ one: RuleCase, style: AskStyle) async throws -> RuleRun {
-    let recorder = RecordingModel(AnthropicModel())
+    let recorder = RecordingModel(evaluatedModel(via: ProcessInfo.processInfo.environment["RULE_FORMULAS_VIA"]))
     let desk = try desk(for: one, model: recorder, style: style), editor = desk.editor
     defer { desk.close() }
     let type = try await desk.shape(titled: one.type), chips = try require(editor.ruleChips), writer = try require(editor.ruleFormulaWriter)
@@ -167,12 +167,13 @@ private func run(_ one: RuleCase, style: AskStyle) async throws -> RuleRun {
     test("with RULE_FORMULAS_LIVE=1: each sentence typed in its type's Rules tab, scored by what its formula says, or by there being none") {
         let environment = ProcessInfo.processInfo.environment
         guard environment["RULE_FORMULAS_LIVE"] == "1" else { return }
-        guard AnthropicKeyStore.standard.hasKey else { return expect(false, "no key: save one in Infinite Canvas › Settings…") }
+        let way = environment["RULE_FORMULAS_VIA"]
+        if let missing = missingModel(via: way) { return expect(false, missing) }
         let runs = max(Int(environment["RULE_FORMULAS_RUNS"] ?? "") ?? 3, 1)
         let only = environment["RULE_FORMULAS_CASES"].map { Set($0.components(separatedBy: ",")) }
         let cases = try ruleCases().filter { only?.contains($0.id) ?? true }
         let asked = (0..<runs).flatMap { _ in cases }
-        print("── \(cases.count) cases × \(runs) runs on \(AskStyle.shipped.model ?? AnthropicModel.haiku)")
+        print("── \(cases.count) cases × \(runs) runs on \(evaluatedName(.shipped, via: way))")
         var line = asked[...], done: [RuleRun] = []
         let workers = (0..<4).map { _ in
             Task { @MainActor in

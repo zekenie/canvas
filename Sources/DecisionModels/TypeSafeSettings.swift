@@ -40,7 +40,7 @@ extension KeySettings {
 /// time the window opens.
 public struct TypeSafeSettingsView: View {
     /// What the pane is called in the Settings window.
-    public static let pane = "TypeSafe"
+    public static let pane = "Rule checking"
 
     private let keys: TypeSafeKeyStore
     private let model: (any DecisionModel)?
@@ -55,12 +55,12 @@ public struct TypeSafeSettingsView: View {
     public static let testRequest = DecisionRequest(state: ["test": true],
                                                     questions: [DecisionQuestion(id: "test", asks: "Is this a test?")])
 
-    /// Opens Settings, where the key is saved: the same action Anthropic's pane sends up the
-    /// responder chain (`AnthropicSettingsView.showSettingsAction`). False if nothing answered it.
+    /// Opens Settings, where the key is saved: the same action the AI pane's sends, for this pane, up the
+    /// responder chain (`ModelSettingsView.showSettingsAction`). False if nothing answered it.
     @discardableResult
-    public static func showSettings() -> Bool { AnthropicSettingsView.showSettings() }
+    public static func showSettings() -> Bool { ModelSettingsView.showSettings(pane: pane) }
 
     public var body: some View {
-        KeySettingsView(settings: TypeSafeKeySettings(keys: keys, model: model))
+        KeySettingsView(Self.pane, settings: TypeSafeKeySettings(keys: keys, model: model))
     }
 }
