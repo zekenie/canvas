@@ -65,6 +65,15 @@ whatever its form.
   an `UNANSWERABLE` whose reason holds a `canvas calculate` command that comes, on the case's file, to what the expected one comes to
   (`WrittenCalculation`), whatever its form. m19 to m23 ask beside them what is still a query: which are unpaid, how many are in
   the West. Run them with `QUERY_CASES=$(cut -f1 scripts/query-prompts/cases.tsv | grep '^m' | paste -sd, -)`.
+- The stickies cases, n01 to n11, ask as `/query` which notes are types and which aren't: n01 to n10 on a board a minute old
+  (`QueryStickiesBoard.swift`: three notes and one just made a type with no fields, untitled in file `stickies`, called Chore in
+  `titled-stickies`; n09 and n10 with all four still selected from the question before), n11 on the fields board, where
+  a note can be no type and still be of one. "All stickies that are not types" had found the type too: `sticky-note:not(:is-a(*))` is
+  the shapes of no type, and a type is mostly of none. On 2027-01-01, Haiku 5.5 (effort high) through Claude Code, 10 runs each: 92 of 110
+  with the prompt as it was, 109 of 110 with "the notes that aren't types" in it. An example beside it for "of no type" made it
+  answer n11 with that, wrong 8 of 10, so there is none. By key every older case held, 432 of 436. Through Claude Code five
+  older cases (r01, r07, c09, c16, s52; 12 runs each) went from 46 of 60 to 36, s52 and r07 the most, where Sonnet 5.5 (effort low)
+  got them 30 of 30 with either prompt, and n01, n03, n05, n06, n07, n10 and n11 (6 runs each) 42 of 42 with either.
 - `results.tsv` gets a row per run of a round, when you ask for one (`QUERY_EVAL_OUT`).
 - `canvas query-guide` says the prompt (`Shipped/ask-prompt.txt`) to an agent that writes a query by hand: there is no copy of it to keep.
 

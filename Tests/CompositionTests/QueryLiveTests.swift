@@ -45,6 +45,10 @@ struct QueryEvalCase: Sendable {
         case orders
         /// The board of GitHub's cards (`QueryGitHubBoard`), whose values no board keeps.
         case github
+        /// Three notes and one just made a type, untitled and with no fields (`QueryStickiesBoard`).
+        case stickies
+        /// The same with the type titled Chore.
+        case titledStickies = "titled-stickies"
     }
 
     /// What a right answer is.
@@ -92,7 +96,7 @@ func queryEvalCases() throws -> [QueryEvalCase] {
     return try lines.dropFirst().filter { !$0.isEmpty }.map { line in
         let cells = line.components(separatedBy: "\t")
         _ = try require(cells.count == 7 ? true : nil, "seven columns: \(line)")
-        let file = try require(QueryEvalCase.File(rawValue: cells[1]), "a file, story, eval-board, fields, school, kit, proposal, machines, accepts, orders or github: \(line)")
+        let file = try require(QueryEvalCase.File(rawValue: cells[1]), "a file, story, eval-board, fields, school, kit, proposal, machines, accepts, orders, github, stickies or titled-stickies: \(line)")
         let selection = QueryEvalCase.names(cells[3])
         let board = selection.first { $0.hasPrefix("in ") }.map { String($0.dropFirst(3)) }
         let expected: QueryEvalCase.Expected = switch cells[4] {
@@ -132,6 +136,8 @@ func openQueryCase(_ evalCase: QueryEvalCase, model: any LanguageModel, pasteboa
     case .accepts: QueryAcceptsBoard.file(in: registry)
     case .orders: QueryOrdersBoard.file(in: registry)
     case .github: QueryGitHubBoard.file(in: registry)
+    case .stickies: QueryStickiesBoard.file(in: registry)
+    case .titledStickies: QueryStickiesBoard.file(in: registry, typeTitled: "Chore")
     }
     let editor = CanvasEditor(registry: registry, file: file, scheduler: TaskScheduler())
     editor.viewportDidResize(to: QueryStory.viewport)

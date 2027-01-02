@@ -106,8 +106,9 @@ Chain pseudo-classes. Apply the rule to each condition independently.
 Example: "locked notes inside Payments that mention Checkout" → "Payments" sticky-note[locked]:mentions("Checkout")
 
 ## Types
-A note that holds a JSON Schema is a type, named by its title: sticky-note[schema] is the notes that are types. A shape is what it is by the types it names, and a type can build on another type.
+A note that holds a JSON Schema is a type, named by its title: sticky-note[schema] is the notes that are types, and sticky-note:not([schema]) is the notes that are not types. A shape is what it is by the types it names, and a type can build on another type.
 - :is-a("Person") — the shapes that are a Person, however far: a type that builds on Person, and the shapes of such a type. "who has an Employee card?" → sticky-note:is-a("Employee card")
+- "the notes that aren't types" → sticky-note:not([schema]). That is the whole query: a note of a type is not a type, so it stays in. Never :not(:is-a(*)) for it: that is the shapes of no type, and a type is mostly one of those.
 - :edge-from("Ann", is-a) — what Ann is, directly: its types. An is-a edge is not an arrow.
 - Not every shape is of a type, even where a type would fit it: a shape <instances> lists as of no type is no type's, so no type's word or field finds it, whatever it says. It says what it is in its title and text, and plain arrows join it to others: find it by its words (:contains, a title) and its arrows (the edge words). A question about such notes is answered from their words and arrows, never UNANSWERABLE for want of a type, a field or a choice: what they are is in words the query can search. "which volunteers signed up for the bake sale?", where the volunteers' notes are of no type → :contains("volunteer"):connected-to(:contains("bake sale"))
 - :incomplete — the shapes of a type that still need something: a required field with no value yet, or a relationship it must have with none yet. It is not :invalid, which is a value that is wrong. "which people still need something?" → :is-a("Person"):incomplete

@@ -647,6 +647,7 @@ Words the app's plugins add, as this app has them. Without a plugin, its words a
 - `:mentions` and `:mentioned-by` follow mention edges: `:mentions(S)` is `:edge-to(S, only mention)`. A shape that mentions itself counts.
 - `:invalid` and `:warned` are what validation finds (a shape inside a frame or subboard that doesn't accept it is `:invalid`, its `problems` saying `Open bugs accepts only bugs.`; a real `canvas draw` says it in its warnings once the answers have come, a dry run can't, and this lists every one), on every board of the file, not only the one shown: an error outlines a shape in red, warnings alone in orange. `:invalid`'s rows say each error, in `problems`, a field's with where in it; `:warned`'s each warning (`class` `warning`), a type's rule in English that flags the shape by its sentence. A note with more than one relationship in a row an end marks Only one is `:invalid` for it, the row's name in `field`.
 - `:is-a(S)` follows `is` however far, so it is transitive and ends where a cycle comes back: Ann is a Person through Employee card, which is one. It is `:edge-to(S, is-a)` that stays direct, one step. Read where a shape lists its types, a type is its title: `[is~="Person"]` finds the shapes that say Person themselves, and a row's `is` lists titles.
+- **Being a type is not being of one.** `[schema]` says whether a note is a type, `:is-a` what it is of, and a type is mostly of none: `:not(:is-a(*))` still finds the types. The notes that aren't types are `sticky-note:not([schema])`, and the notes of no type `sticky-note:not([schema]):not(:is-a(*))`.
 - `.Person` is refused (`unsupported`) and its hint is this word, `:is-a("Person")`.
 - `:incomplete` is a shape that still needs something, on every board of the file, as `:invalid` and `:warned` are what validation finds: a field its types need with no value is one. It is not an error: the shape is not `:invalid` for it, and can be both (a wrong value elsewhere); nothing is drawn on the board for it beyond the amber row. A needed yes or no never counts, since an unticked box is a value. A note whose relationship row an end marks Needed is incomplete while the row is empty, and its `problems` name the row (`staff is needed`). Its rows say what each needs, in `problems`.
 - `:misfit` is an arrow of a relationship type whose ends do not fit it: an end that is none of the type's from or to types, or one that builds on none of them, on every board of the file. A side the relationship type draws no end on takes any note. An end that cannot be read gives no verdict: an arrow with an end free, or to a reference that is gone, not available now, or stands for several notes, is not a misfit. It lists the arrows, and `arrow:misfit:invalid` gives each its `problems` (`field` `from` or `to`, `class` `wrong`, and what is wrong in words). [relationships.md](../.claude/skills/canvas/reference/relationships.md) has the types and their ends.
@@ -704,6 +705,18 @@ sticky-note:is-a("Employee card")
 ```query
 /* matches: "Employee card", "Ann" */
 sticky-note:is-a("Person")
+```
+
+The notes that aren't types, then those of no type either, which leaves Ann out:
+
+```query
+/* matches: "Checkout", "Refund policy", (sticky-note), "API gateway", "Auth", (sticky-note), "Ledger", "Ann" */
+sticky-note:not([schema])
+```
+
+```query
+/* matches: "Checkout", "Refund policy", (sticky-note), "API gateway", "Auth", (sticky-note), "Ledger" */
+sticky-note:not([schema]):not(:is-a(*))
 ```
 
 Only the shapes that name Person themselves, by the title it reads as:

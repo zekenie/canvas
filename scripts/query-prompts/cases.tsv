@@ -206,3 +206,14 @@ g09	github	stacks with a pull request of priya's in them	-	acme/shop#447 stack	g
 g10	github	is any repository red on main?	-	acme/shop	github	repository[checks=failed]
 g11	github	approved but not merged yet	-	acme/web#428	github	pull-request[decision=approved][state=open]
 g12	github	everything of acme/web that is open	-	acme/web#428, acme/web#429, acme/web#460 stack	github	[repository="acme/web"][state=open]
+n01	stickies	all stickies that are not types	/query	00000000-0000-4000-8000-0000000B0001, 00000000-0000-4000-8000-0000000B0002, 00000000-0000-4000-8000-0000000B0003	types	sticky-note:not([schema])
+n02	stickies	stickies that aren't types	/query	00000000-0000-4000-8000-0000000B0001, 00000000-0000-4000-8000-0000000B0002, 00000000-0000-4000-8000-0000000B0003	types	sticky-note:not([schema])
+n03	stickies	just the normal stickies, no types	/query	00000000-0000-4000-8000-0000000B0001, 00000000-0000-4000-8000-0000000B0002, 00000000-0000-4000-8000-0000000B0003	types	sticky-note:not([schema])
+n04	stickies	which stickies are types?	/query	00000000-0000-4000-8000-0000000B0004	types	sticky-note[schema]
+n05	titled-stickies	all stickies that are not types	/query	00000000-0000-4000-8000-0000000B0001, 00000000-0000-4000-8000-0000000B0002, 00000000-0000-4000-8000-0000000B0003	types	sticky-note:not([schema])
+n06	titled-stickies	stickies that aren't types	/query	00000000-0000-4000-8000-0000000B0001, 00000000-0000-4000-8000-0000000B0002, 00000000-0000-4000-8000-0000000B0003	types	sticky-note:not([schema])
+n07	titled-stickies	just the normal stickies, no types	/query	00000000-0000-4000-8000-0000000B0001, 00000000-0000-4000-8000-0000000B0002, 00000000-0000-4000-8000-0000000B0003	types	sticky-note:not([schema])
+n08	titled-stickies	which stickies are types?	/query	Chore	types	sticky-note[schema]
+n09	stickies	all stickies that are not types	/query, 00000000-0000-4000-8000-0000000B0001, 00000000-0000-4000-8000-0000000B0002, 00000000-0000-4000-8000-0000000B0003, 00000000-0000-4000-8000-0000000B0004	00000000-0000-4000-8000-0000000B0001, 00000000-0000-4000-8000-0000000B0002, 00000000-0000-4000-8000-0000000B0003	types	sticky-note:not([schema])
+n10	titled-stickies	all stickies that are not types	/query, 00000000-0000-4000-8000-0000000B0001, 00000000-0000-4000-8000-0000000B0002, 00000000-0000-4000-8000-0000000B0003, Chore	00000000-0000-4000-8000-0000000B0001, 00000000-0000-4000-8000-0000000B0002, 00000000-0000-4000-8000-0000000B0003	types	sticky-note:not([schema])
+n11	fields	all the notes that are not types	/query	Ann Lee, Bo Park, Order 12, Order 13, Order 14, Standup, Spring launch, Autumn launch	types	sticky-note:not([schema])
