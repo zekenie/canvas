@@ -42,6 +42,7 @@ What the cards say, `canvas query` reads: `[turn=yours]` finds work of all three
 | `stack` | `repository`, `state`, `turn`, `base`, `open`, `merged` (how many of each), `pulls` (each pull request in it, with the values above: `[pulls.author=priya]`) |
 | `repository` | `turn`, `checks`, `passed`, `failed` (of its main branch), `branch`, `open`, `release`, `releasedAt`, `pushedAt` |
 | `github-search` | `query` (what's searched for), `count` (how many it finds), `found` (the first 50: each `pull` or `issue`, `headline`, `repository`, `state`, `draft`, `updatedAt`: `[found.pull="acme/shop#431"]`) |
+| `github-item` | `thing` (`issue`, `commit`, `branch`, `folder`, `file`, `release`, `run`, `account`, `page`), `headline`, `repository`, `state` (an issue's, a run's, or its checks'), `author`, `at` |
 
 ```bash
 canvas query 'pull-request[state=open]' --by author --sum additions   # how many each has open, and how big

@@ -145,7 +145,7 @@ Each name is a card's, `.claude/rules/NAME.md`, and its text's, `docs/topics/NAM
 - frames: a region that holds shapes, the Frame tool, and Create Frame
 - inboxes: a column things are put in to be sorted later
 - engineering: the engineering kit
-- github: the GitHub kit, pull requests, stacks, repositories and searches as cards
+- github: the GitHub kit, anything on GitHub as a card, from one field
 - calendars: the Calendar kit, a file for a day, a week or a sprint with its meetings on it
 - prompts: the Prompt kit, a skill, its files and the prompts that try it
 - Sticky notes have no file of their own: editing holds a note's editor against its render, and the files of what notes opt into hold the rest.

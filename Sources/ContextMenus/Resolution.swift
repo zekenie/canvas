@@ -138,6 +138,7 @@ struct ResolvedEntry {
     var menuKey: MenuKey?
     /// The symbol by its title, if it has one (`MenuItem`'s `systemImage`).
     var systemImage: String?
+    var image: NSImage?
     var group: MenuGroupID { key.group }
 
     enum Content {
@@ -195,7 +196,7 @@ enum ContextMenuItems {
     /// never asked mid-press, so the command's moment isn't asked), or shown dimmed with `dims`, and
     /// left out unasked where the menu omits the command; when chosen, it runs the command on them, in
     /// one step named as the command names it (as its key does: a delete that took arrows along says so).
-    static func commandItem(_ command: CanvasCommand, dims: Bool, title: String, systemImage: String?, key: EntryKey,
+    static func commandItem(_ command: CanvasCommand, dims: Bool, title: String, systemImage: String?, image: NSImage?, key: EntryKey,
                             omitting: Set<CanvasCommand>, for subject: MenuSubject) -> ResolvedEntry? {
         guard !omitting.contains(command) else { return nil }
         let editor = subject.editor
@@ -203,7 +204,7 @@ enum ContextMenuItems {
         guard can || dims else { return nil }
         return ResolvedEntry(title: title, key: key, content: .item(isEnabled: can, state: nil) {
             _ = editor.perform(command, on: subject.shapes, at: subject.point)
-        }, command: command, menuKey: editor.registry.menuKey(of: command), systemImage: systemImage)
+        }, command: command, menuKey: editor.registry.menuKey(of: command), systemImage: systemImage, image: image)
     }
 
     /// The entries every shape shows, in the first shape's order. An item is enabled if it is for
@@ -221,8 +222,8 @@ enum ContextMenuItems {
             case .item:
                 return item(entry, matches, in: editor)
             case .command(let command, let dims):
-                return commandItem(command, dims: dims, title: entry.title(in: editor), systemImage: entry.systemImage, key: entry.key,
-                                   omitting: omitting, for: subject)
+                return commandItem(command, dims: dims, title: entry.title(in: editor), systemImage: entry.systemImage, image: entry.image,
+                                   key: entry.key, omitting: omitting, for: subject)
             case .submenu:
                 var levels: [(record: AnyShapeRecord, entries: [ErasedEntry])] = []
                 for (record, match) in matches {
@@ -275,7 +276,8 @@ enum ContextMenuItems {
                 let state: NSControl.StateValue? = isChecked.map { $0(subject) ? .on : .off }
                 return ResolvedEntry(title: title, key: key, content: .item(isEnabled: isEnabled(subject), state: state, perform: step))
             case .command(let command, let dims):
-                return commandItem(command, dims: dims, title: title, systemImage: entry.systemImage, key: key, omitting: omitting, for: subject)
+                return commandItem(command, dims: dims, title: title, systemImage: entry.systemImage, image: entry.image, key: key,
+                                   omitting: omitting, for: subject)
             case .submenu(let entries):
                 let items = resolve(entries, for: subject, omitting: omitting)
                 return items.isEmpty ? nil : ResolvedEntry(title: title, key: key, content: .submenu(items))
@@ -335,7 +337,7 @@ enum ContextMenuItems {
                     item.isEnabled = isEnabled
                     if let state { item.state = state }
                     // Its title says what it is, to VoiceOver too.
-                    if let symbol = entry.systemImage { item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
+                    item.image = entry.image ?? entry.systemImage.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
                     if let key = entry.menuKey {                     // shown, not run: the menu bar and the canvas run the key
                         item.keyEquivalent = key.key
                         item.keyEquivalentModifierMask = key.modifierFlags

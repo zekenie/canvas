@@ -8,7 +8,7 @@ import Selection
 import TestKit
 import TextEditing
 
-// A stack's card with keys alone, in a window: its field, its rows, its heading, on the card and in the panel, and the panel's list.
+// A stack's card with keys alone, in a window: its rows, its heading, on the card and in the panel, and the panel's list.
 
 /// The login stack's card, headed, in a window.
 @MainActor
@@ -42,22 +42,6 @@ private struct Bench {
 }
 
 @MainActor let stackKeyTests = Suite("A stack's card with keys alone", [
-    test("K and Return put one down and its field has the keyboard; named, the canvas has it again and the card is selected") {
-        let desk = CardDesk(), w = try CardWindow(desk)
-        defer { w.window.close() }
-        w.window.press("k")
-        w.window.press(.return)
-        w.window.settle()
-        let field = try require(w.field)
-        expect(w.window.firstResponder === field)
-        w.window.type("acme/shop#447")
-        w.window.press(.return)
-        w.window.settle()
-        let made = try require(w.editor.document.shapes.first)
-        expectEqual(made.typed(as: StackCard.self)?.props.of?.text, "acme/shop#447 stack")
-        expectEqual(w.editor.selectedShapeIDs, [made.id])
-        expect(w.window.firstResponder === w.canvas)
-    },
     test("⌥Tab goes from the card into its pull requests, ↑ and ↓ walk them, showing where each is, and Return opens the one it's on") {
         let b = try Bench()
         defer { b.window.window.close() }

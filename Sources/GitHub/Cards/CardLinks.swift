@@ -2,9 +2,10 @@ import Canvas
 import Clipboard
 import CoreGraphics
 import Draw
+import Foundation
 import Titles
 
-// Links to GitHub made into cards: pasted, or typed in a new card's field or after its command. One that has a card on the board already is
+// Links to GitHub made into cards: pasted, or typed in the GitHub field or after its command. One that has a card on the board already is
 // that card: a person asked for it to be there, and it is.
 
 extension GitHubLink {
@@ -16,6 +17,8 @@ extension GitHubLink {
         case .stack(let name): (StackCard.kind, name.text)
         case .repository(let name): (RepositoryCard.kind, name.text)
         case .search(let search): (SearchCard.kind, search.text)
+        // By its whole link: some of its short names say nothing by themselves ("priya").
+        case .item(let item): (ItemCard.kind, item.url.absoluteString)
         }
     }
 
@@ -30,6 +33,7 @@ extension GitHubLink {
             return of.pull == name.pull || editor.pulls(in: of).contains(name.pull) || editor.pulls(in: name).contains(of.pull)
         case .repository(let name): return record.typed(as: RepositoryCard.self)?.props.repo == name
         case .search(let search): return record.typed(as: SearchCard.self)?.props.query == search
+        case .item(let item): return record.typed(as: ItemCard.self)?.props.link == item
         }
     }
 }
@@ -38,9 +42,14 @@ extension CanvasEditor {
     /// The card of `link` on the board shown, the frontmost where a copy was made of one; none of `other`'s. A stack has one in the whole file,
     /// so failing that, the one on another board.
     func card(of link: GitHubLink, besides other: ShapeID? = nil) -> ShapeID? {
-        if let here = document.shapes.last(where: { $0.id != other && link.isCard($0, in: self) }) { return here.id }
+        if let here = card(of: link, on: board, besides: other) { return here }
         guard case .stack(let name) = link, let gitHub else { return nil }
         return ([name.pull] + pulls(in: name)).lazy.compactMap { gitHub.stackCard(holding: $0) }.first { $0 != other }
+    }
+
+    /// The card of `link` on `board`, the frontmost; none of `other`'s.
+    func card(of link: GitHubLink, on board: BoardID, besides other: ShapeID?) -> ShapeID? {
+        (board == self.board ? document : file[board]).shapes.last { $0.id != other && link.isCard($0, in: self) }?.id
     }
 
     /// The pull requests known to be in a stack, the lowest first; none where that isn't known.
@@ -59,6 +68,7 @@ extension CanvasEditor {
         case .pull: return CardForm.pull.size
         case .repository: return CardForm.repository.size
         case .search: return CardForm.search.size
+        case .item: return CardForm.item.size
         case .stack(let name):
             let count = pulls(in: name).count
             return StackForm.size(rows: count > 0 ? count : nil)
@@ -90,7 +100,14 @@ enum CardPaste {
     /// Cards for `links`: each the one of its name on the board shown, or a new one. Nil while a link is of a kind nothing here draws.
     static func cards(for links: [GitHubLink], in editor: CanvasEditor) -> DrawPut? {
         guard links.allSatisfy({ editor.registry.placement(for: $0.card.kind) != nil }) else { return nil }
-        let shapes = links.map { link in
+        // Two pull requests of one stack are one card, and no other.
+        var stacks: [GitHubLink] = []
+        let shapes = links.map(editor.pasted).filter { link in
+            guard case .stack(let name) = link else { return true }
+            let isNew = !stacks.contains { if case .stack(let other) = $0 { editor.pulls(in: other).contains(name.pull) } else { false } }
+            if isNew { stacks.append(link) }
+            return isNew
+        }.map { link in
             // By the title the card has: a link in other letters is of the same thing.
             let title = editor.card(of: link).flatMap { editor.document[$0] }.flatMap { editor.registry.title(of: $0) } ?? link.card.title
             // One on another board is no obstacle: this board gets its own.
@@ -101,11 +118,23 @@ enum CardPaste {
     }
 }
 
+extension CanvasEditor {
+    /// What a link pasted is put down as: a pull request known to be in a stack as its stack, unless the board has its card.
+    fileprivate func pasted(_ link: GitHubLink) -> GitHubLink {
+        guard case .pull(let name) = link, pulls(in: StackName(name)).count > 1, document.shapes.last(where: { link.isCard($0, in: self) }) == nil else { return link }
+        return naming(.stack(StackName(name)))
+    }
+}
+
 extension PluginRegistrar {
     /// Links to GitHub, pasted.
     mutating func linkPaste() {
+        service { CardLandings(editor: $0) }
+        service { PastedLinks(editor: $0) }
         pasteReader(CardPaste.name, sniff: { $0.text.flatMap(CardPaste.links) != nil }, read: { content, editor in
-            content.text.flatMap(CardPaste.links).flatMap { CardPaste.cards(for: $0, in: editor) }
+            guard let links = content.text.flatMap(CardPaste.links), let cards = CardPaste.cards(for: links, in: editor) else { return nil }
+            editor.service(PastedLinks.self)?.expect(links)
+            return cards
         })
     }
 }

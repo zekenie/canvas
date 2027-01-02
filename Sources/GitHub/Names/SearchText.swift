@@ -20,6 +20,25 @@ public struct SearchText: Hashable, Sendable {
         self.text = line
     }
 
+    /// The search `text` is as GitHub's own syntax writes one: every word of it a qualifier GitHub has (`is:open label:incident`), with what joins
+    /// them. Nil with any other word in it, as those may be a description of one thing.
+    init?(qualifiers text: String) {
+        guard let search = SearchText(text) else { return nil }
+        let said = search.words.map(\.text).filter { !["OR", "AND", "NOT"].contains($0) }
+        guard !said.isEmpty, said.allSatisfy(Self.isQualifier) else { return nil }
+        self = search
+    }
+
+    private static func isQualifier(_ word: String) -> Bool {
+        let parts = word.drop { $0 == "-" }.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        return parts.count == 2 && !parts[1].isEmpty && qualifiers.contains(parts[0].lowercased())
+    }
+
+    private static let qualifiers = Set("""
+        archived assignee author base closed commenter comments created draft head in interactions involves is label language linked locked mentions merged
+        milestone no org owner project reactions reason repo review review-requested reviewed-by sort state status team team-review-requested type updated user user-review-requested
+        """.split(whereSeparator: \.isWhitespace).map(String.init))
+
     /// The search `text` means where one is asked for: that of a page of github.com, or its own words, as GitHub's box takes any. Nil for a
     /// link to anything else there.
     public init?(typed text: String) {

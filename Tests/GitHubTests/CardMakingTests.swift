@@ -9,96 +9,9 @@ import TestKit
 import TextEditing
 import Titles
 
-// Making a pull request's card: the P tool and its field, `/pr`, and links pasted.
+// Links to GitHub, pasted: each a card, a pull request in a stack its stack.
 
-/// The only step there is to undo on a new board: the kit turned on.
-private let kitStep = "Turn On GitHub"
-
-/// The field open over a card being put down.
-@MainActor private func field(_ h: EditorHarness) throws -> TitleField { try require(h.editor.makeEditingView()?.view as? TitleField) }
-
-@MainActor private func type(_ text: String, in field: TitleField) {
-    field.field.insertText(text, replacementRange: NSRange(location: 0, length: field.field.string.utf16.count))
-}
-
-/// The P tool's card, clicked down at `point`, and its field.
-@MainActor private func placed(_ h: EditorHarness, at point: CGPoint = CGPoint(x: 500, y: 400)) throws -> TitleField {
-    expect(h.key("p"), "P is the tool")
-    h.click(at: point)
-    expect(h.editor.editingShapeID != nil, "its field is open")
-    return try field(h)
-}
-
-@MainActor let cardMakingTests = Suite("Making a pull request's card", [
-    test("P and a click put one down with a field that says to paste a link; a link or a name and Return name it, in one step") {
-        for (typed, named) in [("https://github.com/acme/shop/pull/431/files", "acme/shop#431"), ("acme/web#7", "acme/web#7")] {
-            let h = try CardDesk().harness(), typing = try placed(h)
-            expectEqual(typing.placeholder, "Paste a link")
-            expectEqual(typing.field.accessibilityLabel(), "Pull request link")
-            type(typed, in: typing)
-            typing.field.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-            expectEqual(h.pulls, [named])
-            expectEqual(h.cards.first?.props.frame.size, CGSize(width: 360, height: 121))
-            expectEqual(h.editor.editingShapeID, nil)
-            expectEqual(h.editor.undoHistory.undoName, "Add Pull Request")
-            h.editor.undo()
-            expectEqual(h.pulls, [], "one step")
-            expectEqual(h.editor.undoHistory.undoName, kitStep)
-        }
-    },
-    test("what isn't a pull request stays in the field, marked, until it's typed over, and says so to VoiceOver") {
-        let h = try CardDesk().harness(), typing = try placed(h)
-        for wrong in ["https://github.com/acme/shop", "https://example.com/acme/shop/pull/1", "431"] {
-            type(wrong, in: typing)
-            expect(!typing.isWrong, "typing takes the mark off")
-            typing.field.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-            expect(typing.isWrong, wrong)
-            expectEqual(typing.field.string, wrong)
-            expect(h.editor.editingShapeID != nil, "still being typed")
-        }
-        expectEqual(h.editor.announcements.last, "Not a pull request")
-        type("acme/shop#431", in: typing)
-        typing.field.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-        expectEqual(h.pulls, ["acme/shop#431"])
-    },
-    test("Escape, or Return with nothing typed, takes the card away and leaves nothing to undo") {
-        for (typed, key) in [("acme/shop#431", #selector(NSResponder.cancelOperation(_:))), ("", #selector(NSResponder.insertNewline(_:))),
-                             ("  ", #selector(NSResponder.insertTab(_:)))] {
-            let h = try CardDesk().harness(), typing = try placed(h)
-            type(typed, in: typing)
-            typing.field.doCommand(by: key)
-            expectEqual(h.pulls, [], "\(typed) \(key)")
-            expectEqual(h.editor.editingShapeID, nil)
-            expectEqual(h.editor.undoHistory.undoName, kitStep)
-        }
-    },
-    test("one that's on the board already is selected, and the new card goes") {
-        let h = try CardDesk().harness(), first = h.card("acme/shop#431"), typing = try placed(h, at: CGPoint(x: 600, y: 600))
-        type("https://github.com/ACME/shop/pull/431", in: typing)
-        typing.field.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-        expectEqual(h.cards.map(\.id), [first])
-        expectEqual(h.editor.selectedShapeIDs, [first])
-    },
-    test("/pr puts one down with its field open; with a link or a name after it, that card; and one already here is selected") {
-        let h = try CardDesk().harness()
-        expect(h.slash("pr"))
-        expect(h.editor.editingShapeID != nil)
-        h.editor.endEditing()
-        expectEqual(h.pulls, [])
-        expect(h.slash("pr", "https://github.com/acme/shop/pull/431"))
-        expect(h.slash("pr", "acme/web#7"))
-        expectEqual(h.pulls, ["acme/shop#431", "acme/web#7"])
-        expectEqual(h.editor.editingShapeID, nil)
-        expectEqual(h.editor.undoHistory.undoName, "Add Pull Request")
-        let frames = h.cards.map(\.props.frame)
-        expect(!frames[0].intersects(frames[1]), "beside each other: \(frames)")
-        h.editor.selectedShapeIDs = []
-        expect(h.slash("pr", "acme/shop#431"))
-        expectEqual(h.pulls.count, 2)
-        expectEqual(h.editor.selectedShapeIDs, [h.cards[0].id])
-        expect(!h.slash("pr", "nonsense"), "what isn't one isn't taken")
-        expectEqual(h.pulls.count, 2)
-    },
+@MainActor let cardMakingTests = Suite("Links pasted", [
     test("a link pasted is a card, named and selected, in one step") {
         let desk = CardDesk(), h = try desk.harness()
         desk.paste("https://github.com/acme/shop/pull/431#discussion_r1\n", in: h)
@@ -107,6 +20,74 @@ private let kitStep = "Turn On GitHub"
         expectEqual(h.editor.undoHistory.undoName, "Paste GitHub Links")
         h.editor.undo()
         expectEqual(h.pulls, [])
+    },
+    test("a pull request pasted that's in a stack becomes the stack once GitHub says so, in the paste's step, with its row selected") {
+        let desk = CardDesk(), h = try desk.harness()
+        putStack(of: 4, in: desk)
+        desk.paste("https://github.com/acme/shop/pull/449", in: h)
+        expectEqual(h.pulls, ["acme/shop#449"], "its card at once")
+        let card = h.cards[0]
+        desk.land(h)
+        expectEqual(h.pulls, [])
+        expectEqual(h.stacks.map(\.id), [card.id], "the same shape")
+        expectEqual(h.stacks.first?.props.of?.text, "acme/shop#447 stack")
+        expectEqual(h.stacks.first?.props.frame, CGRect(origin: card.props.frame.origin, size: CGSize(width: 360, height: 289)))
+        expectEqual(h.editor.selectedItems?.ids, [AnyHashable(name("acme/shop#449"))])
+        expectEqual(h.editor.undoHistory.undoName, "Paste GitHub Links")
+        h.editor.undo()
+        expectEqual(h.editor.document.shapes.count, 0, "one step")
+    },
+    test("an issue's link pasted whose number is a pull request's becomes the pull request, or its stack, in the paste's step; an issue stays one") {
+        let desk = CardDesk(), h = try desk.harness(), page = "https://github.com/acme/shop/issues"
+        putStack(of: 3, in: desk)
+        desk.github.put(pull("acme/shop#431"))
+        desk.github.items[try require(ItemName("acme/shop#460"))] = ItemFacts(title: "Checkout hangs on Safari", by: "lena", at: acmeNow, state: .open)
+        desk.paste("\(page)/431\n\(page)/448\n\(page)/460", in: h)
+        desk.land(h)
+        expectEqual(h.pulls, ["acme/shop#431"])
+        expectEqual(h.stacks.map { $0.props.of?.text }, ["acme/shop#447 stack"])
+        expectEqual(h.editor.document.shapes.compactMap { $0.typed(as: ItemCard.self)?.props.link?.text }, ["acme/shop#460"])
+        h.editor.undo()
+        expectEqual(h.editor.document.shapes.count, 0, "one step")
+    },
+    test("two links of one stack are one card, known or not; one that's here already is that one, and a card of the pull request itself stays") {
+        for isKnown in [false, true] {
+            let desk = CardDesk(), h = try desk.harness()
+            putStack(of: 3, in: desk)
+            if isKnown {
+                let first = h.card("acme/shop#447")
+                desk.settle(h)
+                h.editor.transact { $0.delete([first]) }
+            }
+            desk.paste("https://github.com/acme/shop/pull/448\nhttps://github.com/acme/shop/pull/449\nhttps://github.com/acme/web", in: h)
+            desk.land(h)
+            expectEqual(h.stacks.count, 1, "known: \(isKnown)")
+            expectEqual(h.pulls, [])
+            expectEqual(h.repositories.count, 1)
+            desk.paste("https://github.com/acme/shop/pull/447", in: h)
+            h.scheduler.advance(by: .seconds(0.1))
+            expectEqual(h.editor.document.shapes.count, 2)
+            expectEqual(h.editor.selectedItems?.ids, [AnyHashable(name("acme/shop#447"))])
+        }
+        let desk = CardDesk(), h = try desk.harness(), own = h.card("acme/shop#448")
+        putStack(of: 3, in: desk)
+        desk.settle(h)
+        desk.paste("https://github.com/acme/shop/pull/448", in: h)
+        desk.land(h)
+        expectEqual(h.editor.document.shapes.map(\.id), [own], "the card that says it is it")
+    },
+    test("every other link pasted is a card too, and a pasted pull request an agent's or a person's own card was made of is left as it is") {
+        let desk = CardDesk(), h = try desk.harness()
+        desk.paste("https://github.com/acme/shop/issues/460\nhttps://github.com/acme/shop/blob/main/orders/refund.py\nhttps://github.com/priya", in: h)
+        let items = h.editor.document.shapes.compactMap { $0.typed(as: ItemCard.self)?.props }
+        expectEqual(items.map { $0.link?.text }, ["acme/shop#460", "acme/shop/orders/refund.py", "priya"])
+        expect(items.allSatisfy { $0.frame.size == CGSize(width: 360, height: 97) })
+        desk.paste("https://github.com/Acme/Shop/issues/460#issuecomment-3", in: h)
+        expectEqual(h.editor.document.shapes.count, 3)
+        putStack(of: 3, in: desk)
+        let drawn = h.card("acme/shop#447", at: CGPoint(x: 900, y: 100))
+        desk.land(h)
+        expectEqual(h.editor.document[drawn]?.kind, PullRequestCard.kind)
     },
     test("several pasted are a column, and more than four are rows of three; none covers another") {
         for (count, columns) in [(3, 1), (4, 1), (5, 3), (8, 3)] {
@@ -137,11 +118,11 @@ private let kitStep = "Turn On GitHub"
             expectEqual(h.cards.count, 0, text)
         }
     },
-    test("with the kit off there's no tool and no /pr; a link pasted is still a card, and the kit stays off; a card says what it does and opens") {
+    test("with the kit off there's no tool and no /github; a link pasted is still a card, and the kit stays off; a card says what it does and opens") {
         let desk = CardDesk(), h = try desk.harness(on: false), id = h.card("acme/shop#431")
         desk.faces[name("acme/shop#431")] = HandFaces.review
-        expect(!h.key("p"))
-        expect(!h.slash("pr", "acme/shop#7"))
+        expect(!h.key("g"))
+        expect(!h.slash("github", "acme/shop#7"))
         expectEqual(h.cards.count, 1)
         desk.paste("https://github.com/acme/shop/pull/7", in: h)
         expectEqual(h.pulls, ["acme/shop#431", "acme/shop#7"])

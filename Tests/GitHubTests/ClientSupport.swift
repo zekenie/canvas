@@ -37,6 +37,7 @@ final class AnsweringTransport: GitHubTransport {
     func graphql(_ document: String, _ variables: [String: JSON]) async throws(GitHubTrouble) -> GitHubReply {
         try answer(Asked(document: document, variables: variables))
     }
+    func get(_ path: String) async throws(GitHubTrouble) -> GitHubReply { try answer(Asked(document: path, variables: [:])) }
     func lookAgain() async { state.withLock { $0.lookedAgain += 1 } }
 }
 

@@ -158,10 +158,12 @@ public enum GitHubLink: Hashable, Sendable {
     case stack(StackName)
     case repository(RepoName)
     case search(SearchText)
+    /// Anything else with a page: an issue, a commit, a branch, a file, a release, a run, a person, and a page that is only a page.
+    case item(ItemName)
 
     /// `https://github.com/acme/shop/pull/431`, with whatever page of it, query or fragment after; `https://github.com/acme/shop`; a page
-    /// of github.com with a search on it (`SearchText`); or a name as a card says it. Nil for anything else: another host, a page of a
-    /// repository's own (its issues), words, a search's among them.
+    /// of github.com with a search on it (`SearchText`); any other page of it (`ItemName`); or a name as a card says it. Nil for anything else:
+    /// another host, github.com's front page, words, a search's among them.
     public init?(_ text: String) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let name = PullName(text) { self = .pull(name); return }
@@ -177,11 +179,21 @@ public enum GitHubLink: Hashable, Sendable {
         let query = address.drop { $0 != "?" }.dropFirst(), path = address.prefix { $0 != "?" }
         let parts = path.split(separator: "/").map(String.init)
         // A browser writes a space as a number: with one in it, words follow the link, and are no part of what's searched.
-        if !whole.contains(where: \.isWhitespace), let search = SearchText(path: parts, query: query) { self = .search(search); return }
-        guard parts.count >= 2, !Self.reserved.contains(parts[0].lowercased()), let repo = RepoName("\(parts[0])/\(parts[1].hasSuffix(".git") ? String(parts[1].dropLast(4)) : parts[1])") else { return nil }
+        let isWhole = !whole.contains(where: \.isWhitespace)
+        if isWhole, let search = SearchText(path: parts, query: query) { self = .search(search); return }
+        func item() -> ItemName? {
+            isWhole ? ItemName(path: parts, query: query, fragment: whole.dropFirst(address.count).dropFirst()) : nil
+        }
+        guard parts.count >= 2, !Self.reserved.contains(parts[0].lowercased()),
+              let repo = RepoName("\(parts[0])/\(parts[1].hasSuffix(".git") ? String(parts[1].dropLast(4)) : parts[1])") else {
+            guard let item = item() else { return nil }
+            self = .item(item)
+            return
+        }
         if parts.count == 2 { self = .repository(repo); return }
-        guard parts[2] == "pull", parts.count >= 4, let number = PullName.number(Substring(parts[3])) else { return nil }
-        self = .pull(PullName(repo: repo, number: number))
+        if parts[2] == "pull", parts.count >= 4, let number = PullName.number(Substring(parts[3])) { self = .pull(PullName(repo: repo, number: number)); return }
+        guard let item = item() else { return nil }
+        self = .item(item)
     }
 
     /// Whether `text` is an address on github.com, of a page a card can be made of or not.

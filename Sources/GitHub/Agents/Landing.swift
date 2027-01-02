@@ -11,7 +11,7 @@ extension GitHubLink {
         case .pull(let name): name.repo
         case .stack(let name): name.pull.repo
         case .repository(let name): name
-        case .search: nil
+        case .search, .item: nil
         }
     }
 }
@@ -39,7 +39,7 @@ struct Landing {
     /// while another is stopped.
     let names: [String]
 
-    /// Nil for a repository's card, and a search's.
+    /// Nil for a repository's card, a search's and any other page's.
     init?(_ card: GitHubLink, on board: GitHubBoard) {
         let hub = board.hub
         self.board = board
@@ -58,7 +58,7 @@ struct Landing {
             pulls = known.facts?.rows.map(\.name) ?? [stacked.pull]
             let own = name.lowercased()
             names = [name] + board.stacks(namedBy: pulls).map(\.text).filter { $0.lowercased() != own }
-        case .repository, .search:
+        case .repository, .search, .item:
             return nil
         }
     }

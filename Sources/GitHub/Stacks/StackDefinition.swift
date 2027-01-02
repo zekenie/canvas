@@ -2,7 +2,6 @@ import AppKit
 import Canvas
 import Connections
 import DetailPanel
-import Keyboard
 import Mentions
 import Selection
 import SwiftUI
@@ -41,25 +40,23 @@ extension StackDefinition: CustomSkeleton {
     }
 }
 
-/// Edited as it's put down, while which one it is is typed; from then on, its heading, where that is.
+/// Edited by its heading, where that is.
 extension StackDefinition: LabeledShape {
     var editsThroughStandIn: Bool { false }
-    var editingStepName: String? { StackCard.words.nameStep }
-    func discardsWhenEditingEnds(_ props: StackCard) -> Bool { !props.isNamed }
+    var editingStepName: String? { StackStyle.nameStep }
 
     func editingFrame(of shape: ShapeRecord<StackCard>, in context: ShapeContext) -> CGRect? {
-        shape.props.isNamed ? StackHeading.place(on: shape.props.frame) : TitleField.pillRow(above: shape.props.frame, zoom: context.zoom)
+        StackHeading.place(on: shape.props.frame)
     }
 
     func makeEditingView(for shape: ShapeRecord<StackCard>, context: EditContext<StackCard>) -> EditingView {
-        guard shape.props.isNamed else { return CardField.make(for: context) }
         let heading = StackHeading(shape.props.heading, tone: context.service(CardKeeper<StackCard>.self)?.face(of: shape.id)?.tone ?? .dim, context: context)
         return EditingView(view: heading, firstResponder: heading.textView)
     }
 
     /// Where its heading is, or would be: a click there on the card selected types it.
     func labelFrame(of shape: ShapeRecord<StackCard>, in context: ShapeContext) -> CGRect? {
-        shape.props.isNamed ? StackHeading.place(on: shape.props.frame) : nil
+        shape.props.of == nil ? nil : StackHeading.place(on: shape.props.frame)
     }
 
     /// The heading stays where it is: a drag from it moves the card.
@@ -90,22 +87,10 @@ enum StackStyle {
     static let open = "circle"
     /// The room at a title's right for how much of the stack is merged, which its heading's field leaves.
     static let noteRoom: CGFloat = 110
+    static let nameStep = "Name Stack"
 }
 
-extension StackCard: LinkedCard {
-    static let words = LinkedCardWords(label: StackStyle.label, symbol: StackStyle.symbol, command: "stack", otherWords: [],
-                                       fieldName: "Pull request link", unread: "Not a pull request")
-    /// Any pull request in it names it.
-    static func link(in text: String) -> GitHubLink? {
-        switch GitHubLink(text) {
-        case .pull(let name): .stack(StackName(name))
-        case .stack(let name): .stack(name)
-        case .repository, .search, nil: nil
-        }
-    }
-    var isNamed: Bool { of != nil }
-    mutating func take(_ link: GitHubLink) { if case .stack(let name) = link { of = name } }
-
+extension StackCard {
     static let ofProperty = "of"
 
     /// Its row in the table of contents: its heading, else its name.
@@ -113,14 +98,13 @@ extension StackCard: LinkedCard {
 }
 
 extension PluginRegistrar {
-    /// The kind: its look, its name, its rows, its panel, and the tool and the command that make one.
+    /// The kind: its look, its name, its rows and its panel. A link to a pull request in it makes one, pasted or in the GitHub field, and so does an agent.
     mutating func stacks(saying faces: CardFaces) {
         service { CardKeeper<StackCard>(editor: $0, saying: faces) }
         service { StackRowsWatch(editor: $0) }
         shape(StackDefinition(faces: faces)) { stack in
             stack.label(StackStyle.label, systemImage: StackStyle.symbol)
-            stack.tool(label: StackStyle.label, systemImage: StackStyle.symbol, shortcut: "k",
-                       placing: stack.editingPlacement(size: StackForm.size(rows: nil), minimumSize: StackForm.leastSize) { StackCard() })
+            stack.placedWithoutTool(stack.placement(size: StackForm.size(rows: nil), minimumSize: StackForm.leastSize) { StackCard() }.onlyByPrograms())
             stack.resizable(minimumSize: StackForm.leastSize)
             stack.title(writtenTo: StackCard.ofProperty, symbolInPill: true, contents: false, bars: true) { $0.props.of?.text }
             stack.mentionable(detail: { $0.props.heading.isEmpty ? nil : $0.props.heading }, detailIsName: true)
@@ -134,7 +118,7 @@ extension PluginRegistrar {
             stack.details(header: { $stack in
                 TitleHeader($stack.heading, placeholder: StackStyle.heading, subtitle: stack.of?.text)
             }) {
-                DetailSection(in: StackTab.self, when: { $0.isNamed }) { $stack in
+                DetailSection(in: StackTab.self, when: { $0.of != nil }) { $stack in
                     if let face = $stack.service(CardKeeper<StackCard>.self)?.face(of: $stack.shapeID) {
                         CardStatus(face: face) {
                             if !face.rows.isEmpty { StackRowList(rows: face.rows) { $stack.service(StackRowsWatch.self)?.open($0) } }
@@ -150,7 +134,6 @@ extension PluginRegistrar {
             }
         }
         cardPills(of: StackCard.kind, saying: faces)
-        linkCommand(StackCard.self)
         showsItsStack()
     }
 }

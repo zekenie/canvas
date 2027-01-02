@@ -204,21 +204,16 @@ private let events = [meeting("Webhooks design", monday, 14, place: "Room 4"), m
                 && warning["message"]?.stringValue?.contains("time-slot: \"14:30-15:00\"") == true
         }, "\(warnings)")
     },
-    test("a pull request put down or dragged beside a meeting takes the time the pointer is at, and lies beside it") {
+    test("a pull request dragged beside a meeting takes the time the pointer is at, and lies beside it") {
         let desk = try CalendarDesk("Today", events), editor = desk.editor
         let design = try require(editor.document.shapes.first(where: { editor.registry.title(of: $0) == "Webhooks design" })?.box)
         editor.turn(GitHubKit.self, on: true)
         editor.undoHistory.seal()
         editor.camera = Camera(origin: CGPoint(x: 0, y: design.minY - 300), zoom: 1)
-        expect(desk.h.key("p"))
-        desk.h.click(at: desk.h.view(CGPoint(x: design.maxX + 60, y: design.minY + 45)))
-        let id = try require(editor.document.shapes.first(where: { $0.kind == PullRequestCard.kind })).id
-        expectEqual(editor.document[id]?[SlotProperty.self], Slot("14:30-15:30"), "before its name is typed")
-        let field = try require(editor.makeEditingView()?.view as? TitleField).field
-        field.insertText("acme/shop#431", replacementRange: NSRange(location: 0, length: 0))
-        field.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-        expect(try require(editor.document[id]?.box).minX > design.maxX)
-        // Off to the right, past everything, it has none; then by a place near its foot, where the pointer says, not its top.
+        let id = ShapeID()
+        editor.transact { $0.insert(ShapeRecord(id: id, PullRequestCard(frame: CGRect(x: design.maxX + 700, y: design.minY, width: 360, height: 121),
+                                                                        pull: PullName("acme/shop#431")))) }
+        // By where the pointer is, not its top.
         editor.selectedShapeIDs = []
         @MainActor func drag(from place: (CGRect) -> CGPoint, to point: CGPoint) throws {
             let frame = try require(editor.shapeContext.frame(of: id))
@@ -226,6 +221,11 @@ private let events = [meeting("Webhooks design", monday, 14, place: "Room 4"), m
             desk.h.drag(to: desk.h.view(point))
             desk.h.release()
         }
+        try drag(from: { CGPoint(x: $0.midX, y: $0.midY) }, to: CGPoint(x: design.maxX + 60, y: design.minY + 45))
+        expectEqual(editor.document[id]?[SlotProperty.self], Slot("14:30-15:30"))
+        expect(try require(editor.document[id]?.box).minX > design.maxX)
+        // Off to the right, past everything, it has none; then by a place near its foot.
+        editor.selectedShapeIDs = []
         try drag(from: { CGPoint(x: $0.midX, y: $0.midY) }, to: CGPoint(x: design.maxX + 600, y: design.minY + 100))
         expectEqual(editor.document[id]?[SlotProperty.self], nil)
         editor.selectedShapeIDs = []

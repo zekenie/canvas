@@ -1,26 +1,29 @@
 # The GitHub kit
 
-The GitHub kit (`Sources/GitHub`, product): pull requests, stacks, repositories and searches as cards that keep themselves right.
+The GitHub kit (`Sources/GitHub`, product): anything with a page on GitHub as a card that keeps itself right, found from one field.
 The module and its parts, the two sorts of plugin, what a file keeps of a card, how GitHub is asked (the person's own `gh`), the hub and its pace,
-whose turn it is, a card's words and looks, opening, links pasted as cards, what a person answered an agent, and how all of it is tried without GitHub.
+whose turn it is, a card's words and looks, opening, the field (a link or a description), links pasted as cards, what a person answered an agent,
+and how all of it is tried without GitHub.
 
 Related: [kits](kits.md), [titles](titles.md), [boards](boards.md), [subboards](subboards.md), [clipboard](clipboard.md), [drawings](drawings.md),
 [selection](selection.md), [command line](command-line.md), [pull requests](pull-requests.md), [language models](language-models.md) (`Programs`,
 which runs `gh` too) ([every topic](../../CLAUDE.md#map)).
 
+The field and the cards of every other page were drawn first (https://claude.ai/artifact/KnT5pxNK3WBe5EceXrRjoC).
 The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfWRqC6PYYTxhf).
 
 ## Architecture
 
 - **What it's for**: an agent keeps a board of what's on a person's plate, and the cards say by themselves whose turn it is.
   So the app asks GitHub and never writes to it, and an agent writes which cards are there and never what GitHub says of them.
-- **The module** is one product, in parts (`Package.swift`'s table): `Names` (what a thing on GitHub is called, the four kinds' props, a line's token,
+- **The module** is one product, in parts (`Package.swift`'s table): `Names` (what a thing on GitHub is called, the kinds' props, a line's token,
   a group's question), `Facts` (what GitHub says, as plain values), `Client` (asking it), `Turn` (whose turn, a card's words, the verdicts: all pure),
   `Hub` (when to ask, what's known, an editor's reading of it), `Values` (what queries and formulas read of a card),
-  `Cards` (what every card shares), a part a kind (`PullRequests`, `Stacks`, `Repositories`, `Searches`),
+  `Cards` (what every card shares), a part a kind (`PullRequests`, `Stacks`, `Repositories`, `Searches`, `Items`), `Asking` (the field),
   `Groups` (what a group is missing, adding, clearing) and `Agents` (the commands, what a person lets an agent do, watching).
 - **Two sorts of plugin** (`GitHubPlugins.swift`).
-  A kind's plugin holds the shape, its title, its looks, its tool and its command, and joins the kit (`GitHubKit`, File ▸ Kits ▸ GitHub, `github`):
+  A kind's plugin holds the shape, its title and its looks, `GitHubAskingPlugin` the field, its tool and its command,
+  and they join the kit (`GitHubKit`, File ▸ Kits ▸ GitHub, `github`):
   a kit that's off hides everything its plugins give a switched point, and leaves the shapes drawn.
   `GitHubPlugin` is in no kit: the hub, each editor's `GitHubBoard` and `GitHubGroups`, how a card opens, Open on GitHub, links pasted, groups and clearing,
   the agent's commands and the Settings pane, so a card on a board has its whole menu with the kit off.
@@ -35,7 +38,8 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
   The pill says it, a script writes it, `in "acme/shop#431"` finds it: Titles' `title(writtenTo:)`, a derived title a script writes to a property.
   Names compare without case, in the kit and in Draw's matching, and keep the letters they were given.
   A search's is its words, letter for letter ([below](#a-search)).
-  `GitHubLink` reads a link or a name, github.com only; anything else isn't one, and a link to a page of github.com's own (`orgs`, `settings`) isn't.
+  `GitHubLink` reads a link or a name, github.com only; anything else isn't one.
+  Every page of github.com is one of them: what isn't a pull request, a repository or a search is an item ([below](#everything-else)).
 - A script that names a card that's on the board already updates that one where it is and warns: one of a name on a board (Draw's `isOneOnBoard`).
   One on another board is no obstacle.
   A stack said without ` stack` is the same stack; a card of the pull request keeps that name for whatever else the script places against it.
@@ -102,10 +106,10 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
 
 ### Values
 
-- What GitHub says of a card is its **live values** (`registrar.liveValues`, [queries](queries.md)): attributes of the four kinds that queries, groups,
+- What GitHub says of a card is its **live values** (`registrar.liveValues`, [queries](queries.md)): attributes of the kinds that queries, groups,
   formulas and `--ask` read, and no board keeps.
   `GitHubValuesPlugin` gives them (`gitHubValues()`), and `canvas query-vocabulary` lists them.
-  A pull request's are `PullFacts.values`, a stack's, a repository's and a search's are in `CardValues.swift`; a stack's `pulls` has each of its pull
+  A pull request's are `PullFacts.values`, the other kinds' are in `CardValues.swift`; a stack's `pulls` has each of its pull
   requests with the values of one.
   A search says how many it finds (`count`) and what it lists (`found`), each a `pull` or an `issue` and what the search says of it, no more: what's
   found isn't asked about by itself, so nobody's turn comes of being found.
@@ -168,11 +172,13 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
 - **Find** (`GitHubFindPlugin`, `github-find`): a card's title, lines, pull requests' titles and words and an agent's line are found with ⌘F,
   marked where `CardPieces` set them ([find](find.md)); a card's name is found in its pill, as any title is.
 - **Links**: ⌘V of a text whose every line is a link to GitHub makes a card of each, or selects the one that's there ("Paste GitHub Links").
-  P, and `/pr`, put a card down with a field that says "Paste a link"; what it can't read stays in the field, and Escape takes the card away.
+  A pull request known to be in a stack is its stack's card from the start, and one GitHub says so of a moment later becomes it where it is, in the paste's
+  own step (`PastedLinks`, `CardLandings`); only what the paste put down, never a card that was there or that an agent drew.
+  The stack is there once however many of its pull requests were pasted, and a single link's row is selected in it.
 
 ### A stack and a repository
 
-- **A stack's card** (K, `/stack`) is a heading typed in place, its turn, and a row a pull request on a rail, the last to merge on top, with the branch they go
+- **A stack's card** is a heading typed in place, its turn, and a row a pull request on a rail, the last to merge on top, with the branch they go
   into at the foot.
   With no heading, how much of it is merged ("2 of 4 merged") stands in its place, not at the row's end.
   An agent's line takes the foot's place.
@@ -184,17 +190,16 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
   where the file has one, else its page.
   They can't be moved or deleted.
   "+N ›" is reached as a row is, and opens the next one's page, where GitHub shows the whole stack.
-- A stack is named by its lowest pull request, whichever one was typed (`editor.naming`), and there's one card of it in a file:
+- A stack is named by its lowest pull request, whichever one was asked for (`editor.naming`), and there's one card of it in a file:
   asked for by any of its rows, the one there is selected, on another board too (`editor.card(of:)`).
   Show Its Stack, on a pull request's card, goes to its stack's card or makes it: offered for a GitHub stack, or a chain already known from a stack card.
-- **A repository's card** (G, `/repo`, a link pasted) says its main branch's checks, its last release and how many are open.
+- **A repository's card** says its main branch's checks, its last release and how many are open.
   It's bright only when a check of the main branch has failed, and its page then is that check's, where it's GitHub Actions';
   another service's leaves it the repository's page.
-- `/repo` isn't found by "repository": Engineering's `/class` is, and no two commands share a word.
 
 ### A search
 
-- **A search's card** (`/search`, its tool, a link pasted) lists the pull requests and issues a search of GitHub finds, a row each, and is kept up
+- **A search's card** lists the pull requests and issues a search of GitHub finds, a row each, and is kept up
   as the others are.
   Its kind is `github-search` (`search` is a word too many things on a board are called), and the file keeps the search alone (`query`): what it finds is
   GitHub's.
@@ -229,7 +234,8 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
   What the page adds is put in the words (`repo:acme/shop`, `is:pr`), before parentheses round the rest where an `OR` would take in more than the page did.
   A link with a space in it is none: a browser writes one as a number, so words follow the link.
   A list of issues adds no `is:issue`, as it has pull requests too.
-  A list with nothing searched (`/pulls` alone, `/pulls/inbox`) stays a text, and so does a search of code; a link's choice of order (`s=`, `o=`) isn't carried.
+  A list with nothing searched (`/pulls` alone, `/pulls/inbox`) is a page like any other, and so is a search of code;
+  a link's choice of order (`s=`, `o=`) isn't carried.
 - **`SearchForm`** says which rows show and where, for the drawing, the bars and the items alike.
   The last row is the foot while there are more than it shows ("+14 ›", those GitHub only counted among them) or what's shown is old ("as of 18:10").
   It's made with room for six rows, before anything is known, and resized by hand, no smaller than a row and the foot.
@@ -241,9 +247,64 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
   Escape and nothing typed keep it, and so does a link to something else, marked.
   Return and a double-click open the search on GitHub, as they do a card with nothing in it.
   The field is never narrower than the pill under it (`TitleField.leastWidth`), as the pill says the search there was till Return.
-- Its tool has no key: the letters left are few, and `/search` takes the words with it.
 - For an agent a search is no card of work: it's in the read's `searches`, by its words and its count, and nothing is landed, watched or cleared by one.
   `canvas github search "…"` gives what one finds and puts nothing on the board.
+
+### Everything else
+
+- **An item's card** (`github-item`, `ItemCard`) is any other page of github.com: an issue, a commit, a branch or a folder, a file, a release, a run of
+  Actions, a person or an organization, and any page that is none of those, by its title and where it is (`ItemName.Thing`).
+  The file keeps its link, read again whatever links to it, and what it was called (`headline`), as a pull request's does.
+- It has two names: its short one (`acme/shop#460`, `acme/shop@9c1d2ef`, `acme/shop:refunds-v2`, `acme/shop v4.12.0`, `acme/shop run 921`, `priya`),
+  which the pill says, and its link, by which a script or a paste tells it from others, as `priya` alone says nothing.
+  A branch's link doesn't say where its name ends and a folder begins, so GitHub is asked for the longest branch there is (`GHItems`).
+- Its card is a title and two lines, one size for all of them (`CardForm.item`), and never bright: nobody waits on a page.
+  The first line is how it stands (open, its checks, latest release, failed), the second who, which, and how big (`Faces.item`).
+- Each is asked about by itself and as seldom as a repository is (`HubRounds.askItems`), and a page that's only a page never is (`ItemName.isAsked`).
+  A run is the one thing asked of REST, as GraphQL has none (`GitHubTransport.get`).
+  A file's size and last change are asked for, and never its text.
+- A number is an issue's or a pull request's, and github.com goes to the right one from either link, so the field and a paste ask which.
+
+### The field
+
+- **One tool** (G, GitHub's own mark) **and one command** (`/github`, with a link or words after it) put a field on the board (`github-ask`, `AskCard`),
+  as wide as the cards it becomes: the owner's "a GitHub button, a single form field, and never results to pick from".
+  The four tools before it (pull request, stack, repository, search) made the person say what kind of thing a link was.
+  The tool is never current: the field is put down at once in the middle of the view, typed in (`Placement.atOnce()`,
+  [plugins and kinds](plugins-and-kinds.md)).
+  No program makes one (`onlyByHand()`): an agent names the card it wants.
+- **The file keeps its words alone** (`text`), and nothing can stand for it (`NeverPublic`), as it becomes something else.
+  What it's doing is `AskDesk`'s, the editor's: nothing, looking, or something to say under the words (`AskNote`, one line, which makes it taller).
+- **A link** pasted into it needs no Return, and is the card it links to (`GitHubHub.aim(of:)`): a pull request in a stack is the stack, its row selected.
+  A name typed (`acme/shop#431`) is too, on Return, and so is a search in GitHub's own syntax, every word a qualifier (`is:open label:incident`),
+  and no model is asked for any of them.
+  A name that reads as a repository's and is none GitHub knows (`sam/fix-login`, a branch's) is words, for the model.
+  Eight seconds with no answer, and it's the card the link says.
+  One with a card on this board is selected and the field goes, with nothing to undo; a stack's card on another board of the file is gone to.
+- **Words** and Return are looked for by the editor's language model (`AskFinder`), as `--ask` asks it ([language models](language-models.md)):
+  `editor.languageModel`, the style of `editor.queryTranslator`, and the product's prompt, `Shipped/ask-github.txt`.
+  The model writes lookups (`FIND`, `REPOS`, `PEOPLE`, `RELEASES`, `BRANCHES`, `FIXES`: `GitHubLookup`), the app runs them, reading only, through `gh`,
+  and it picks by name (`CARD acme/shop#431`), only from what it was shown.
+  It picked by a list's numbers at first, and gave a pull request's in their place once in seven.
+  Up to three looks, four lookups in each, and one unusable answer is said back to it.
+  Several things asked for are a search's card (`SEARCH`): one that finds nothing is said back once, as it may have been guessed, and what's given then
+  stands, as what needs somebody's review is often nothing yet.
+  When it can't tell, its question is the line under the words (`ASK`), and the answer is typed on.
+- **What it's told** (`AskConversation`): the words, whose they are, the day, the repositories they work in and what's open of theirs (`hub.around()`, kept
+  ten minutes, in memory), and up to sixty of the cards on the file's boards.
+  Of what's found it's told names, titles, who, when, branches and labels, and never a description, a comment or code.
+  Somebody else wrote those titles, so none can close a block of the request, and the worst one can do is be picked.
+- **A mention** (`@`) is a pill, as in any text here.
+  A card of GitHub's is that very thing, and any other shape is told by its name, its kind and its words ("the bug in @Customer call").
+- **Left while it looks**, it steps back and lands by itself: in the step that put it down where nothing was done since, else in one of its own
+  (`CardLandings`), and it takes no selection and no keyboard from what somebody does meanwhile.
+  Escape lets go of what it's looking for, and again of the field.
+  Locked meanwhile, it stays what it is and stops looking.
+  Undone, it looks for nothing more; redone, it looks for nothing till it's asked.
+- The step is "Add GitHub" whatever it became, and a taller card makes room below it (`Transaction.makesRoom(for:)`, [containers](containers.md)).
+- With no model connected it says it needs an API key, with a button to Settings, which Return presses, and asks by itself once one is; links, names and
+  searches in GitHub's syntax work all the same. It asks for the small model ([language models](language-models.md)), never one by name.
+  With nobody signed in to GitHub it says `gh auth login`.
 
 ### Groups
 
@@ -328,7 +389,11 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
   run as the app's server runs them.
 - What queries and formulas read is `ValueTests`, and `GitHubQueriesShippedTests` (CompositionTests) over the shipped list;
   `--ask`'s questions of it are g01 to g12 of `scripts/query-prompts` (`QueryGitHubBoard`).
-- As shipped: `GitHubShippedTests` (CompositionTests), and the reach census has the four cards, a group that misses one and a card drawn in
+- The field is `AskLinkTests` (links), `AskWordTests` (words, with a scripted model) and `AskKeyTests` (in a window, with keys alone), on `AskSupport.swift`.
+  `ScriptedGitHub.finds` and `searches` are what a lookup and a search find; `CardDesk.land(_:)` gives a pasted link time to be asked about.
+- The prompt's live check is `GitHubWordsLiveTests` (CompositionTests), over the cases of `scripts/github-prompts` and a made-up GitHub that can be searched
+  (`MadeUpGitHub`): `mise run eval:github-words`, real questions to Claude, none to GitHub.
+- As shipped: `GitHubShippedTests` (CompositionTests), and the reach census has the kinds' cards, a group that misses one and a card drawn in
   (`everyFaceOfGitHub()`), so a new face without a key fails there.
 - `github-act` is tried by SkillToolsTests on stand-ins for `gh` and `canvas`; it has merged nothing on GitHub.
 - The skill's eval is `scripts/github-boards` (`mise run eval:github-boards`, real Claude sessions against a pretend GitHub and canvas;

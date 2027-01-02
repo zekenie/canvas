@@ -145,6 +145,109 @@ public enum Faces {
         return face
     }
 
+    /// That of anything else with a page: how it stands, and who and which. Never bright, as it's nobody's turn. `headline` stands in for what GitHub
+    /// calls it until that's known.
+    public static func item(_ name: ItemName, headline: String, _ known: Known<ItemFacts>, viewer: String?, now: Date, locale: Locale = .current,
+                            timeZone: TimeZone = .current) -> CardFace {
+        var face = CardFace(title: name.ownTitle ?? nonEmpty(known.facts?.title) ?? nonEmpty(headline))
+        let dates = Dates(now: now, locale: locale, timeZone: timeZone)
+        switch Reading(known, dates) {
+        case .waiting:
+            face.isWaiting = true
+        case .words(let lines, _):
+            face.lines = lines
+        case .facts(let item, let stale, _):
+            if case .account = name.thing { face.title = nonEmpty(item.title) ?? face.title }
+            let by = item.by.map { by in viewer.map { by.caseInsensitiveCompare($0) == .orderedSame } == true ? "you" : by }
+            face.lines = [standing(name, item, dates, locale: locale), identity(name, item, by: by, locale: locale)].compactMap { $0 }
+            if let stale, !face.lines.isEmpty { face.lines[0].trailing = stale }
+        }
+        return face
+    }
+
+    /// The first line of anything else with a page: how it stands, and since when.
+    private static func standing(_ name: ItemName, _ item: ItemFacts, _ dates: Dates, locale: Locale) -> CardFace.Line? {
+        let ago = item.at.map { age($0, now: dates.now) }
+        func count(_ count: Int, _ one: String, _ several: String) -> String { count == 1 ? "1 \(one)" : "\(grouped(count, locale)) \(several)" }
+        switch name.thing {
+        case .issue:
+            guard let state = item.state else { return nil }
+            let (mark, words): (CardFace.Mark, String) = switch state {
+            case .open: (item.isPull ? .pulls : .issue, "Open")
+            case .draft: (.draft, "Draft")
+            case .merged: (.merged, "Merged")
+            case .closed: (.closed, "Closed")
+            case .done: (.done, "Closed")
+            case .notPlanned: (.notPlanned, "Closed as not planned")
+            }
+            return CardFace.Line(mark, words, trailing: state == .open || state == .draft ? ago : item.at.map(dates.recent))
+        case .commit: return tested(item.checks, or: "No checks", ago)
+        case .tree where item.branch != nil: return tested(item.checks, or: "No checks", ago)
+        // A tag, or a commit, linked as a branch is.
+        case .tree where item.entries == nil: return tested(item.checks, or: nonEmpty(item.title) ?? "No checks", ago)
+        case .tree, .file: return nonEmpty(item.title).map { CardFace.Line(nil, $0, trailing: ago) }
+        case .release:
+            let words = switch item.release {
+            case .latest: "Latest release"
+            case .early: "Pre-release"
+            case .draft: "Draft release"
+            case .other, nil: "Release"
+            }
+            return CardFace.Line(.release, words, trailing: item.at.map(dates.recent))
+        case .run:
+            let (mark, words): (CardFace.Mark?, String) = switch item.run {
+            case .passed: (.passed, "Passed")
+            case .failed: (.failed, "Failed")
+            case .running: (.running, "Running")
+            case .waiting: (.running, "Waiting")
+            case .cancelled: (.closed, "Cancelled")
+            case .skipped, nil: (nil, "Skipped")
+            }
+            return CardFace.Line(mark, words, trailing: ago)
+        case .account:
+            if let open = item.open { return CardFace.Line(.pulls, open == 0 ? "No open pull requests" : count(open, "open pull request", "open pull requests")) }
+            return item.repositories.map { CardFace.Line(nil, count($0, "repository", "repositories")) }
+        case .page: return nil
+        }
+    }
+
+    /// What its checks came to, as one line; `or` where it has none to go by.
+    private static func tested(_ checks: Checks?, or none: String, _ ago: String?) -> CardFace.Line {
+        guard let checks else { return CardFace.Line(nil, none, trailing: ago) }
+        if let words = checks.failedWords { return CardFace.Line(.failed, words, trailing: ago) }
+        if checks.waitsSince != nil { return CardFace.Line(.running, "Checks waiting for approval", trailing: ago) }
+        if checks.running > 0 { return CardFace.Line(.running, "Checks running", trailing: ago) }
+        guard checks.passed > 0, !checks.isCut else { return CardFace.Line(nil, none, trailing: ago) }
+        return CardFace.Line(.passed, "\(checks.passed) \(checks.passed == 1 ? "check" : "checks") passed", trailing: ago)
+    }
+
+    /// The quiet last line of it: who, which, and how big.
+    private static func identity(_ name: ItemName, _ item: ItemFacts, by: String?, locale: Locale) -> CardFace.Line? {
+        func line(_ parts: String?..., trailing: String? = nil, comments: Int? = nil) -> CardFace.Line {
+            CardFace.Line(nil, parts.compactMap { $0 }.joined(separator: " "), trailing: trailing, isQuiet: true, comments: comments)
+        }
+        let size = item.additions.map { "+\(grouped($0, locale)) \u{2212}\(grouped(item.deletions ?? 0, locale))" }
+        switch name.thing {
+        case .issue(let number): return line(by, "#\(number)", comments: item.comments.flatMap { $0 > 0 ? $0 : nil })
+        case .commit(let hash): return line(by, ItemName.short(hash), trailing: size)
+        case .tree where item.branch != nil:
+            guard let main = item.main, main != item.branch else { return line("Default branch") }
+            switch (item.ahead ?? 0, item.behind ?? 0) {
+            case _ where item.ahead == nil: return line(by)
+            case (0, 0): return line("Even with \(main)")
+            case (0, let behind): return line("\(grouped(behind, locale)) behind \(main)")
+            case (let ahead, let behind): return line("\(grouped(ahead, locale)) ahead of \(main)", trailing: behind > 0 ? "\(grouped(behind, locale)) behind" : nil)
+            }
+        case .tree, .file:
+            let bytes = item.bytes.map { Int64($0).formatted(.byteCount(style: .file).locale(locale)) }
+            return line(by, trailing: bytes ?? item.entries.map { $0 == 1 ? "1 item" : "\(grouped($0, locale)) items" } ?? size)
+        case .release(let tag): return line(by, tag)
+        case .run(let id): return line(item.branch, "#\(item.number ?? id)")
+        case .account(let login): return line(item.by ?? login, trailing: item.organization)
+        case .page: return line(name.pagePlace)
+        }
+    }
+
     private static func standing(_ found: SearchFacts.Found) -> (CardFace.Mark, String) {
         switch found.state {
         case .open where found.name.isIssue: (.issue, "open issue")

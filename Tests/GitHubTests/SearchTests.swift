@@ -34,7 +34,7 @@ func found(_ text: String, _ title: String = "Refunds fail on partial orders", i
         expectEqual(words("https://github.com/search?q=is%3Apr%20refund"), "is:pr refund")
         for none in ["https://github.com/search?q=refund&type=code", "https://github.com/search?q=refund", "https://github.com/search?q=+&type=issues",
                      "https://github.com/search?type=issues", "https://github.com/search", "https://example.com/search?q=is%3Apr&type=issues"] {
-            expectEqual(GitHubLink(link: none), nil, none)
+            expect(words(none) == nil, none)
         }
     },
     test("a search page's link finds what that page did: any of the repositories, owners or people it says, as nothing is in two at once") {
@@ -62,7 +62,7 @@ func found(_ text: String, _ title: String = "Refunds fail on partial orders", i
         expectEqual(words("https://github.com/pulls/authored?q=updated:>@today-7d"), "is:pr updated:>@today-7d")
         expectEqual(words("https://github.com/issues/assigned?q=assignee%3A%40me"), "assignee:@me", "a list of issues has both kinds")
         for none in ["https://github.com/pulls/inbox", "https://github.com/pulls/authored?q=", "https://github.com/issues/assigned", "https://github.com/pulls/views/12"] {
-            expectEqual(GitHubLink(link: none), nil, none)
+            expect(words(none) == nil, none)
         }
     },
     test("a repository's list with a search in its box is that search of that repository, and an OR in it takes nothing in from elsewhere") {

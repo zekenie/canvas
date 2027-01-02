@@ -163,6 +163,7 @@ struct GitHubRead {
         case .stack(let name): answer = stackCard(card, name, face)
         case .repository(let name): answer = repositoryCard(card, name, face)
         case .search(let search): answer = ["name": .string(search.text)]
+        case .item(let item): answer = ["name": .string(item.text)]
         }
         answer["id"] = .string(Self.id(card.id))
         answer["kind"] = .string(card.record.kind.rawValue)

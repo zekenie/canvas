@@ -7,7 +7,7 @@ import TestKit
 import os
 
 // What the hub's and the boards' tests run in: a scripted GitHub, a time of day and the editors' timers moved together by hand, and boards
-// whose kinds are the kit's four, drawn as nothing.
+// whose kinds are the kit's, drawn as nothing.
 
 /// The time of day, moved by hand.
 final class TestClock: Sendable {
@@ -33,7 +33,12 @@ extension SearchDefinition: ShapeDefinition {
     func render(_: ShapeRecord<SearchCard>, in _: RenderContext) {}
 }
 
-/// The four kinds and the boards' reading of `hub`, as the kit's plugins register them.
+private struct ItemDefinition {}
+extension ItemDefinition: ShapeDefinition {
+    func render(_: ShapeRecord<ItemCard>, in _: RenderContext) {}
+}
+
+/// The kinds and the boards' reading of `hub`, as the kit's plugins register them.
 struct CardsPlugin: CanvasPlugin {
     let hub: GitHubHub
     var id: PluginID { "test-github-cards" }
@@ -42,6 +47,7 @@ struct CardsPlugin: CanvasPlugin {
         registrar.shape(StackDefinition())
         registrar.shape(RepositoryDefinition())
         registrar.shape(SearchDefinition())
+        registrar.shape(ItemDefinition())
         GitHubBoard.register(hub, into: &registrar)
     }
 }
@@ -63,6 +69,10 @@ func pullCard(_ text: String, headline: String = "", at index: Int = 0) -> PullR
 func stackCard(_ text: String, at index: Int = 0) -> StackCard { StackCard(frame: frame(index), of: StackName(name(text))) }
 
 func searchCard(_ text: String, at index: Int = 0) -> SearchCard { SearchCard(frame: frame(index), query: SearchText(text)) }
+
+func itemCard(_ text: String, headline: String = "", at index: Int = 0) -> ItemCard {
+    ItemCard(frame: frame(index), link: ItemName(text), headline: headline)
+}
 
 func repositoryCard(_ text: String, at index: Int = 0) -> RepositoryCard { RepositoryCard(frame: frame(index), repo: repo(text)) }
 
@@ -109,6 +119,7 @@ final class World {
         case let card as StackCard: board.add(card)
         case let card as RepositoryCard: board.add(card)
         case let card as SearchCard: board.add(card)
+        case let card as ItemCard: board.add(card)
         default: preconditionFailure("not a card of the kit's")
         }
         settle()

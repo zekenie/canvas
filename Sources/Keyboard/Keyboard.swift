@@ -258,9 +258,9 @@ extension PluginRegistrar {
 extension ShapeRegistrar {
     /// A toolbar tool that places this shape (`tool(_:label:systemImage:placing:)`), and the key
     /// that switches to it.
-    public mutating func tool(_ id: ToolID? = nil, label: String, systemImage: String, shortcut: KeyChord, placing placement: Placement,
-                              making: Placement? = nil) {
-        tool(id, label: label, systemImage: systemImage, placing: placement, making: making)
+    public mutating func tool(_ id: ToolID? = nil, label: String, systemImage: String, image: ToolImage? = nil, shortcut: KeyChord,
+                              placing placement: Placement, making: Placement? = nil) {
+        tool(id, label: label, systemImage: systemImage, image: image, placing: placement, making: making)
         contribute(Shortcut(chord: shortcut, effect: .tool(id ?? ToolID(placing: kind))), to: KeyboardShortcuts.self)
     }
 

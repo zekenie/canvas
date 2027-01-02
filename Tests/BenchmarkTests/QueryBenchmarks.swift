@@ -1,6 +1,7 @@
 import AppKit
 import Arrows
 @_spi(Host) import Canvas
+import Calendars
 import CanvasRPC
 import CanvasTesting
 import Engineering
@@ -1068,9 +1069,9 @@ let rowsListed = 10_000
         var plugins = shippedPlugins(pasteboard)
         let first = try require(plugins.firstIndex { $0.id == .queries }), last = try require(plugins.firstIndex { $0.id == .queryCommands })
         plugins.removeSubrange(first...last)
-        // And the kits' words for agents and what GitHub says, which fill Queries' points from after the kits, and the Prompt kit, whose
+        // And the kits' words for agents, what GitHub says and which day a day is, which fill Queries' points from after the kits, and the Prompt kit, whose
         // pulled lines are formulas.
-        plugins.removeAll { [.engineeringAgents, .engineeringTypes, .gitHubValues, .promptKit, .prompts, .promptFind, .promptAgents].contains($0.id) }
+        plugins.removeAll { [.engineeringAgents, .engineeringTypes, .gitHubValues, .calendarCards, .promptKit, .prompts, .promptFind, .promptAgents].contains($0.id) }
         let without = try Registry(plugins: plugins)
         expect(!without.answersQueries && shipped.answersQueries)
         for size in sizes {

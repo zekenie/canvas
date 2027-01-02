@@ -225,6 +225,8 @@ In the guide, `docs/plugin-system.md`: [Containers](../plugin-system.md#containe
   `editor.transact` and `transact(on:)` run it after the body (not while a file is put in place),
   `take(_:)` runs it for a step over another board (what the step moved or settled there is `placedElsewhere`, where it meant it, as on the board shown;
   what it pushed there is in `madeRoom` too), and a body may run it first.
+  `transaction.makesRoom(for:)` has one shape make room in this step whatever its kind: one that became another kind and is as tall as that is now
+  (the GitHub kit's field, once it's a stack's card), where the kind it is now makes none as it grows by itself.
   `Transaction.makesRoom` turns it off for a body that puts every shape where it goes at the size it will have:
   `canvas apply` and the digest (`DrawOptions.makesRoom`), never a draw or a paste.
   Only down and right, only by the growth, never up or left; shrinking pulls nothing back, but as something of the shape closes in place

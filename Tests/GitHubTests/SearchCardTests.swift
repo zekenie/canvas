@@ -39,12 +39,6 @@ private func row(_ index: Int) -> CGRect { CGRect(x: 135, y: 110 + CGFloat(index
 
 @MainActor private func field(_ h: EditorHarness) throws -> TitleField { try require(h.editor.makeEditingView()?.view as? TitleField) }
 
-@MainActor private func placed(_ h: EditorHarness) throws -> TitleField {
-    h.editor.setTool(ToolID(SearchCard.kind.rawValue))
-    h.click(at: CGPoint(x: 500, y: 400))
-    return try field(h)
-}
-
 @MainActor let searchDrawingTests = Suite("A search's card, drawn", [
     test("a row each, how it stands before it and which it is after, dim in both appearances; the last row is how many more") {
         for dark in [false, true] {
@@ -100,38 +94,6 @@ private func row(_ index: Int) -> CGRect { CGRect(x: 135, y: 110 + CGFloat(index
 ])
 
 @MainActor let searchMakingTests = Suite("Making and changing a search", [
-    test("its tool and a click put one down with a field; any words and Return are the search, in one step, and a link to something else stays, marked") {
-        let h = try CardDesk().harness(), typing = try placed(h)
-        expectEqual(typing.placeholder, "Search GitHub")
-        expectEqual(typing.field.accessibilityLabel(), "GitHub search")
-        give("https://github.com/acme/shop", to: typing)
-        expect(typing.isWrong)
-        expectEqual(h.editor.announcements.last, "Not a search")
-        give("is:open  label:incident", to: typing)
-        expectEqual(h.searches.map { $0.props.query?.text }, [text])
-        expectEqual(h.searches.first?.props.frame.size, CGSize(width: 360, height: 162))
-        expectEqual(h.editor.undoHistory.undoName, "Add Search")
-        h.editor.undo()
-        expectEqual(h.searches.count, 0)
-        let again = try placed(h)
-        again.field.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
-        expectEqual(h.searches.count, 0, "Escape")
-    },
-    test("/search takes the search after it, whatever is in it; one that's here already is selected") {
-        let desk = CardDesk(), h = try desk.harness(), whole = #"is:open "on call" (org:acme OR author:@me) -label:"won't fix""#
-        expect(h.slash("search", whole))
-        expectEqual(h.searches.map { $0.props.query?.text }, [whole])
-        expectEqual(h.editor.undoHistory.undoName, "Add Search")
-        let id = h.searches[0].id
-        h.editor.selectedShapeIDs = []
-        expect(h.slash("search", whole))
-        expectEqual(h.searches.map(\.id), [id])
-        expectEqual(h.editor.selectedShapeIDs, [id])
-        expect(!h.slash("search", "https://github.com/acme/shop"))
-        h.editor.selectedShapeIDs = []
-        expect(h.slash("search"), "with nothing after it, its field")
-        expect(h.editor.makeEditingView()?.view is TitleField)
-    },
     test("links with a search on them are pasted as searches, among others, and a list with none is left a text") {
         let desk = CardDesk(), h = try desk.harness()
         desk.paste("https://github.com/acme/shop/pulls?q=is%3Aopen+draft%3Afalse\nhttps://github.com/acme/shop/pull/431", in: h)
@@ -140,7 +102,7 @@ private func row(_ index: Int) -> CGRect { CGRect(x: 135, y: 110 + CGFloat(index
         desk.paste("https://github.com/acme/shop/pulls?q=is%3Aopen+draft%3Afalse", in: h)
         expectEqual(h.searches.count, 1, "it's here already")
         desk.paste("https://github.com/acme/shop/pulls", in: h)
-        expectEqual(h.searches.count, 1)
+        expectEqual(h.searches.count, 1, "a page with no search on it is a page")
         desk.paste("https://github.com/pulls/reviews", in: h)
         expectEqual(h.searches.last?.props.query?.text, "is:pr review-requested:@me state:open archived:false sort:updated-desc", "one of the person's own lists")
         for words in ["a+or+b", "a+OR+b"] { desk.paste("https://github.com/pulls?q=is%3Apr+(\(words))", in: h) }
@@ -174,11 +136,10 @@ private func row(_ index: Int) -> CGRect { CGRect(x: 135, y: 110 + CGFloat(index
         h.editor.freeze([id])
         expect(!h.editor.canPerform(.init("editSearch")))
     },
-    test("with the kit off there's no tool and no /search, and a card there still lists and opens") {
+    test("with the kit off a card there still lists and opens") {
         let desk = CardDesk(), h = try desk.harness(on: false)
         desk.searches[searched(text)] = HandFaces.search
         let id = h.search(text)
-        expect(!h.slash("search", "is:pr"))
         expectEqual(h.editor.shapeItems(of: id).count, 6)
         h.editor.selectedShapeIDs = [id]
         expect(h.key("\r"))

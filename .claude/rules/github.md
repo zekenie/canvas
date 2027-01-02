@@ -7,14 +7,18 @@ paths:
   - "Tests/CompositionTests/Fixtures/schemas/kinds/pull-request.*"
   - "Tests/CompositionTests/Fixtures/schemas/kinds/stack.*"
   - "Tests/CompositionTests/Fixtures/schemas/kinds/repository.*"
-  - "Tests/CompositionTests/Fixtures/schemas/kinds/github-search.*"
+  - "Tests/CompositionTests/Fixtures/schemas/kinds/github-*"
+  - "Tests/CompositionTests/GitHubWordsLiveTests.swift"
+  - "Tests/CompositionTests/MadeUpGitHub.swift"
+  - "Shipped/ask-github.txt"
+  - "scripts/github-prompts/**"
   - ".claude/skills/canvas-github/**"
   - "scripts/github-boards/**"
 ---
 
 # The GitHub kit
 
-The GitHub kit (`Sources/GitHub`, product): pull requests, stacks, repositories and searches as cards that ask GitHub about themselves through the person's own `gh`, say whose turn it is and why, and are kept by an agent (`canvas github`, canvas-github skill).
+The GitHub kit (`Sources/GitHub`, product): anything with a page on GitHub as a card that asks GitHub about itself through the person's own `gh`, made from one field (G: a link, or words a model finds), and kept by an agent (`canvas github`, canvas-github skill).
 
 Related: [kits](kits.md), [titles](titles.md), [boards](boards.md), [clipboard](clipboard.md), [drawings](drawings.md), [command line](command-line.md), [pull requests](pull-requests.md) ([every topic](../../CLAUDE.md#map)).
 
@@ -31,6 +35,8 @@ Details: [docs/topics/github.md](../../docs/topics/github.md). Search it (`grep 
 - A verdict (`Verdicts`) is a no unless everything it needs is known, fresh and right; a yes covers the commits it was said of. A change needs a test of each refusal.
 - What a person answered an agent is on this Mac only (`Answers`), never in the file.
 - A card's name is its identity: found and written as `acme/shop#431`, without case, one of a name on a board; a search's is its words, letter for letter.
+- The model picks only what it was shown, by name, and is never given a description, a comment or code.
+- A landing card takes no selection or keyboard from what's done since, and joins no other step.
 - Clearing and removing never lose what a person wrote.
 
 ## Sections

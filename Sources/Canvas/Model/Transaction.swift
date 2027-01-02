@@ -121,6 +121,15 @@ public struct Transaction {
         widenedToFit.insert(id)
     }
 
+    /// The shapes this step has make room whatever their kind (`makesRoom(for:)`).
+    var roomAsked: Set<ShapeID> = []
+
+    /// States that `id` makes room below it where this step leaves it taller, though shapes of its kind don't by themselves
+    /// (`MakesRoomAsItGrows`): one that became another kind, and is as tall as that is now (the GitHub kit's field, once it's a stack's card).
+    public mutating func makesRoom(for id: ShapeID) {
+        roomAsked.insert(id)
+    }
+
     /// The shapes this step gives a size (`givesSize(_:)`), which no line they come into changes.
     var sizesGiven: Set<ShapeID> = []
 

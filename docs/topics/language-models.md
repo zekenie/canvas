@@ -94,7 +94,8 @@ In the guide, `docs/plugin-system.md`: [Language models](../plugin-system.md#lan
   `ModelConnection.address(_:)` reads what was typed: `http` on the Mac and its network, `https` anywhere else, and `/v1` where there's no path;
   plain `http` over the internet is no address, as the key would go in the clear.
   `ModelConnection.tested` is the models the features' prompts have met their bar on, by service: Claude's small one.
-  Settings says "Untested" of any other. To add one, run the evals on it (`QUERY_VIA=settings`, `FORMULA_VIA=settings`) and put it there.
+  Settings says "Untested" of any other. To add one, run the evals on it (`QUERY_VIA=settings`, `FORMULA_VIA=settings`,
+  `GITHUB_VIA=settings`) and put it there.
   `CompatibleModel` is the one client of every service but Claude: `POST <address>/chat/completions` with the key as a bearer token, `max_completion_tokens`
   for OpenAI and `max_tokens` elsewhere, and `reasoning_effort`, `high` at most; a setting the model refuses (a 400 naming it: `Setting`) is left out and it is
   asked again, so a model with no effort or temperature still answers; `GET <address>/models` is its list, without those whose names say they draw, speak or
@@ -299,8 +300,9 @@ In the guide, `docs/plugin-system.md`: [Language models](../plugin-system.md#lan
   spending the person's tokens on an answer nothing lands; each holds a call with the scripted model's `holdsAnswers`, lets go of its editor,
   and sees the call end, cancelled.
   What writes an answer on a board writes it inside `editor.byItself { }` ([undo](undo.md)): it lands seconds after what asked for it, when nobody is
-  doing anything, so what goes with the person's next edit (a [highlight](highlights.md)) stays. The five that do:
-  Types' `TypeSync` and `FieldFill`, LanguageRules' `RuleFormulaWriter`, Constraints' `/constrain` and QueryTranslation's `Interpretations`.
+  doing anything, so what goes with the person's next edit (a [highlight](highlights.md)) stays. The six that do:
+  Types' `TypeSync` and `FieldFill`, LanguageRules' `RuleFormulaWriter`, Constraints' `/constrain`, QueryTranslation's `Interpretations`
+  and GitHub's `CardLandings`.
   LanguageModelsTests' `connectionTests`, `compatibleModelTests` and `connectionSettingsTests` hold what is connected, each request and the pane's steps.
   They stub URLSession with a `URLProtocol` (server-sent events in pieces among its answers), and stand a script in for `claude`
   (`FakeClaude`, which also writes lines as `stream-json` does and keeps what a run's folder held: it writes down its arguments,

@@ -18,12 +18,13 @@ extension PluginID {
     public static let gitHubStacks: PluginID = "github-stacks"
     public static let gitHubRepositories: PluginID = "github-repositories"
     public static let gitHubSearches: PluginID = "github-searches"
+    public static let gitHubItems: PluginID = "github-items"
+    public static let gitHubAsking: PluginID = "github-asking"
     public static let gitHubFind: PluginID = "github-find"
     public static let gitHubValues: PluginID = "github-values"
 }
 
-/// The kit's pull requests: the kind and its looks, the P tool and `/pr`. The tool and the command go with the kit; a card on a board stays drawn,
-/// and whole, with it off.
+/// The kit's pull requests: the kind and its looks. A card on a board stays drawn, and whole, with the kit off.
 public struct GitHubPullRequestsPlugin: ListedPlugin {
     let faces: CardFaces
 
@@ -38,7 +39,7 @@ public struct GitHubPullRequestsPlugin: ListedPlugin {
     }
 }
 
-/// The kit's stacks: the kind and its looks, the K tool and `/stack`, and Show Its Stack on a pull request's card.
+/// The kit's stacks: the kind and its looks, and Show Its Stack on a pull request's card.
 public struct GitHubStacksPlugin: ListedPlugin {
     let faces: CardFaces
 
@@ -53,7 +54,7 @@ public struct GitHubStacksPlugin: ListedPlugin {
     }
 }
 
-/// The kit's repositories: the kind and its looks, the G tool and `/repo`.
+/// The kit's repositories: the kind and its looks.
 public struct GitHubRepositoriesPlugin: ListedPlugin {
     let faces: CardFaces
 
@@ -68,7 +69,7 @@ public struct GitHubRepositoriesPlugin: ListedPlugin {
     }
 }
 
-/// The kit's searches: the kind and its looks, its tool and `/search`, Edit Search, and Add to Board on what one found.
+/// The kit's searches: the kind and its looks, Edit Search, and Add to Board on what one found.
 public struct GitHubSearchesPlugin: ListedPlugin {
     let faces: CardFaces
 
@@ -80,6 +81,40 @@ public struct GitHubSearchesPlugin: ListedPlugin {
     public func register(into registrar: inout PluginRegistrar) {
         registrar.join(GitHubKit.self)
         registrar.searches(saying: faces)
+    }
+}
+
+/// The rest of GitHub's pages: an issue, a commit, a branch, a file, a release, a workflow run, a person, or a page that's only its link.
+public struct GitHubItemsPlugin: ListedPlugin {
+    let faces: CardFaces
+
+    public init() { self.init(faces: .known) }
+    /// `faces`: what each card says, in place of what GitHub does.
+    public init(faces: CardFaces) { self.faces = faces }
+    public var id: PluginID { .gitHubItems }
+
+    public func register(into registrar: inout PluginRegistrar) {
+        registrar.join(GitHubKit.self)
+        registrar.items(saying: faces)
+    }
+}
+
+/// The kit's one tool, GitHub (G), and `/github`: a field for a link, or for words that say what's meant, which becomes the card of it. Words are asked
+/// of the editor's language model, with the settings `--ask` has; the words it's asked in are the product's (`Shipped/ask-github.txt`), which only
+/// the product's executables have: in any other it takes links alone, and a test that asks passes words of its own.
+public struct GitHubAskingPlugin: ListedPlugin {
+    let prompt: String?
+
+    public init() { prompt = ShippedText.named(Self.promptFile) }
+    public init(prompt: String?) { self.prompt = prompt }
+    public var id: PluginID { .gitHubAsking }
+
+    /// The product's file this plugin reads (`Shipped/<name>.txt`).
+    public nonisolated static let promptFile = "ask-github"
+
+    public func register(into registrar: inout PluginRegistrar) {
+        registrar.join(GitHubKit.self)
+        registrar.asking(prompt: prompt)
     }
 }
 
@@ -139,6 +174,7 @@ public struct GitHubPlugin: OutwardPlugin {
         registrar.cardOpens(StackCard.self, with: open)
         registrar.cardOpens(RepositoryCard.self, with: open)
         registrar.cardOpens(SearchCard.self, with: open)
+        registrar.cardOpens(ItemCard.self, with: open)
         registrar.linkPaste()
         registrar.gitHubCommands()
         registrar.personsAnswers()

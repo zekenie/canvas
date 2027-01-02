@@ -2,7 +2,6 @@ import AppKit
 import Canvas
 import Connections
 import DetailPanel
-import Keyboard
 import Mentions
 import Scheduling
 import Selection
@@ -51,22 +50,6 @@ extension PullDefinition: CustomSkeleton {
     }
 }
 
-/// Edited only as it's put down, while which one it is is typed.
-extension PullDefinition: Editable {
-    var opensByEditing: Bool { false }
-    var editsThroughStandIn: Bool { false }
-    var editingStepName: String? { PullRequestCard.words.nameStep }
-    func discardsWhenEditingEnds(_ props: PullRequestCard) -> Bool { !props.isNamed }
-
-    func editingFrame(of shape: ShapeRecord<PullRequestCard>, in context: ShapeContext) -> CGRect? {
-        TitleField.pillRow(above: context.frame(of: shape), zoom: context.zoom)
-    }
-
-    func makeEditingView(for shape: ShapeRecord<PullRequestCard>, context: EditContext<PullRequestCard>) -> EditingView {
-        CardField.make(for: context)
-    }
-}
-
 /// The pull request's own tab in the panel.
 enum PullTab {}
 
@@ -81,24 +64,13 @@ enum PullStyle {
     static let symbol = "arrow.triangle.pull"
 }
 
-extension PullRequestCard: LinkedCard {
-    static let words = LinkedCardWords(label: PullStyle.label, symbol: PullStyle.symbol, command: "pr", otherWords: ["pull", "github"],
-                                       fieldName: "Pull request link", unread: "Not a pull request")
-    static func link(in text: String) -> GitHubLink? {
-        if case .pull(let name) = GitHubLink(text) { .pull(name) } else { nil }
-    }
-    var isNamed: Bool { pull != nil }
-    mutating func take(_ link: GitHubLink) { if case .pull(let name) = link { pull = name } }
-}
-
 extension PluginRegistrar {
-    /// The kind: its look, its name, its panel, and the tool and the command that make one.
+    /// The kind: its look, its name and its panel. A link makes one, pasted or in the GitHub field, and so does an agent.
     mutating func pullRequests(saying faces: CardFaces) {
         service { CardKeeper<PullRequestCard>(editor: $0, saying: faces) }
         shape(PullDefinition(faces: faces)) { pull in
             pull.label(PullStyle.label, systemImage: PullStyle.symbol)
-            pull.tool(label: PullStyle.label, systemImage: PullStyle.symbol, shortcut: "p",
-                      placing: pull.editingPlacement(size: CardForm.pull.size) { PullRequestCard() })
+            pull.placedWithoutTool(pull.placement(size: CardForm.pull.size) { PullRequestCard() }.onlyByPrograms())
             pull.title(writtenTo: PullRequestCard.pullProperty, symbolInPill: true, contents: false, bars: true) { $0.props.pull?.text }
             pull.mentionable(detail: { $0.props.headline.isEmpty ? nil : $0.props.headline }, detailIsName: true)
             pull.joinsAnything()
@@ -127,7 +99,6 @@ extension PluginRegistrar {
         }
         cardPills(of: PullRequestCard.kind, saying: faces)
         drawnPills(saying: faces)
-        linkCommand(PullRequestCard.self)
     }
 }
 

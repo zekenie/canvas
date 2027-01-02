@@ -248,12 +248,18 @@ extension GHAnswer.Search.Node {
     var found: SearchFacts.Found? {
         guard let repo = RepoName(repository.nameWithOwner) else { return nil }
         let isIssue = type == "Issue"
-        let state: SearchFacts.Found.State = switch state {
+        let state = SearchFacts.Found.State(state, isDraft: isDraft, reason: stateReason, isIssue: isIssue)
+        return SearchFacts.Found(name: FoundName(repo: repo, number: number, isIssue: isIssue), title: title, state: state, updatedAt: updatedAt)
+    }
+}
+
+extension SearchFacts.Found.State {
+    init(_ state: String, isDraft: Bool?, reason: String?, isIssue: Bool) {
+        self = switch state {
         case "OPEN": isDraft == true ? .draft : .open
         case "MERGED": .merged
         // An issue closes as done, unless it says it was for another reason; a pull request that closed went nowhere.
-        default: isIssue && stateReason != "NOT_PLANNED" && stateReason != "DUPLICATE" ? .done : isIssue ? .notPlanned : .closed
+        default: isIssue && reason != "NOT_PLANNED" && reason != "DUPLICATE" ? .done : isIssue ? .notPlanned : .closed
         }
-        return SearchFacts.Found(name: FoundName(repo: repo, number: number, isIssue: isIssue), title: title, state: state, updatedAt: updatedAt)
     }
 }

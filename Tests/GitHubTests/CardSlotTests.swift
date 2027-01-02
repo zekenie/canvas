@@ -55,49 +55,6 @@ private func top(_ hour: Double) -> CGFloat { CGFloat(hour) * 78 + 1 }
         h.editor.undo()
         expectEqual(h.editor.shapeContext.frame(of: id)?.width, 340)
     },
-    test("A card the tool puts on the hours has its time before its name is typed, so the field is over the card in the lane") {
-        let desk = CardDesk(), h = try day(desk)
-        expect(h.key("p"))
-        h.click(at: h.view(CGPoint(x: 270, y: top(15) + 50)))
-        let id = try require(h.editor.document.shapes.first { $0.kind == PullRequestCard.kind }).id
-        expectEqual(h.editor.document[id]?[SlotProperty.self], Slot("15:30-16:30"))
-        expectEqual(h.editor.shapeContext.frame(of: id), CGRect(x: 100, y: top(15.5), width: 340, height: 76))
-        let field = try require(h.editor.makeEditingView()?.view as? TitleField).field
-        field.insertText("acme/shop#431", replacementRange: NSRange(location: 0, length: 0))
-        field.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-        expectEqual(h.editor.document[id]?[SlotProperty.self], Slot("15:30-16:30"))
-        expectEqual(h.editor.undoHistory.undoName, "Add Pull Request")
-        h.editor.undo()
-        expect(h.editor.document.shapes.allSatisfy { $0.kind != PullRequestCard.kind }, "one step")
-    },
-    test("Escape while its name is typed leaves nothing, and what was at its time stays where it was") {
-        let desk = CardDesk(), h = try day(desk)
-        let other = h.card("acme/shop#12", at: CGPoint(x: 600, y: 1100))
-        drag(other, to: CGPoint(x: 100, y: top(15.5)), in: h)
-        h.editor.undoHistory.seal()
-        let before = h.editor.document
-        expect(h.key("p"))
-        h.click(at: h.view(CGPoint(x: 500, y: top(15.5) + 10)))
-        let id = try require(h.editor.document.shapes.first { $0.id != other }).id
-        expectEqual(h.editor.document[id]?.box?.origin, CGPoint(x: 446, y: top(15.5)))
-        let field = try require(h.editor.makeEditingView()?.view as? TitleField).field
-        field.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
-        expectEqual(h.editor.document, before)
-    },
-    test("A reading from outside while its name is typed leaves it its time") {
-        let desk = CardDesk(), h = try day(desk)
-        let other = h.card("acme/shop#12", at: CGPoint(x: 600, y: 1100))
-        h.editor.undoHistory.seal()
-        expect(h.key("p"))
-        h.click(at: h.view(CGPoint(x: 270, y: top(15) + 50)))
-        let field = try require(h.editor.makeEditingView()?.view as? TitleField).field
-        field.insertText("acme/shop#431", replacementRange: NSRange(location: 0, length: 0))
-        expect(h.editor.canTakeFromOutside)
-        h.editor.fromOutside { h.editor.transact("Calendar") { $0.translate([other], by: CGPoint(x: 20, y: 0)) } }
-        field.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-        let id = try require(h.editor.document.shapes.first { $0.kind == PullRequestCard.kind && $0.id != other }).id
-        expectEqual(h.editor.document[id]?[SlotProperty.self]?.minutes, 60)
-    },
     test("Its pill goes while it has a time, as it would lie over the slot above, and comes back with the card") {
         let desk = CardDesk(), h = try day(desk)
         let id = h.card("acme/shop#431", at: CGPoint(x: 600, y: 1100))

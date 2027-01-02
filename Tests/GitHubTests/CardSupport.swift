@@ -13,6 +13,7 @@ import Draw
 import Drawings
 import GitHub
 import Keyboard
+import LanguageModels
 import Mentions
 import Scheduling
 import Selection
@@ -32,6 +33,8 @@ final class CardDesk {
     var repositories: [RepoName: CardFace] = [:]
     var searches: [SearchText: CardFace] = [:]
     let github = ScriptedGitHub(login: "zed")
+    /// What answers words typed in the GitHub field.
+    let model = ScriptedLanguageModel()
     let hub: GitHubHub
     private let clock = TestClock()
     private(set) var opened: [URL] = []
@@ -55,7 +58,15 @@ final class CardDesk {
         }
     }
 
-    /// Every plugin a card contributes to, then the kit's five; boxes besides (CanvasTesting's), and its freezing (a locked shape, without Locking).
+    /// Time enough for a pasted link to be asked about and made what it is: that asks in a task of its own, which starts at a turn of the run loop.
+    func land(_ h: EditorHarness) {
+        for _ in 0..<6 {
+            for _ in 0..<4 { spinRunLoop(until: { true }) }
+            pass(1, h)
+        }
+    }
+
+    /// Every plugin a card contributes to, then the kit's; boxes besides (CanvasTesting's), and its freezing (a locked shape, without Locking).
     func plugins() -> [any CanvasPlugin] {
         [KeyboardPlugin(), SelectionPlugin(), TopologyPlugin(), FixturesPlugin(), DrawPlugin(), DrawingsPlugin(), AdornmentsPlugin(), DetailPanelPlugin(),
          AutomationPlugin(), ContextMenusPlugin(), ClipboardPlugin(pasteboard: pasteboard), SlashCommandsPlugin(), TableOfContentsPlugin(), TitlesPlugin(),
@@ -72,6 +83,7 @@ final class CardDesk {
          GitHubSearchesPlugin(faces: CardFaces { [weak self] record, board in
              record.typed(as: SearchCard.self)?.props.query.flatMap { self?.searches[$0] } ?? board?.face(of: record)
          }),
+         GitHubItemsPlugin(), GitHubAskingPlugin(prompt: "Find it."), LanguageModelsPlugin(model: model),
          GitHubPlugin(hub: hub, open: { [weak self] in self?.opened.append($0) }), FreezingPlugin(log: RefusalLog())]
     }
 

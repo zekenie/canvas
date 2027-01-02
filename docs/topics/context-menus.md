@@ -89,7 +89,7 @@ In the guide, `docs/plugin-system.md`: [Context menus](../plugin-system.md#conte
   put down where it was clicked (the owner, 2026-12: "right click any empty location on the board and create shapes in the top bar. If kits are enabled
   those too").
   It's read off the tools, so a kind with a placing tool has its item with no code of its own: an item a tool, in the toolbar's groups and order
-  (`editor.toolGroups`, the one list both go by: [kits](kits.md)), with its button's symbol (`systemImage:`).
+  (`editor.toolGroups`, the one list both go by: [kits](kits.md)), with its button's symbol (`systemImage:`, or `image:` for a tool with a picture).
   Each runs the tool's Insert command at the click (`CanvasCommand.insert`, [editor](editor.md)), so it's there while that can act:
   none for a tool that places nothing, one whose kit is off in the file, or on a board that takes nothing.
   On empty board the items are the menu, first (`NewMenuGroup`, `.before(ShapeMenuGroup.self)`): "New Note", "New Subboard", …,

@@ -12,7 +12,7 @@ import TestKit
 import TextEditing
 import Titles
 
-// A repository's card: how it's drawn, by its pixels, how one is made, and what opens it. A card at (100, 100) is 360 × 90, its rows 24 apart from 109.
+// A repository's card: how it's drawn, by its pixels, and what opens it. A card at (100, 100) is 360 × 90, its rows 24 apart from 109.
 
 private let size = CGSize(width: 600, height: 300)
 private let page = "https://github.com/acme/shop"
@@ -33,17 +33,6 @@ extension EditorHarness {
     h.repository("acme/shop")
     h.editor.camera = Camera(origin: .zero, zoom: zoom)
     return renderBitmap(h.editor, size: size, dark: dark)
-}
-
-@MainActor private func placed(_ h: EditorHarness) throws -> TitleField {
-    expect(h.key("g"), "G is the tool")
-    h.click(at: CGPoint(x: 500, y: 400))
-    return try require(h.editor.makeEditingView()?.view as? TitleField)
-}
-
-@MainActor private func give(_ text: String, to field: TitleField) {
-    field.field.insertText(text, replacementRange: NSRange(location: 0, length: field.field.string.utf16.count))
-    field.field.doCommand(by: #selector(NSResponder.insertNewline(_:)))
 }
 
 @MainActor let repositoryTests = Suite("A repository's card", [
@@ -70,41 +59,6 @@ extension EditorHarness {
             let bar = pixel(waiting, at: CGPoint(x: 150, y: 121 + CGFloat(index) * 24))
             expect(bar[0] < 230 && bar[0] > 190, "a grey bar: \(bar)")
         }
-    },
-    test("G and a click put one down with a field; a link to a repository or its name and Return name it, in one step, and what isn't one stays, marked") {
-        for typed in ["https://github.com/acme/shop", "acme/shop"] {
-            let h = try CardDesk().harness(), typing = try placed(h)
-            expectEqual(typing.placeholder, "Paste a link")
-            expectEqual(typing.field.accessibilityLabel(), "Repository link")
-            for wrong in ["acme/shop#431", "https://example.com/acme/shop", "shop"] {
-                give(wrong, to: typing)
-                expect(typing.isWrong, wrong)
-                expectEqual(h.editor.announcements.last, "Not a repository")
-            }
-            give(typed, to: typing)
-            expectEqual(h.repositories.map { $0.props.repo?.text }, ["acme/shop"])
-            expectEqual(h.repositories.first?.props.frame.size, CGSize(width: 360, height: 90))
-            expectEqual(h.editor.undoHistory.undoName, "Add Repository")
-            h.editor.undo()
-            expectEqual(h.repositories.count, 0)
-        }
-    },
-    test("/repo takes one after it; one that's here already is selected, from the command, the field and a paste, and a link pasted is one") {
-        let desk = CardDesk(), h = try desk.harness()
-        expect(h.slash("repo", "https://github.com/acme/shop"))
-        let id = try require(h.repositories.first?.id)
-        expectEqual(h.editor.undoHistory.undoName, "Add Repository")
-        for again in [{ expect(h.slash("repo", "ACME/shop")) }, { give("acme/shop", to: try placed(h)) },
-                      { desk.paste("https://github.com/acme/shop", in: h) }] as [() throws -> Void] {
-            h.editor.selectedShapeIDs = []
-            try again()
-            expectEqual(h.repositories.map(\.id), [id])
-            expectEqual(h.editor.selectedShapeIDs, [id])
-        }
-        expect(!h.slash("repo", "acme/shop#7"), "a pull request isn't one")
-        desk.paste("https://github.com/acme/web\nhttps://github.com/acme/shop/pull/431", in: h)
-        expectEqual(h.repositories.map { $0.props.repo?.text }, ["acme/shop", "acme/web"])
-        expectEqual(h.pulls, ["acme/shop#431"])
     },
     test("Return, a double-click, ⇧⌘O and its menu open it on GitHub") {
         let desk = CardDesk(), h = try desk.harness(), inside = CGPoint(x: 200, y: 150)
@@ -155,10 +109,8 @@ extension EditorHarness {
         try require(w.hosting.controls(.button).first { $0.label == "Open on GitHub" }).press()
         expectEqual(desk.opened.map(\.absoluteString), [page])
     },
-    test("with the kit off there's no tool and no /repo, and a card there still opens") {
+    test("with the kit off a card there still opens") {
         let desk = CardDesk(), h = try desk.harness(on: false), id = h.repository("acme/shop")
-        expect(!h.key("g"))
-        expect(!h.slash("repo", "acme/web"))
         h.editor.selectedShapeIDs = [id]
         expect(h.key("\r"))
         expectEqual(desk.opened.map(\.absoluteString), [page])

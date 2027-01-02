@@ -117,6 +117,8 @@ extension GHTransport: GitHubTransport {
         return try await run(["graphql", "--input", "-"], input: Data(body.compactText.utf8))
     }
 
+    public func get(_ path: String) async throws(GitHubTrouble) -> GitHubReply { try await run(["--method", "GET", path]) }
+
     public func lookAgain() async {
         if standIn == nil { _ = await Self.locator.executable(lookingAgain: true) }
     }

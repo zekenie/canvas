@@ -2,7 +2,6 @@ import AppKit
 import Canvas
 import Connections
 import DetailPanel
-import Keyboard
 import Mentions
 import Selection
 import SwiftUI
@@ -41,20 +40,6 @@ extension RepositoryDefinition: CustomSkeleton {
     }
 }
 
-/// Edited only as it's put down, while which one it is is typed.
-extension RepositoryDefinition: Editable {
-    var opensByEditing: Bool { false }
-    var editsThroughStandIn: Bool { false }
-    var editingStepName: String? { RepositoryCard.words.nameStep }
-    func discardsWhenEditingEnds(_ props: RepositoryCard) -> Bool { !props.isNamed }
-
-    func editingFrame(of shape: ShapeRecord<RepositoryCard>, in context: ShapeContext) -> CGRect? {
-        TitleField.pillRow(above: context.frame(of: shape), zoom: context.zoom)
-    }
-
-    func makeEditingView(for shape: ShapeRecord<RepositoryCard>, context: EditContext<RepositoryCard>) -> EditingView { CardField.make(for: context) }
-}
-
 /// The repository's own tab in the panel.
 enum RepositoryTab {}
 
@@ -69,26 +54,17 @@ enum RepositoryStyle {
     static let symbol = "book.closed"
 }
 
-extension RepositoryCard: LinkedCard {
-    static let words = LinkedCardWords(label: RepositoryStyle.label, symbol: RepositoryStyle.symbol, command: "repo", otherWords: [],
-                                       fieldName: "Repository link", unread: "Not a repository")
-    static func link(in text: String) -> GitHubLink? {
-        if case .repository(let name) = GitHubLink(text) { .repository(name) } else { nil }
-    }
-    var isNamed: Bool { repo != nil }
-    mutating func take(_ link: GitHubLink) { if case .repository(let name) = link { repo = name } }
-
+extension RepositoryCard {
     static let repoProperty = "repo"
 }
 
 extension PluginRegistrar {
-    /// The kind: its look, its name, its panel, and the tool and the command that make one.
+    /// The kind: its look, its name and its panel. A link makes one, pasted or in the GitHub field, and so does an agent.
     mutating func repositories(saying faces: CardFaces) {
         service { CardKeeper<RepositoryCard>(editor: $0, saying: faces) }
         shape(RepositoryDefinition(faces: faces)) { repository in
             repository.label(RepositoryStyle.label, systemImage: RepositoryStyle.symbol)
-            repository.tool(label: RepositoryStyle.label, systemImage: RepositoryStyle.symbol, shortcut: "g",
-                            placing: repository.editingPlacement(size: CardForm.repository.size) { RepositoryCard() })
+            repository.placedWithoutTool(repository.placement(size: CardForm.repository.size) { RepositoryCard() }.onlyByPrograms())
             repository.title(writtenTo: RepositoryCard.repoProperty, symbolInPill: true, contents: false, bars: true) { $0.props.repo?.text }
             repository.mentionable()
             repository.joinsAnything()
@@ -100,7 +76,7 @@ extension PluginRegistrar {
                     .line(nil, known: nil, whole: repository.props.repo?.text, placeholder: RepositoryStyle.label, symbol: RepositoryStyle.symbol)
             }
             repository.details(header: { $repository in DetailHeader(repository.repo?.text ?? RepositoryStyle.label) }) {
-                DetailSection(in: RepositoryTab.self, when: { $0.isNamed }) { $repository in
+                DetailSection(in: RepositoryTab.self, when: { $0.repo != nil }) { $repository in
                     if let face = $repository.service(CardKeeper<RepositoryCard>.self)?.face(of: $repository.shapeID) { CardStatus(face: face) }
                 }
                 .named(RepositoryStyle.label)
@@ -112,6 +88,5 @@ extension PluginRegistrar {
             }
         }
         cardPills(of: RepositoryCard.kind, saying: faces)
-        linkCommand(RepositoryCard.self)
     }
 }

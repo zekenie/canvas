@@ -100,7 +100,7 @@ extension PluginRegistrar {
     mutating func showsItsStack() {
         command(.showItsStack, title: StackStyle.show, runs: .whenIdle, isEnabled: { $0.editor.stackToShow(from: $0.shapes) != nil }) { subject in
             guard let stack = subject.editor.stackToShow(from: subject.shapes) else { return }
-            subject.editor.putCard(of: .stack(stack), StackCard.self, beside: subject.shapes, named: StackCard.words.addStep)
+            subject.editor.putCard(of: .stack(stack), beside: subject.shapes, named: GitHubLink.stack(stack).addStep(in: subject.editor.registry))
         }
         contextMenu(PullRequestCard.self) { MenuItem(command: .showItsStack, in: BoardsMenuGroup.self) }
     }

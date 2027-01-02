@@ -27,6 +27,13 @@ struct GitHubKnowledge: Sendable {
         return known(entry.facts, confirmed: entry.confirmedAt, isAsked: entry.isAsked, isMissing: false, isUnanswered: entry.unansweredAt != nil)
     }
 
+    func answer(_ name: ItemName) -> Known<ItemFacts> {
+        // A page is only its link: there's nothing of it to know.
+        guard name.isAsked else { return .facts(ItemFacts(title: name.ownTitle ?? ""), asOf: nil) }
+        guard let entry = store.items[name.key] else { return trouble.map { .trouble($0, last: nil) } ?? .waiting }
+        return known(entry.facts, confirmed: entry.confirmedAt, isAsked: entry.isAsked, isMissing: entry.missedAt != nil, isUnanswered: entry.unansweredAt != nil)
+    }
+
     func answer(_ name: StackName) -> Known<StackFacts> {
         if let entry = stackEntry(holding: name.pull), let facts = entry.facts {
             // What has all merged stays so.

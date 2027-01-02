@@ -45,6 +45,7 @@ let everySearch = SearchText("is:open label:incident")!
                   stack: StackFacts(number: 7, id: "S_7", rows: rows))
     })
     github.put(RepoFacts(name: RepoName("acme/shop")!, id: "R_shop", main: BranchFacts(head: String(repeating: "6b0a3f10", count: 5), headAt: now - 7_000), open: 8))
+    github.items[ItemName("acme/shop#460")!] = ItemFacts(title: "Checkout hangs on Safari", by: "lena", at: now - 9_000, state: .open)
     github.plate = Plate(mine: [], asked: ["acme/shop#431", "acme/web#428"].map { text in
         let pull = github.pulls[PullName(text)!]!
         return Plate.Entry(name: pull.name, id: pull.id, title: pull.title, updatedAt: now)

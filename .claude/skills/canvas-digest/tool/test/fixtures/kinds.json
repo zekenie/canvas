@@ -7,6 +7,8 @@
  {"kind":"database","drawable":true,"holds":"shapes","attributes":["asks","locked","private"],"via":[{"kind":"reference"}]},
  {"kind":"endpoint","drawable":false,"why":"no tool places one"},
  {"kind":"frame","drawable":true,"holds":"shapes","attributes":["asks","color","fieldValues","formulas","is","locked","private"],"via":[{"kind":"reference"}]},
+ {"kind":"github-ask","drawable":false,"why":"its tool (GitHub) draws one by hand, so a script can't place one"},
+ {"kind":"github-item","drawable":true,"via":[{"kind":"reference"}]},
  {"kind":"github-search","drawable":true,"via":[{"kind":"reference"}]},
  {"kind":"inbox","drawable":true,"holds":"shapes","attributes":["asks","color","fieldValues","formulas","is","locked","private"],"via":[{"kind":"reference"}]},
  {"kind":"meeting","drawable":false,"why":"no tool places one","holds":"board"},

@@ -348,8 +348,9 @@ public struct ShapeRegistrar<Definition: ShapeDefinition> {
     /// board offers the same, where it was clicked). Its id is the kind's, unless you give one (a kind
     /// with two place tools needs to). `making`: what makes one where no person places it
     /// (`registry.placement(for:)`), when that's another size than a person's.
-    public mutating func tool(_ id: ToolID? = nil, label: String, systemImage: String, placing placement: Placement, making: Placement? = nil) {
-        tool(id, label: label, systemImage: systemImage, placing: placement, making: making) { _ in PlaceShapeTool(placement) }
+    public mutating func tool(_ id: ToolID? = nil, label: String, systemImage: String, image: ToolImage? = nil, placing placement: Placement,
+                              making: Placement? = nil) {
+        tool(id, label: label, systemImage: systemImage, image: image, placing: placement, making: making) { _ in PlaceShapeTool(placement) }
     }
 
     /// What makes a shape of a kind that has no tool: nothing in the toolbar or the Insert menu, but ⇧↩ beside one of
@@ -374,10 +375,10 @@ public struct ShapeRegistrar<Definition: ShapeDefinition> {
     /// down (`editor.place`, a click's) and for what makes shapes without the pointer, which reads
     /// it as the kind's tool's (`registry.placement(for:)`: `canvas draw`), or `making` if it's given.
     /// Its id is the kind's, unless you give one.
-    public mutating func tool(_ id: ToolID? = nil, label: String, systemImage: String, placing placement: Placement, making: Placement? = nil,
-                              _ make: @escaping @MainActor (CanvasEditor) -> any Tool) {
+    public mutating func tool(_ id: ToolID? = nil, label: String, systemImage: String, image: ToolImage? = nil, placing placement: Placement,
+                              making: Placement? = nil, _ make: @escaping @MainActor (CanvasEditor) -> any Tool) {
         precondition(placement.kind == kind && making.map { $0.kind == kind } ?? true, "\(kind)'s tool must place \(kind), not \(placement.kind)")
-        let descriptor = ToolDescriptor(id: id ?? ToolID(placing: kind), label: label, systemImage: systemImage)
+        let descriptor = ToolDescriptor(id: id ?? ToolID(placing: kind), label: label, systemImage: systemImage, image: image)
         contributions.append(RawContribution(ToolRegistration(descriptor: descriptor, placement: placement, making: making, make: make),
                                              to: CorePoints.Tools.self, for: .any, from: pluginID))
         // Every tool that places a shape has its item in Insert, so a new kind is put down from the menu bar with no code of its own.
@@ -478,12 +479,25 @@ public struct ToolDescriptor: Identifiable, Sendable {
     public var id: ToolID
     public var label: String
     public var systemImage: String
+    /// A picture of its own where no SF Symbol is one (a product's mark), in place of `systemImage` on its button and its menu items.
+    public var image: ToolImage?
 
-    public init(id: ToolID, label: String, systemImage: String) {
+    public init(id: ToolID, label: String, systemImage: String, image: ToolImage? = nil) {
         self.id = id
         self.label = label
         self.systemImage = systemImage
+        self.image = image
     }
+
+    /// What its button shows, a template image the control tints.
+    @MainActor public var picture: NSImage? { image?.make() ?? NSImage(systemSymbolName: systemImage, accessibilityDescription: nil) }
+}
+
+/// A tool's own picture: a template image, made as it's shown, as big as an SF Symbol beside it is.
+public struct ToolImage: Sendable {
+    let make: @MainActor @Sendable () -> NSImage
+
+    public init(_ make: @escaping @MainActor @Sendable () -> NSImage) { self.make = make }
 }
 
 /// What a kind is called, its symbol and its color, wherever a shape is shown by its kind:
@@ -521,6 +535,10 @@ public struct Placement {
     public private(set) var kindIsOpen = false
     /// Whether only a program makes one (`canvas draw`), and no person's key or command does (`onlyByPrograms()`). Kept as `kindIsOpen` is.
     public private(set) var isOnlyByPrograms = false
+    /// Whether only a person puts one down, and no program makes one (`onlyByHand()`). Kept as `kindIsOpen` is.
+    public private(set) var isOnlyByHand = false
+    /// Whether the tool that places it puts one down as it's picked (`atOnce()`). Kept as `kindIsOpen` is.
+    public private(set) var isAtOnce = false
     let completion: Completion
     let make: @MainActor (CGRect) -> AnyShapeRecord
 
@@ -590,10 +608,28 @@ public struct Placement {
         return programs
     }
 
-    /// This placement with what `other` says beyond what it makes (`kindIsOpen`, `isOnlyByPrograms`).
+    /// The same placement, for a person alone: its tool puts one down, and `registry.placement(for:)` is nil, so `canvas draw` makes none. For a
+    /// kind that is where a person says what they want, and becomes that (the GitHub kit's field).
+    public func onlyByHand() -> Placement {
+        var hand = self
+        hand.isOnlyByHand = true
+        return hand
+    }
+
+    /// The same placement, which its tool puts down as it's picked, somewhere clear in the middle of the view, as Insert does with nothing
+    /// selected (`editor.setTool`): there's no press on the canvas, and the tool is never current. For a shape typed into at once, whose place is
+    /// whatever it's asked from.
+    public func atOnce() -> Placement {
+        var once = self
+        once.isAtOnce = true
+        return once
+    }
+
+    /// This placement with what `other` says beyond what it makes (`kindIsOpen`, `isOnlyByPrograms`, `isOnlyByHand`, `isAtOnce`).
     private func keeping(_ other: Placement) -> Placement {
         var kept = self
         (kept.kindIsOpen, kept.isOnlyByPrograms) = (other.kindIsOpen, other.isOnlyByPrograms)
+        (kept.isOnlyByHand, kept.isAtOnce) = (other.isOnlyByHand, other.isAtOnce)
         return kept
     }
 

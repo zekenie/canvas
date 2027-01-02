@@ -105,12 +105,12 @@ extension PluginRegistrar {
         command(.addFound, title: SearchStyle.add, runs: .whenIdle, isEnabled: { !$0.editor.foundToAdd(from: $0.shapes).isEmpty }) { subject in
             let editor = subject.editor, pulls = editor.foundToAdd(from: subject.shapes)
             guard pulls.count > 1 else {
-                if let pull = pulls.first { editor.putCard(of: .pull(pull), PullRequestCard.self, beside: subject.shapes, named: PullRequestCard.words.addStep) }
+                if let pull = pulls.first { editor.putCard(of: .pull(pull), beside: subject.shapes, named: GitHubLink.pull(pull).addStep(in: editor.registry)) }
                 return
             }
             editor.undoHistory.group(SearchStyle.addSeveral) {
                 for pull in pulls where editor.card(of: .pull(pull)) == nil {
-                    editor.putCard(of: .pull(pull), PullRequestCard.self, beside: subject.shapes, named: PullRequestCard.words.addStep)
+                    editor.putCard(of: .pull(pull), beside: subject.shapes, named: GitHubLink.pull(pull).addStep(in: editor.registry))
                 }
             }
             editor.goTo(pulls.compactMap { editor.card(of: .pull($0)) })

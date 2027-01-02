@@ -11,7 +11,7 @@ enum GHQueries {
         """
 
     /// A head commit: when it got there, and its checks.
-    private static let head = """
+    static let head = """
         fragment Head on Commit { id oid committedDate
           checkSuites(first: 100) { totalCount nodes { status conclusion createdAt workflowRun { databaseId } } }
           statusCheckRollup { state contexts(first: 100) { ...Contexts } } }

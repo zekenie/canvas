@@ -139,9 +139,25 @@ Called Frame, placed by the Frame tool
 
 **via**: `reference` (needs `public`) can stand for it
 
+## `github-item`
+
+Called GitHub Item
+
+- **size**: `360x97`
+- **named**: `named`
+
+| attribute | takes |
+|---|---|
+| `locked` | true\|false |
+| `private` | true\|false |
+
+**edges**: none
+
+**via**: `reference` (needs `public`) can stand for it
+
 ## `github-search`
 
-Called Search, placed by the Search tool
+Called Search
 
 - **size**: `360x162`
 - **smallest**: `240x66`; a `size:` under it is refused
@@ -201,7 +217,7 @@ Called Prompt, placed by the Prompt tool
 
 ## `pull-request`
 
-Called Pull Request, placed by the Pull Request tool
+Called Pull Request
 
 - **size**: `360x121`
 - **holds**: `board`; `in "X"` names it
@@ -240,7 +256,7 @@ Called Reference, placed by the Reference tool
 
 ## `repository`
 
-Called Repository, placed by the Repository tool
+Called Repository
 
 - **size**: `360x90`
 - **named**: `named`
@@ -297,7 +313,7 @@ Called Skill File
 
 ## `stack`
 
-Called Stack, placed by the Stack tool
+Called Stack
 
 - **size**: `360x243`
 - **smallest**: `240x173`; a `size:` under it is refused

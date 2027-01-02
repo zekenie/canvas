@@ -13,7 +13,7 @@ enum Pace {
     static let runningFor: TimeInterval = 300
     /// The whole facts again, for what a pulse doesn't show: a resolved thread, a branch behind.
     static let sweep: TimeInterval = 900
-    /// A repository, a branch, a search.
+    /// A repository, a branch, a search, anything else with a page.
     static let repositories: TimeInterval = 300
     static let plate: TimeInterval = 300
     static let viewer: TimeInterval = 300
@@ -63,6 +63,7 @@ extension GitHubHub {
         for name in wants.repositories { due(store.repositories[name.key].map { repositoryDue($0, at: now) }) }
         for branch in wants.branches { due(store.branches[branch.key].map { branchDue($0, at: now) }) }
         for search in wants.searches { due(store.searches[search.text].map { searchDue($0, at: now) }) }
+        for item in wants.items { due(store.items[item.key].map { itemDue($0, at: now) }) }
         if wants.plate { due(plateDue(at: now)) }
         return max(next, holdUntil ?? next)
     }
@@ -111,6 +112,10 @@ extension GitHubHub {
 
     private func searchDue(_ entry: SearchEntry, at now: Date) -> Date {
         listDue(entry.isDue, entry.askedAt, nil, entry.unansweredAt, at: now)
+    }
+
+    private func itemDue(_ entry: ItemEntry, at now: Date) -> Date {
+        listDue(entry.isDue, entry.askedAt, entry.missedAt, entry.unansweredAt, at: now)
     }
 
     private func listDue(_ isDue: Bool, _ askedAt: Date?, _ missedAt: Date?, _ unansweredAt: Date?, at now: Date) -> Date {
@@ -167,7 +172,8 @@ extension GitHubHub {
             trouble = nil
             changes.everything = true
         }
-        // Last, and no part of whether GitHub answers: a few it fails on stop only the searches left.
+        // Last, and no part of whether GitHub answers: a few it fails on stop only those left.
+        await askItems(wants.items)
         await askSearches(wants.searches)
     }
 
@@ -181,6 +187,7 @@ extension GitHubHub {
                 store = HubStore()
                 store.visits = visits
                 plate = nil
+                surroundings = nil
                 see(allWants())
                 changes.everything = true
             }
@@ -718,6 +725,39 @@ extension GitHubHub {
             let before = answer(search)
             store.searches[search.text]?.unansweredAt = now
             if answer(search) != before { changes.searches.insert(search) }
+        }
+    }
+
+    /// Each by itself, as each is a question of its own, and as a search's its trouble is that card's alone.
+    private func askItems(_ items: Set<ItemName>) async {
+        let due = items.filter { item in store.items[item.key].map { isIn(itemDue($0, at: now)) } == true }
+        await inBatches(due.sorted { $0.key < $1.key }, of: 1) { [self] batch async throws(GitHubTrouble) in
+            for item in batch {
+                store.items[item.key]?.isDue = false
+                store.items[item.key]?.askedAt = now
+                let sent = now
+                let found: ItemFacts?
+                do throws(GitHubTrouble) {
+                    found = try await client.item(item)
+                } catch {
+                    store.items[item.key]?.isDue = true
+                    if case .server = error { throw .tooMuch }
+                    throw error
+                }
+                let before = answer(item)
+                store.items[item.key]?.unansweredAt = nil
+                if let found {
+                    store.items[item.key]?.facts = found
+                    store.items[item.key]?.confirmedAt = sent
+                }
+                store.items[item.key]?.missedAt = found == nil ? now : nil
+                store.items[item.key]?.isAsked = true
+                if answer(item) != before { changes.items.insert(item) }
+            }
+        } alone: { [self] item in
+            let before = answer(item)
+            store.items[item.key]?.unansweredAt = now
+            if answer(item) != before { changes.items.insert(item) }
         }
     }
 

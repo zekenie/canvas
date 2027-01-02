@@ -1683,9 +1683,14 @@ public final class CanvasEditor {
     // MARK: Tools
 
     /// Makes a tool current, if it's enabled here (`isToolEnabled`): one that places shapes isn't on a
-    /// board that can't change.
+    /// board that can't change. One whose placement is put down at once (`Placement.atOnce()`) puts its shape down instead, in the
+    /// middle of the view, and the tool that was current stays.
     public func setTool(_ id: ToolID) {
         guard isToolEnabled(id) else { return }
+        if registry.placement(forTool: id)?.isAtOnce == true {
+            insert(id, beside: [])
+            return
+        }
         switchTool(to: id)
     }
 

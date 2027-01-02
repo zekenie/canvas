@@ -111,6 +111,7 @@ final class ErasedEntry {
     let content: Content
     let stepName: String?
     let systemImage: String?
+    let image: NSImage?
 
     enum Content {
         case item(isEnabled: @MainActor (AnyShapeRecord) -> Bool, isChecked: (@MainActor (AnyShapeRecord) -> Bool)?, action: Action)
@@ -137,6 +138,7 @@ final class ErasedEntry {
         title = entry.title
         stepName = entry.stepName
         systemImage = entry.systemImage
+        image = entry.image
         key = EntryKey(group: entry.group, id: entry.id)
         let shown = entry.isShown
         isShown = { read($0).map(shown) ?? false }

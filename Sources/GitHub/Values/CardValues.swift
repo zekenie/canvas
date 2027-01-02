@@ -46,6 +46,31 @@ extension SearchFacts {
     ]
 }
 
+extension ItemFacts {
+    static let values: [LiveValue] = [
+        LiveValue("thing", .choice(["issue", "commit", "branch", "folder", "file", "release", "run", "account", "page"]), "what it is"),
+        LiveValue("headline", .text, "what GitHub calls it", isKept: true), LiveValue("repository", .text, "owner/name"),
+        LiveValue("state", .choice(["open", "closed", "merged", "passed", "failed", "running", "cancelled"]), "how an issue stands, or a run, or a commit's or a branch's checks"),
+        LiveValue("author", .text, "who wrote it, made its last commit or published it"), LiveValue("at", .date, "when that was, or an issue closed"),
+        LiveValue("asOf", .date, "when this was so, where GitHub hasn't said since"),
+    ]
+
+    /// How it stands, in a word; nil where nothing says.
+    fileprivate var standing: String? {
+        if let state { return state.word }
+        switch run {
+        case .passed: return "passed"
+        case .failed: return "failed"
+        case .running, .waiting: return "running"
+        case .cancelled: return "cancelled"
+        case .skipped: return nil
+        case nil: break
+        }
+        guard let checks else { return nil }
+        return !checks.failed.isEmpty ? "failed" : checks.running > 0 || checks.waitsSince != nil ? "running" : checks.passed > 0 && !checks.isCut ? "passed" : nil
+    }
+}
+
 extension SearchFacts.Found.State {
     /// How one stands in a card's words for it: a draft is open, and an issue is closed however it was.
     var word: String {
@@ -125,6 +150,20 @@ extension GitHubKnowledge {
         return said.reading
     }
 
+    func said(of name: ItemName) -> LiveReading {
+        let known = answer(name)
+        var said = Said()
+        said.text("repository", name.repo?.text)
+        said.text("thing", name.word(known.said))
+        guard let item = known.said else { return LiveReading(said.values, missing: known.unsaid) }
+        said.text("headline", item.title.isEmpty ? nil : item.title)
+        said.text("state", item.standing)
+        said.text("author", item.by)
+        said.date("at", item.at)
+        said.date("asOf", known.asOf)
+        return said.reading
+    }
+
     /// What's said of a card, by what its record names; nothing for one that hasn't been named.
     func said(of card: AnyShapeRecord) -> LiveReading {
         switch GitHubLink(saidBy: card) {
@@ -132,6 +171,7 @@ extension GitHubKnowledge {
         case .stack(let name)?: said(of: name)
         case .repository(let name)?: said(of: name)
         case .search(let text)?: said(of: text)
+        case .item(let name)?: said(of: name)
         case nil: LiveReading([:])
         }
     }
@@ -143,6 +183,7 @@ extension PluginRegistrar {
         let kinds: [(ShapeKind, [LiveValue])] = [
             (PullRequestCard.kind, [LiveValue("headline", .text, "its title", isKept: true)] + PullFacts.values),
             (StackCard.kind, StackFacts.values), (RepositoryCard.kind, RepoFacts.values), (SearchCard.kind, SearchFacts.values),
+            (ItemCard.kind, ItemFacts.values),
         ]
         for (kind, values) in kinds {
             liveValues(of: kind, from: "GitHub", values, prepare: { $0.gitHub?.hub.reading }) { card, known in

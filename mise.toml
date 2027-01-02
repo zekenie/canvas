@@ -154,6 +154,15 @@ run = [
   'FORMULA_LIVE=1 TEST_FILTER="Formulas from words, live" build/debug/CompositionTests/CompositionTests',
 ]
 
+[tasks."eval:github-words"]
+description = "Calls a model: words typed in the GitHub field, over the cases of scripts/github-prompts and a made-up GitHub; with the Claude key in Settings, or what is connected there (GITHUB_VIA=settings)"
+confirm = "This calls Claude over the network, which costs tokens. Run it?"
+depends = ["guard"]
+run = [
+  "./build.sh tests CompositionTests",
+  'GITHUB_LIVE=1 TEST_FILTER="GitHub from words, live" build/debug/CompositionTests/CompositionTests',
+]
+
 [tasks."eval:type-sync"]
 description = "Calls Claude: a type's words and schema kept in step through the app's own path; needs the API key in Settings"
 confirm = "This calls Claude over the network, which costs tokens. Run it?"

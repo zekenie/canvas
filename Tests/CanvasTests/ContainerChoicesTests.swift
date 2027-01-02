@@ -1,3 +1,4 @@
+import AppKit
 @_spi(Host) import Canvas
 import CanvasTesting
 import CoreGraphics
@@ -262,6 +263,27 @@ private let keeping = Contributor(id: "keeping") { r in
         expectEqual(h.editor.registry.placement(for: Leaf.kind)?.sized(CGSize(width: 9, height: 9)).isOnlyByPrograms, true)
         expect(h.editor.registry.placementByHand(for: Leaf.kind) == nil)
         expect(!h.editor.canInsertBeside([a]))
+    },
+    test("a tool that puts its shape down at once does as it's picked, in the middle of the view, and the tool before it stays; one only people make is no program's") {
+        let h = try harness([Contributor(id: "once") { r in
+            r.shape(LeafDefinition()) { leaf in
+                leaf.tool(label: "Leaf", systemImage: "leaf", image: ToolImage { NSImage(size: NSSize(width: 7, height: 7)) },
+                          placing: leaf.placement(size: CGSize(width: 40, height: 40)) { Leaf() }.onlyByHand().atOnce())
+            }
+        }])
+        h.editor.viewportDidResize(to: CGSize(width: 800, height: 600))
+        let tool = ToolID(placing: Leaf.kind), before = h.editor.currentToolID
+        @MainActor func leaves() -> [CGRect] { h.editor.document.shapes.filter { $0.kind == Leaf.kind }.compactMap(\.box) }
+        h.editor.setTool(tool)
+        expectEqual(h.editor.currentToolID, before)
+        expectEqual(leaves().map { h.view(CGPoint(x: $0.midX, y: $0.midY)) }, [CGPoint(x: 400, y: 300)])
+        expectEqual(h.editor.undoHistory.undoName, "Add Leaf")
+        h.editor.setTool(tool)
+        expectEqual(leaves().count, 2)
+        expect(h.editor.registry.placement(for: Leaf.kind) == nil, "canvas draw makes none")
+        let byHand = try require(h.editor.registry.placementByHand(for: Leaf.kind))
+        expect(byHand.sized(CGSize(width: 9, height: 9)).isOnlyByHand && byHand.mapping { $0 }.isAtOnce, "kept by a placement made of it")
+        expectEqual(h.editor.registry.tools.first { $0.id == tool }?.picture?.size, NSSize(width: 7, height: 7), "its own picture, not the symbol's")
     },
     test("a kit switches a placement with no tool, and one is refused for a kind a tool places") {
         let kitted = Contributor(id: "kitted") { r in

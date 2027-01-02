@@ -181,13 +181,13 @@ struct ToolSegments: NSViewRepresentable {
         /// Each segment's symbol, plain, the one at `lockedIndex` with a lock on it.
         func show(symbolsOf tools: [ToolDescriptor], lockedAt lockedIndex: Int?, in control: NSSegmentedControl) {
             for (index, tool) in tools.enumerated() {
-                let look = ToolLockStyle.Look(symbol: tool.systemImage, isLocked: index == lockedIndex)
+                let look = ToolLockStyle.Look(tool: tool.id, isLocked: index == lockedIndex)
                 guard shown[index] != look else { continue }
                 shown[index] = look
                 // The segments are equally wide, as wide as the widest symbol needs: a lock is given that
                 // room, so it sits beside a narrow symbol (Select's arrow) rather than over it.
-                let widest = look.isLocked ? ToolLockStyle.widestSymbol(of: tools.map(\.systemImage)) : nil
-                control.setImage(ToolLockStyle.image(for: look, label: tool.label, width: widest), forSegment: index)
+                let widest = look.isLocked ? ToolLockStyle.widestPicture(of: tools) : nil
+                control.setImage(ToolLockStyle.image(of: tool, isLocked: look.isLocked, width: widest), forSegment: index)
             }
         }
 
@@ -231,9 +231,9 @@ final class ToolControl: NSSegmentedControl {
 /// The tool lock on the toolbar's selected tool.
 @MainActor
 enum ToolLockStyle {
-    /// A segment's image: a tool's symbol, with the lock or without.
+    /// A segment's image: a tool's picture, with the lock or without.
     struct Look: Equatable {
-        let symbol: String
+        let tool: ToolID
         let isLocked: Bool
     }
 
@@ -245,20 +245,19 @@ enum ToolLockStyle {
     /// A locked tool's tooltip: the tool's, and that it's locked.
     static func tip(_ tooltip: String) -> String { tooltip + ", locked" }
 
-    /// The widest of these symbols, in points: the room every segment has. By their alignment rects, which a
+    /// The widest of these tools' pictures, in points: the room every segment has. By their alignment rects, which a
     /// segment is laid out by: a symbol's size is that rounded up to a whole point (since macOS 27.3).
-    static func widestSymbol(of symbols: [String]) -> CGFloat? {
-        symbols.compactMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil)?.alignmentRect.width }.max()
-    }
+    static func widestPicture(of tools: [ToolDescriptor]) -> CGFloat? { tools.compactMap { $0.picture?.alignmentRect.width }.max() }
 
-    /// The symbol, a template image the control tints as it does any segment's. Locked, a small lock
+    /// The tool's picture, a template image the control tints as it does any segment's. Locked, a small lock
     /// sits at its bottom right, on a gap cut out of the symbol around it; a symbol narrower than
     /// `width` (the widest a segment holds) is centered in that width first, so the lock sits beside
     /// it and cuts little or nothing of it, and the segment is as wide as it was.
-    static func image(for look: Look, label: String, width: CGFloat? = nil) -> NSImage? {
-        let description = look.isLocked ? label + ", locked" : label
-        guard let symbol = NSImage(systemSymbolName: look.symbol, accessibilityDescription: description) else { return nil }
-        guard look.isLocked, let lock = NSImage(systemSymbolName: badgeSymbol, accessibilityDescription: nil) else { return symbol }
+    static func image(of tool: ToolDescriptor, isLocked: Bool, width: CGFloat? = nil) -> NSImage? {
+        let description = isLocked ? tip(tool.label) : tool.label
+        guard let symbol = tool.picture else { return nil }
+        symbol.accessibilityDescription = description
+        guard isLocked, let lock = NSImage(systemSymbolName: badgeSymbol, accessibilityDescription: nil) else { return symbol }
         let size = CGSize(width: max(symbol.size.width, width ?? 0), height: symbol.size.height)
         let image = NSImage(size: size, flipped: false) { rect in
             symbol.draw(in: CGRect(x: (rect.width - symbol.size.width) / 2, y: 0, width: symbol.size.width, height: symbol.size.height))

@@ -93,6 +93,7 @@ The design and what the owner decided are the doc "Kits" (https://claude.ai/arti
   (A kit was one segment until 2026-12, wearing the last of its tools used with the rest behind its arrow.
   It read as a button for tables, the first of them, and the other four were not found: https://github.com/zekenie/canvas/issues/36.)
   Insert lists a kit's tools in its submenu (above), so every kit tool has a menu item and a way by keys.
+  A kit of one tool named as the kit is (GitHub) has that item in Insert itself: a submenu would say its name twice (`MenuSections.make`).
   A right-click on empty space lists what the kit's tools make after the board's own, in the toolbar's groups, flat as its buttons are
   ([context menus](context-menus.md), New).
 - **The file value**: `KitsOn`, key `kits`, a sorted list of kit ids, `[]` by default (every kit off, which no file holds,

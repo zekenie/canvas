@@ -20,6 +20,12 @@ public protocol GitHubClient: Sendable {
     func plate(of viewer: String) async throws(GitHubTrouble) -> Plate
     /// What a search finds. One GitHub can't read finds nothing: it never says what's wrong with it.
     func search(_ text: SearchText) async throws(GitHubTrouble) -> SearchFacts
+    /// Anything else with a page of its own; nil where it isn't there.
+    func item(_ name: ItemName) async throws(GitHubTrouble) -> ItemFacts?
+    /// What the person is part of, for telling what they mean.
+    func around() async throws(GitHubTrouble) -> GitHubAround
+    /// A few of what a question finds, the nearest first. One GitHub can't read finds nothing.
+    func look(for lookup: GitHubLookup) async throws(GitHubTrouble) -> [GitHubFind]
     /// A stack by GitHub's id, for one whose card names a pull request that left it.
     func stack(id: String) async throws(GitHubTrouble) -> StackFacts?
     /// How many requests this account has left this hour, and when it's given more, as GitHub last said.

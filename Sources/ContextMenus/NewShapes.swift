@@ -33,6 +33,7 @@ func newShapeItems(for subject: MenuSubject) -> [MenuEntry<MenuSubject>] {
     let items = subject.editor.toolGroups.flatMap { group in
         group.tools.map { tool in
             MenuItem<MenuSubject>(command: .insert(tool.id), title: alone ? "New \(tool.label)" : tool.label, systemImage: tool.systemImage,
+                                  image: tool.image == nil ? nil : tool.picture,
                                   in: group.kit.map { menuGroup(of: $0.type) } ?? NewMenuGroup.self, id: tool.id.rawValue).entry
         }
     }

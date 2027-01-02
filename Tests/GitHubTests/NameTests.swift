@@ -35,15 +35,32 @@ import TestKit
         }
         expectEqual(GitHubLink(link: "https://github.com/acme/shop"), .repository(repo("acme/shop")))
         expectEqual(GitHubLink(link: "https://github.com/acme/shop.git"), .repository(repo("acme/shop")))
-        for wrong in ["https://github.com/acme", "https://github.com/acme/shop/issues/12", "https://github.com/acme/shop/pulls", "https://example.com/acme/shop/pull/1",
-                      "https://github.com.evil.example/acme/shop/pull/1", "acme/shop", "acme/shop#431", "and/or", "see https://github.com/acme/shop",
-                      "https://github.com/orgs/acme", "https://github.com/Settings/tokens", "https://github.com/marketplace/actions",
-                      "https://github.com/features/actions", "https://github.com/sponsors/zed"] {
+        for wrong in ["https://example.com/acme/shop/pull/1", "https://github.com.evil.example/acme/shop/pull/1", "acme/shop", "acme/shop#431", "and/or",
+                      "see https://github.com/acme/shop", "https://github.com/", "https://github.com/acme/shop/wiki/Runbook and more", "priya"] {
             expectEqual(GitHubLink(link: wrong), nil, wrong)
         }
         expectEqual(GitHubLink("acme/shop#431"), .pull(name("acme/shop#431")))
         expectEqual(GitHubLink("acme/shop#447 stack"), .stack(StackName("acme/shop#447")!))
         expectEqual(GitHubLink("acme/shop"), .repository(repo("acme/shop")))
+    },
+    test("any other page of github.com is what it is: a name that says which, and the same one by any link to it") {
+        let page = "https://github.com/acme/shop"
+        for (link, text) in [
+            ("\(page)/issues/12#issuecomment-9", "acme/shop#12"), ("\(page)/commit/9C1D2EF0000000000000000000000000000000aa", "acme/shop@9c1d2ef"),
+            ("\(page)/tree/zed/refunds-v2", "acme/shop:zed/refunds-v2"), ("\(page)/blob/main/orders/refund.py#L3-L9", "acme/shop/orders/refund.py"),
+            ("\(page)/releases/tag/v4.12.0", "acme/shop v4.12.0"), ("\(page)/actions/runs/921/job/7", "acme/shop run 921"), ("https://github.com/priya", "priya"),
+            ("https://github.com/orgs/acme", "acme"), ("\(page)/wiki/Runbook", "acme/shop/wiki/Runbook"), ("https://github.com/marketplace/actions", "marketplace/actions"),
+        ] {
+            guard case .item(let item)? = GitHubLink(link: link) else { expect(false, link); continue }
+            expectEqual(item.text, text, link)
+            expect(GitHubLink(link: item.url.absoluteString) == .item(item), "its page is it: \(item.url)")
+        }
+        expectEqual(ItemName("https://github.com/Acme/Shop/issues/12#issuecomment-1"), ItemName("acme/shop#12"), "one, whoever links to it")
+        expect(ItemName("\(page)/blob/main/a.py") != ItemName("\(page)/blob/main/b.py"))
+        for short in ["acme/shop#460", "acme/shop@9c1d2ef", "acme/shop:refunds-v2", "acme/shop v4.12.0", "acme/shop run 921", "priya"] {
+            expectEqual(ItemName(short)?.text, short)
+        }
+        for wrong in ["", " ", "https://example.com/a/b", "two words here"] { expect(ItemName(wrong) == nil, wrong) }
     },
     test("a line's token is a pull request at a commit and the jobs that failed there, or the main branch's; ids alone") {
         let token = try require(AboutToken("451@9c1d2ef;9217,9218"))

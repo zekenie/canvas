@@ -319,6 +319,8 @@ let ships = [
     "GitHub.GitHubStacksPlugin",
     "GitHub.GitHubRepositoriesPlugin",
     "GitHub.GitHubSearchesPlugin",
+    "GitHub.GitHubItemsPlugin",
+    "GitHub.GitHubAskingPlugin",
     // What knows GitHub, for every board and in no kit: the hub that asks the person's `gh`, how a card opens, links pasted as cards and
     // the Settings pane. After the kinds it opens.
     "GitHub.GitHubPlugin",
@@ -428,6 +430,9 @@ let parts: KeyValuePairs<String, [String]> = [
     // What GitHub says of each card, as values with names that queries test and formulas read.
     "GitHub/Values": ["Names", "Facts", "Turn", "Client", "Hub"],
     "GitHub/Searches": ["Names", "Facts", "Turn", "Client", "Hub", "Cards", "PullRequests"],
+    "GitHub/Items": ["Names", "Facts", "Turn", "Client", "Hub", "Cards"],
+    // The one field links and words are typed in, and how words are made into the thing they mean.
+    "GitHub/Asking": ["Names", "Facts", "Turn", "Client", "Hub", "Cards"],
     // What a group asks for and is missing, what was taken off, and clearing what's finished.
     "GitHub/Groups": ["Names", "Facts", "Turn", "Client", "Hub", "Cards"],
     // What agents do with the kit: their commands, what the person lets them do, and whether one is watching.
@@ -586,7 +591,7 @@ let package = Package(
         .target(name: "Inboxes", dependencies: ["Canvas", "Colors", "Constraints", "DetailPanel", "Keyboard", "LanguageRules", "Mentions", "Palette", "Selection", "TableOfContents", "Titles", "Transform", "Types"]), // layer: product
         .target(name: "Engineering", dependencies: ["Adornments", "Automation", "Canvas", "CanvasRPC", "Clipboard", "Colors", "Connections", "ContextMenus", "DetailPanel", "Draw", "Find", "FuzzyMatching", "Geometry", "Keyboard", "LineRows", "Mentions", "Neighbors", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology", "Transform", "Types"]), // layer: product
         // GitHub: pull requests, stacks, repositories and searches as cards that say whose turn it is, asked of the person's own `gh`.
-        .target(name: "GitHub", dependencies: ["Adornments", "Automation", "Boards", "Canvas", "CanvasRPC", "Clipboard", "Connections", "ContextMenus", "DetailPanel", "Draw", "Drawings", "Find", "Keyboard", "Mentions", "Palette", "Programs", "Queries", "QueryLanguage", "Scheduling", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology"]), // layer: product
+        .target(name: "GitHub", dependencies: ["Adornments", "Automation", "Boards", "Canvas", "CanvasRPC", "Clipboard", "Connections", "ContextMenus", "DetailPanel", "Draw", "Drawings", "Find", "Keyboard", "LanguageModels", "Mentions", "Palette", "Programs", "Publishing", "Queries", "QueryLanguage", "QueryTranslation", "Scheduling", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology"]), // layer: product
         // Prompts: a skill (a SKILL.md and its files) as a region of the board, its pages read and written there, and prompts that try it.
         .target(name: "Prompts", dependencies: ["Adornments", "Canvas", "CanvasRPC", "Connections", "ContextMenus", "DetailPanel", "Find", "FormulaWords", "Formulas", "FullPage", "Geometry", "Keyboard", "LanguageModels", "Mentions", "Neighbors", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology", "Types"]), // layer: product
         // Calendars: days and their meetings as cards that stay where the person's calendar has them, each with a board of its own.
@@ -674,7 +679,7 @@ let package = Package(
         .executableTarget(name: "MentionTextsTests", dependencies: ["Adornments", "Canvas", "CanvasRPC", "ContextMenus", "DetailPanel", "Draw", "Keyboard", "Mentions", "Selection", "SlashCommands", "TableOfContents", "TestKit", "Titles", "Topology", "Validation"], path: "Tests/MentionTextsTests"), // layer: test of Mentions
         .executableTarget(name: "ValidationChecksTests", dependencies: ["Canvas", "CanvasRPC", "CanvasTesting", "Draw", "TestKit", "Validation"], path: "Tests/ValidationChecksTests"), // layer: test of Validation
         .executableTarget(name: "EngineeringTests", dependencies: ["Adornments", "Canvas", "CanvasRPC", "CanvasTesting", "CanvasUI", "Clipboard", "Connections", "ContextMenus", "DetailPanel", "Draw", "DrawScript", "Engineering", "Find", "FullPage", "Geometry", "Keyboard", "LineRows", "Mentions", "Neighbors", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TestKit", "TextEditing", "Titles", "Topology", "Transform", "Types"], path: "Tests/EngineeringTests"), // layer: test
-        .executableTarget(name: "GitHubTests", dependencies: ["Adornments", "Automation", "Boards", "Canvas", "CanvasRPC", "CanvasTesting", "CanvasUI", "Clipboard", "Connections", "ContextMenus", "DetailPanel", "Draw", "Drawings", "Find", "Geometry", "GitHub", "Keyboard", "Mentions", "Queries", "Scheduling", "Selection", "SlashCommands", "TableOfContents", "TestKit", "TextEditing", "Titles", "Topology"], path: "Tests/GitHubTests"), // layer: test
+        .executableTarget(name: "GitHubTests", dependencies: ["Adornments", "Automation", "Boards", "Canvas", "CanvasRPC", "CanvasTesting", "CanvasUI", "Clipboard", "Connections", "ContextMenus", "DetailPanel", "Draw", "Drawings", "Find", "Geometry", "GitHub", "Keyboard", "LanguageModels", "Mentions", "Queries", "Scheduling", "Selection", "SlashCommands", "TableOfContents", "TestKit", "TextEditing", "Titles", "Topology"], path: "Tests/GitHubTests"), // layer: test
         .executableTarget(name: "PromptsTests", dependencies: ["Adornments", "Canvas", "CanvasRPC", "CanvasTesting", "CanvasUI", "Connections", "ContextMenus", "DetailPanel", "Draw", "Find", "FormulaWords", "Formulas", "FullPage", "Geometry", "Keyboard", "LanguageModels", "Mentions", "Prompts", "ProseMaps", "Queries", "Selection", "SlashCommands", "TableOfContents", "TestKit", "TextEditing", "Titles", "Topology", "Types"], path: "Tests/PromptsTests"), // layer: test
         .executableTarget(name: "CalendarsTests", dependencies: ["Adornments", "Boards", "Calendars", "Canvas", "CanvasTesting", "CanvasUI", "Connections", "ContextMenus", "DetailPanel", "Draw", "Find", "Geometry", "Keyboard", "Mentions", "Moving", "Publishing", "Queries", "Scheduling", "Selection", "SlashCommands", "TableOfContents", "TestKit", "Titles", "Topology", "Validation"], path: "Tests/CalendarsTests"), // layer: test
         .executableTarget(name: "SchedulingTests", dependencies: ["Canvas", "CanvasTesting", "DetailPanel", "Geometry", "Keyboard", "Scheduling", "Selection", "SlashCommands", "TestKit"], path: "Tests/SchedulingTests"), // layer: test

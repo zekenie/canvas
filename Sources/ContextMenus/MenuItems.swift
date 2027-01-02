@@ -1,3 +1,4 @@
+import AppKit
 import Canvas
 
 // MARK: Groups
@@ -126,13 +127,14 @@ public struct MenuItem<Value> {
     /// (`registry.menuKey(of:)`), and its `id` is the title, else the command's name. In the selection's
     /// menu it is dimmed while the command can't run there (its moment too: a shape being edited dims what
     /// runs `.whenIdle`). `systemImage`: an SF Symbol by its title, for an item known by one elsewhere (New
-    /// Note, by the toolbar's button); none by default.
+    /// Note, by the toolbar's button), and `image` the picture of a tool that has its own; none by default.
     ///
     ///     registrar.contextMenuForCanvas { MenuItem(command: .group, in: StateMenuGroup.self) }
-    public init(command: CanvasCommand, title: String? = nil, systemImage: String? = nil, in group: any MenuGroup.Type = ShapeMenuGroup.self,
-                id: String? = nil, when isShown: @escaping @MainActor (Value) -> Bool = { _ in true }, dims: Bool = false) {
+    public init(command: CanvasCommand, title: String? = nil, systemImage: String? = nil, image: NSImage? = nil,
+                in group: any MenuGroup.Type = ShapeMenuGroup.self, id: String? = nil,
+                when isShown: @escaping @MainActor (Value) -> Bool = { _ in true }, dims: Bool = false) {
         entry = MenuEntry(title: title, group: MenuGroupID(group), id: id ?? title ?? command.rawValue, isShown: isShown,
-                          content: .command(command, dims: dims), systemImage: systemImage)
+                          content: .command(command, dims: dims), systemImage: systemImage, image: image)
     }
 }
 
@@ -188,8 +190,9 @@ public struct MenuEntry<Value> {
     var titledFor: (@MainActor (ShapeID, CanvasEditor) -> String?)?
     /// Whether it shows for a shape, asked of the editor besides `isShown` (`MenuItem`'s `shownIn`); nil: as `isShown` says.
     var isShownIn: (@MainActor (ShapeID, CanvasEditor) -> Bool)?
-    /// The symbol by its title, if it has one.
+    /// The symbol by its title, if it has one, and a picture in its place.
     var systemImage: String?
+    var image: NSImage?
 
     enum Content {
         case item(isEnabled: @MainActor (Value) -> Bool, isChecked: (@MainActor (Value) -> Bool)?, action: Action)

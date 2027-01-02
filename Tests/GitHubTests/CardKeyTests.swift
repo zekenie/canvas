@@ -11,7 +11,7 @@ import Selection
 import SwiftUI
 import TestKit
 
-// A card with keys alone, in a window: its field, the pill that opens what's drawn in it, its menu, and its panel.
+// A card with keys alone, in a window: the pill that opens what's drawn in it, its menu, and its panel.
 
 /// A board with a pull request's card on it, drawn inside, and the window it's in.
 @MainActor
@@ -46,44 +46,6 @@ private struct Bench {
 }
 
 @MainActor let cardKeyTests = Suite("A pull request's card with keys alone", [
-    test("P and Return put one down and its field has the keyboard; what's typed is its name, and the keyboard is the canvas's again, the card selected") {
-        let desk = CardDesk(), w = try CardWindow(desk)
-        defer { w.window.close() }
-        w.window.press("p")
-        w.window.press(.return)
-        w.window.settle()
-        let field = try require(w.field)
-        expect(w.window.firstResponder === field, "the field has the keyboard")
-        w.window.type("nonsense")
-        w.window.press(.return)
-        w.window.settle()
-        expect(w.window.firstResponder === field, "what isn't one stays")
-        w.window.press("a", modifiers: .command)
-        field.selectAll(nil)
-        w.window.type("acme/shop#431")
-        w.window.press(.return)
-        w.window.settle()
-        let card = try require(w.editor.document.shapes.first)
-        expectEqual(card.typed(as: PullRequestCard.self)?.props.pull?.text, "acme/shop#431")
-        expectEqual(w.editor.selectedShapeIDs, [card.id])
-        expect(w.window.firstResponder === w.canvas, "the canvas has the keyboard")
-        expectEqual(w.editor.undoHistory.undoName, "Add Pull Request")
-    },
-    test("Escape in the field takes the card away and gives the canvas the keyboard; so does a click elsewhere with nothing readable typed, and one with a name keeps it") {
-        for (typed, isEscape, kept) in [("acme/shop#431", true, 0), ("nonsense", false, 0), ("acme/shop#431", false, 1)] {
-            let desk = CardDesk(), w = try CardWindow(desk)
-            defer { w.window.close() }
-            w.window.press("p")
-            w.window.press(.return)
-            w.window.settle()
-            w.window.type(typed)
-            if isEscape { w.window.press(.escape) } else { w.window.makeFirstResponder(w.canvas) }
-            w.window.settle()
-            expectEqual(w.editor.document.shapes.count, kept, "\(typed), Escape: \(isEscape)")
-            expectEqual(w.editor.editingShapeID, nil)
-            expect(w.window.firstResponder === w.canvas)
-        }
-    },
     test("⌥Tab goes from the card to What it changes and back, showing where it is, and Return or Space there goes inside") {
         let b = try Bench()
         defer { b.window.window.close() }

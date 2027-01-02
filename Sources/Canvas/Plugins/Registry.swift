@@ -667,10 +667,11 @@ public struct Registry {
     /// What makes a shape of a kind for whatever makes one without a person placing it (`canvas draw`, a new type):
     /// its size and its props, the kind's tool's (the first's, if several place it) unless the tool says another
     /// (`ShapeRegistrar.tool(placing:making:)`), or what a kind with no tool gives (`placedWithoutTool`). Nil for a
-    /// kind nothing places (an arrow), or one a tool draws instead (a line).
+    /// kind nothing places (an arrow), one a tool draws instead (a line), or one only a person makes (`Placement.onlyByHand()`).
     public func placement(for kind: ShapeKind) -> Placement? {
-        contributions(to: CorePoints.Tools.self).lazy.map(\.value).first { $0.placement?.kind == kind }.flatMap { $0.making ?? $0.placement }
+        let made = contributions(to: CorePoints.Tools.self).lazy.map(\.value).first { $0.placement?.kind == kind }.flatMap { $0.making ?? $0.placement }
             ?? contributions(to: CorePoints.Placements.self, for: kind).first
+        return made.flatMap { $0.isOnlyByHand ? nil : $0 }
     }
 
     /// What a person puts down of a kind: what its placing tool places, or what it gives without one

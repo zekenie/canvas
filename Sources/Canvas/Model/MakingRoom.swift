@@ -55,10 +55,10 @@ extension Transaction {
         // Where the body makes its own room, nothing is taken or given back for what it opens or closes.
         let turned = makesRoom ? changed : [:]
         grownToHold = [:]
-        guard makesRoom && (!kinds.isEmpty || !held.isEmpty) || !lines.isEmpty, didChange || !roomStated.isEmpty || !lines.isEmpty else { return [:] }
-        let grown: Set<ShapeID> = !makesRoom || kinds.isEmpty ? [] : changes.changed.union(roomStated).filter { id in
+        guard makesRoom && (!kinds.isEmpty || !roomAsked.isEmpty || !held.isEmpty) || !lines.isEmpty, didChange || !roomStated.isEmpty || !lines.isEmpty else { return [:] }
+        let grown: Set<ShapeID> = !makesRoom || kinds.isEmpty && roomAsked.isEmpty ? [] : changes.changed.union(roomStated).filter { id in
             guard !changes.moved.contains(id), !changes.added.contains(id), let record = document[id] else { return false }
-            return kinds.contains(record.kind) && record.box != nil && !record.isOpaque && !placedHere(record)
+            return (kinds.contains(record.kind) || roomAsked.contains(id)) && record.box != nil && !record.isOpaque && !placedHere(record)
         }
         guard !grown.isEmpty || !held.isEmpty || !turned.isEmpty || !lines.isEmpty else { return [:] }
         // How tall each is at rest, before and now: one context over the board as it began, one as it is now.

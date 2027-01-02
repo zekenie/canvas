@@ -18,7 +18,7 @@ extension GitHubBoardID: FileProperty {
 /// kit's drawing, panels, chips and commands (`editor.gitHub`). Facts never change the document. It asks for nothing where the editor answers
 /// at once (a picture, a rehearsal).
 ///
-/// A pull request card's `headline` is written only in the step of a change somebody else made: what's learned from GitHub alone dirties no file.
+/// A pull request card's `headline`, and an item's, is written only in the step of a change somebody else made: what's learned from GitHub alone dirties no file.
 @MainActor
 @Observable
 public final class GitHubBoard {
@@ -34,6 +34,7 @@ public final class GitHubBoard {
             case stack(StackName)
             case repository(RepoName)
             case search(SearchText)
+            case item(ItemName)
         }
         var subject: Subject
         /// The other pull requests its line names.
@@ -126,6 +127,9 @@ public final class GitHubBoard {
             return Faces.repository(name, known.answer(name), says: line(card.says, card.saysAbout, on: .repository(name)), now: now)
         }
         if let query = record.typed(as: SearchCard.self)?.props.query { return Faces.search(hub.answer(query), now: now) }
+        if let card = record.typed(as: ItemCard.self)?.props, let name = card.link {
+            return Faces.item(name, headline: card.headline, known.answer(name), viewer: viewer, now: now)
+        }
         return nil
     }
 
@@ -183,6 +187,9 @@ public final class GitHubBoard {
             if !changes.searches.isEmpty {
                 affected.formUnion(cards.filter { if case .search(let text) = $0.value.subject { changes.searches.contains(text) } else { false } }.keys)
             }
+            if !changes.items.isEmpty {
+                affected.formUnion(cards.filter { if case .item(let name) = $0.value.subject { changes.items.contains(name) } else { false } }.keys)
+            }
             affected.formUnion(changes.cards.filter { cards[$0] != nil })
         }
         for id in affected { judgeHeadline(id) }
@@ -190,6 +197,41 @@ public final class GitHubBoard {
         // A card never drawn has no face to hold this against; its pill and chips are made again all the same.
         let (_, tinted) = reworked(affected)
         redraw(affected, tinted: tinted)
+    }
+
+    // MARK: As something to find
+
+    /// The pull requests, repositories and the rest with cards in this file, as what somebody may mean: at most `most`, each once.
+    func finds(most: Int) -> [GitHubFind] {
+        var found: [GitHubFind] = [], seen: Set<GitHubLink> = []
+        for id in cards.keys.sorted(by: { $0.description < $1.description }) where found.count < most {
+            let link: GitHubLink? = switch cards[id]?.subject {
+            case .pull(let name): .pull(name)
+            case .repository(let name): .repository(name)
+            case .item(let name) where name.isAsked: .item(name)
+            case .stack, .search, .item, nil: nil
+            }
+            if let link, seen.insert(link).inserted, let find = find(link) { found.append(find) }
+        }
+        return found
+    }
+
+    /// `link` with what's known of it; nil for a search, which is no one thing.
+    func find(_ link: GitHubLink) -> GitHubFind? {
+        switch link {
+        case .pull(let name):
+            guard let facts = hub.answer(name).facts else { return GitHubFind(link, title: "", detail: "pull request") }
+            let state = facts.isDraft && facts.state == .open ? "draft" : "\(facts.state)"
+            return GitHubFind(link, title: facts.title, detail: "pull request, \(state), by \(facts.author.login), branch \(facts.headBranch)")
+        case .stack(let name):
+            let rows = hub.answer(name).facts?.rows.map(\.name.text) ?? [name.pull.text]
+            return GitHubFind(link, title: "", detail: "stack of pull requests: \(rows.joined(separator: " + "))")
+        case .repository: return GitHubFind(link, title: "", detail: "repository")
+        case .item(let name):
+            let facts = hub.answer(name).facts
+            return GitHubFind(link, title: facts?.title ?? "", detail: [name.word(facts), facts?.by.map { "by \($0)" }].compactMap { $0 }.joined(separator: ", "))
+        case .search: return nil
+        }
     }
 
     // MARK: The index
@@ -215,6 +257,9 @@ public final class GitHubBoard {
             return Card(subject: .repository(name), lined: lined(props.saysAbout, name, but: nil), main: name)
         case SearchCard.kind:
             return record.typed(as: SearchCard.self)?.props.query.map { Card(subject: .search($0)) }
+        case ItemCard.kind:
+            guard let props = record.typed(as: ItemCard.self)?.props, let name = props.link else { return nil }
+            return Card(subject: .item(name), headline: props.headline)
         default:
             return nil
         }
@@ -234,7 +279,7 @@ public final class GitHubBoard {
         switch card.subject {
         case .pull(let name): [name] + card.lined
         case .stack(let name): [name.pull] + card.lined
-        case .repository, .search: card.lined
+        case .repository, .search, .item: card.lined
         }
     }
 
@@ -291,6 +336,7 @@ public final class GitHubBoard {
             case .stack(let name): wants.stacks.insert(name)
             case .repository(let name): wants.repositories.insert(name)
             case .search(let text): wants.searches.insert(text)
+            case .item(let name): if name.isAsked { wants.items.insert(name) }
             }
         }
         return wants
@@ -325,7 +371,7 @@ public final class GitHubBoard {
         inOrder(cards.filter {
             switch $0.value.subject {
             case .pull, .stack: true
-            case .repository, .search: false
+            case .repository, .search, .item: false
             }
         }.map(\.key))
     }
@@ -420,7 +466,7 @@ public final class GitHubBoard {
         let names: [PullName] = switch card.subject {
         case .pull(let name): [name]
         case .stack: rows(of: id)
-        case .repository, .search: []
+        case .repository, .search, .item: []
         }
         if !names.isEmpty, names.allSatisfy({ hub.answer($0).facts?.state == .merged }) { return nil }
         return visit.at
@@ -428,8 +474,17 @@ public final class GitHubBoard {
 
     // MARK: Headlines
 
+    /// What GitHub calls it, for a card that keeps that.
+    private func title(of subject: Card.Subject) -> String? {
+        switch subject {
+        case .pull(let name): hub.store.pulls[name.key]?.facts?.title
+        case .item(let name): name.ownTitle == nil ? hub.store.items[name.key]?.facts?.title : nil
+        case .stack, .repository, .search: nil
+        }
+    }
+
     private func judgeHeadline(_ id: ShapeID) {
-        if let card = cards[id], case .pull(let name) = card.subject, let title = hub.store.pulls[name.key]?.facts?.title, title != card.headline {
+        if let card = cards[id], let title = title(of: card.subject), title != card.headline {
             oldHeadlines.insert(id)
         } else {
             oldHeadlines.remove(id)
@@ -441,8 +496,7 @@ public final class GitHubBoard {
         let byAgent = isAgents
         isAgents = true
         let writing: [(ShapeID, BoardID, String)] = oldHeadlines.compactMap { id in
-            guard let board = editor.file.board(containing: id), case .pull(let name)? = cards[id]?.subject,
-                  let title = hub.store.pulls[name.key]?.facts?.title else { return nil }
+            guard let board = editor.file.board(containing: id), let title = (cards[id]?.subject).flatMap(title) else { return nil }
             return (id, board, title)
         }
         guard !writing.isEmpty else { return }
@@ -452,7 +506,10 @@ public final class GitHubBoard {
             transaction.byAgent = byAgent
             // A locked card keeps what it has, and isn't shaken for it.
             for (id, board, title) in writing where !transaction.isReadOnly(id, on: board) {
-                transaction.update(inFile: id) { $0.modify(as: PullRequestCard.self) { $0.props.headline = title } }
+                transaction.update(inFile: id) {
+                    $0.modify(as: PullRequestCard.self) { $0.props.headline = title }
+                    $0.modify(as: ItemCard.self) { $0.props.headline = title }
+                }
             }
         }
     }

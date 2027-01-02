@@ -26,6 +26,7 @@ enum CardPages {
         if let card = record.typed(as: PullRequestCard.self) { return card.props.pull?.url }
         if let of = record.typed(as: StackCard.self)?.props.of { return (editor.gitHub?.hub.known(of).facts?.next?.name ?? of.pull).url }
         if let query = record.typed(as: SearchCard.self)?.props.query { return query.url }
+        if let item = record.typed(as: ItemCard.self)?.props.link { return item.url }
         if let repo = record.typed(as: RepositoryCard.self)?.props.repo {
             let failed = editor.gitHub?.hub.known(repo).facts?.main.checks.failed ?? []
             // Another service's check has neither a run nor a job, so no page here.

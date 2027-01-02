@@ -45,6 +45,26 @@ extension EditorHarness {
         expectEqual(h.y(far), 300)
         expectEqual(h.editor.undoHistory.undoName, "Add Layer", "one step, its name kept")
     },
+    test("a shape a step says makes room does whatever its kind, and only where it's taller, in that step") {
+        let h = try roomHarness()
+        let tall = h.box(0, 0, 100, 40), near = h.box(0, 60)
+        h.editor.transact("Grow") { $0.update(tall) { $0.box?.size.height = 90 } }
+        expectEqual(h.y(near), 60, "a box makes none by itself")
+        h.editor.undo()
+        h.editor.transact("Grow") { transaction in
+            transaction.update(tall) { $0.box?.size.height = 90 }
+            transaction.makesRoom(for: tall)
+        }
+        expectEqual(h.y(near), 110, "pushed by 50, the gap of 20 kept")
+        h.editor.transact("Shrink") { transaction in
+            transaction.update(tall) { $0.box?.size.height = 30 }
+            transaction.makesRoom(for: tall)
+        }
+        expectEqual(h.y(near), 110)
+        h.editor.undo()
+        h.editor.undo()
+        expectEqual(h.y(near), 60, "one step")
+    },
     test("a container grown to hold a place in it goes right and down only, as far past the place as asked, and pushes what it comes to; one that holds it already, or can't, is as it was") {
         let h = try roomHarness()
         let corral = h.add(Corral(CGRect(x: 0, y: 0, width: 300, height: 200)))

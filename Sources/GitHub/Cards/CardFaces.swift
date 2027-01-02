@@ -18,6 +18,12 @@ public struct CardFaces: Sendable {
 
     private static func kept(_ record: AnyShapeRecord) -> String? {
         let title = record.typed(as: PullRequestCard.self)?.props.headline ?? record.typed(as: StackCard.self)?.props.heading
+            ?? record.typed(as: ItemCard.self)?.props.keptTitle
         return title.flatMap { $0.isEmpty ? nil : $0 }
     }
+}
+
+extension ItemCard {
+    /// What the board keeps of what it's called.
+    var keptTitle: String? { link?.ownTitle ?? (headline.isEmpty ? nil : headline) }
 }

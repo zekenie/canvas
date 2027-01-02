@@ -2,7 +2,6 @@ import AppKit
 import Canvas
 import Connections
 import DetailPanel
-import Keyboard
 import Mentions
 import Selection
 import SwiftUI
@@ -37,18 +36,17 @@ extension SearchDefinition: CustomSkeleton {
     }
 }
 
-/// Edited as it's put down, while it's typed, and again by Edit Search: a search is changed as often as it's made.
+/// Edited by Edit Search: a search is changed as often as it's made.
 extension SearchDefinition: Editable {
     var opensByEditing: Bool { false }
     var editsThroughStandIn: Bool { false }
     var editingStepName: String? { SearchStyle.edit }
-    func discardsWhenEditingEnds(_ props: SearchCard) -> Bool { !props.isNamed }
 
     func editingFrame(of shape: ShapeRecord<SearchCard>, in context: ShapeContext) -> CGRect? {
         TitleField.pillRow(above: shape.props.frame, zoom: context.zoom)
     }
 
-    func makeEditingView(for shape: ShapeRecord<SearchCard>, context: EditContext<SearchCard>) -> EditingView { CardField.make(for: context) }
+    func makeEditingView(for shape: ShapeRecord<SearchCard>, context: EditContext<SearchCard>) -> EditingView { SearchField.make(for: context) }
 }
 
 /// The search's own tab in the panel.
@@ -65,6 +63,10 @@ enum SearchStyle {
     static let symbol = "magnifyingglass"
     static let edit = "Edit Search"
     static let editSymbol = "pencil"
+    /// The field it's typed again in: while it's empty, for VoiceOver, and what it says of what it can't take.
+    static let placeholder = "Search GitHub"
+    static let fieldName = "GitHub search"
+    static let unread = "Not a search"
     /// What puts the pull requests selected in one on the board, and its step where it's several.
     static let add = "Add to Board"
     static let addSeveral = "Add Pull Requests"
@@ -74,27 +76,19 @@ enum SearchStyle {
     static func spokenMore(_ count: Int) -> String { "\(count.formatted()) more" }
 }
 
-extension SearchCard: LinkedCard {
-    static let words = LinkedCardWords(label: SearchStyle.label, symbol: SearchStyle.symbol, command: "search", otherWords: ["find"],
-                                       fieldName: "GitHub search", unread: "Not a search", placeholder: "Search GitHub", argument: "search")
-    static func link(in text: String) -> GitHubLink? { SearchText(typed: text).map(GitHubLink.search) }
-    var isNamed: Bool { query != nil }
-    var written: String? { query?.text }
-    mutating func take(_ link: GitHubLink) { if case .search(let search) = link { query = search } }
-
+extension SearchCard {
     static let queryProperty = "query"
 }
 
 extension PluginRegistrar {
-    /// The kind: its look, its name, its rows, its panel, and the tool and the command that make one.
+    /// The kind: its look, its name, its rows and its panel. The GitHub field makes one, asked for a set of things, a link to one pasted does, and so does an agent.
     mutating func searches(saying faces: CardFaces) {
         service { CardKeeper<SearchCard>(editor: $0, saying: faces) }
         service { SearchRowsWatch(editor: $0) }
+        service { SearchNaming(editor: $0) }
         shape(SearchDefinition(faces: faces)) { search in
             search.label(SearchStyle.label, systemImage: SearchStyle.symbol)
-            // No key of its own: the letters are few, and `/search` takes the words with it.
-            search.tool(label: SearchStyle.label, systemImage: SearchStyle.symbol,
-                        placing: search.editingPlacement(size: CardForm.search.size, minimumSize: SearchForm.leastSize) { SearchCard() })
+            search.placedWithoutTool(search.placement(size: CardForm.search.size, minimumSize: SearchForm.leastSize) { SearchCard() }.onlyByPrograms())
             search.resizable(minimumSize: SearchForm.leastSize)
             search.title(writtenTo: SearchCard.queryProperty, keepsCase: true, symbolInPill: true, contents: false, bars: true) { $0.props.query?.text }
             search.mentionable()
@@ -108,7 +102,7 @@ extension PluginRegistrar {
             }
             search.foundItems()
             search.details(header: { $search in DetailHeader(search.query?.text ?? SearchStyle.label) }) {
-                DetailSection(in: SearchTab.self, when: { $0.isNamed }) { $search in
+                DetailSection(in: SearchTab.self, when: { $0.query != nil }) { $search in
                     if let face = $search.service(CardKeeper<SearchCard>.self)?.face(of: $search.shapeID) {
                         CardStatus(face: face) {
                             if !face.found.isEmpty { FoundList(found: face.found) { $search.service(SearchRowsWatch.self)?.open($0) } }
@@ -124,7 +118,6 @@ extension PluginRegistrar {
             }
         }
         cardPills(of: SearchCard.kind, saying: faces)
-        linkCommand(SearchCard.self)
         editsSearches()
         addsFound()
     }

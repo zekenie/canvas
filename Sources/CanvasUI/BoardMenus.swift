@@ -394,7 +394,15 @@ struct MenuLayout {
             for entry in OrderRule.arranged(sections[id]!.entries, by: { ($0.anchor, $0.rule) }) {
                 switch entry.content {
                 case .item(let item): made.addItem(item)
-                case .submenu(let inner, let innerTitle): made.addItem(BoardMenus.submenu(innerTitle, make(inner, title: innerTitle)))
+                case .submenu(let inner, let innerTitle):
+                    let held = make(inner, title: innerTitle)
+                    // One item that says what its submenu would (a kit of one tool) is that item, and no submenu.
+                    if let only = held.items.first, held.items.count == 1, only.title == innerTitle {
+                        held.removeItem(only)
+                        made.addItem(only)
+                    } else {
+                        made.addItem(BoardMenus.submenu(innerTitle, held))
+                    }
                 }
             }
         }

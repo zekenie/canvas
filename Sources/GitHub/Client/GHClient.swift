@@ -3,7 +3,7 @@ import Foundation
 
 /// GitHub as the app asks it: GraphQL reads through a transport, the person's `gh` (`GHTransport`) unless a test gives another.
 public actor GHClient: GitHubClient {
-    private let transport: any GitHubTransport
+    let transport: any GitHubTransport
     private let clock: @Sendable () -> Date
     private let timeZone: TimeZone
     public private(set) var allowance: GitHubAllowance?
@@ -155,9 +155,11 @@ public actor GHClient: GitHubClient {
 
     // MARK: Asking
 
-    private func ask<Asked: Decodable>(_ document: String, _ variables: [String: JSON] = [:]) async throws(GitHubTrouble) -> Asked {
+    func note(_ reply: GitHubReply) { if let left = reply.allowance { allowance = left } }
+
+    func ask<Asked: Decodable>(_ document: String, _ variables: [String: JSON] = [:]) async throws(GitHubTrouble) -> Asked {
         let reply = try await transport.graphql(document, variables)
-        if let left = reply.allowance { allowance = left }
+        note(reply)
         let answer: GHAnswer.Graph<Asked>
         do {
             answer = try Self.decoder().decode(GHAnswer.Graph<Asked>.self, from: reply.body)
@@ -186,7 +188,7 @@ public actor GHClient: GitHubClient {
         return nil
     }
 
-    private static func decoder() -> JSONDecoder {
+    static func decoder() -> JSONDecoder {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return decoder
@@ -207,7 +209,7 @@ public actor GHClient: GitHubClient {
     }
 
     /// Every check of each commit, by the commit's id, page after page up to `Checks.most`.
-    private func allChecks(_ commits: [GHAnswer.Head]) async throws(GitHubTrouble) -> [String: [GHAnswer.Context]] {
+    func allChecks(_ commits: [GHAnswer.Head]) async throws(GitHubTrouble) -> [String: [GHAnswer.Context]] {
         var checks: [String: [GHAnswer.Context]] = [:]
         var after: [String: JSON] = [:]
         for commit in commits {

@@ -17,6 +17,9 @@ public final class ScriptedGitHub: GitHubClient {
         case plate
         case stack(String)
         case search(SearchText)
+        case item(ItemName)
+        case around
+        case look(GitHubLookup)
     }
 
     public var login: String
@@ -30,6 +33,14 @@ public final class ScriptedGitHub: GitHubClient {
     public var plate = Plate()
     /// What each search finds; nothing for one that isn't here.
     public var searches: [SearchText: SearchFacts] = [:]
+    /// What's known of an issue, a commit and the rest; an issue whose number is a pull request's here says so by itself.
+    public var items: [ItemName: ItemFacts] = [:]
+    public var surroundings = GitHubAround()
+    /// What each question finds; nothing for one that isn't here.
+    public var finds: [GitHubLookup: [GitHubFind]] = [:]
+    /// What answers a question, or a search, that nothing was written down for.
+    public var looked: (@MainActor (GitHubLookup) -> [GitHubFind])?
+    public var searched: (@MainActor (SearchText) -> SearchFacts)?
     public var trouble: GitHubTrouble?
     /// What one call of them throws, where it throws.
     public var fails: (@MainActor (Call) -> GitHubTrouble?)?
@@ -133,7 +144,23 @@ public final class ScriptedGitHub: GitHubClient {
     }
     public func search(_ text: SearchText) async throws(GitHubTrouble) -> SearchFacts {
         try await answer(.search(text))
-        return searches[text] ?? SearchFacts()
+        return searches[text] ?? searched?(text) ?? SearchFacts()
+    }
+    public func item(_ name: ItemName) async throws(GitHubTrouble) -> ItemFacts? {
+        try await answer(.item(name))
+        if let found = items[name] { return found }
+        guard case .issue(let number) = name.thing, let pull = name.repo.flatMap({ pulls[PullName(repo: $0, number: number)] }) else { return nil }
+        return ItemFacts(title: pull.title, by: pull.author.login, at: pull.createdAt, state: .open, isPull: true)
+    }
+    public func around() async throws(GitHubTrouble) -> GitHubAround {
+        try await answer(.around)
+        var around = surroundings
+        around.login = login
+        return around
+    }
+    public func look(for lookup: GitHubLookup) async throws(GitHubTrouble) -> [GitHubFind] {
+        try await answer(.look(lookup))
+        return finds[lookup] ?? looked?(lookup) ?? []
     }
     public var allowance: GitHubAllowance? { get async { left } }
 }

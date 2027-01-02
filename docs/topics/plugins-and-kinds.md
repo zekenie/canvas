@@ -80,6 +80,12 @@ In the guide, `docs/plugin-system.md`: [Four nouns](../plugin-system.md#four-nou
   so `canvas draw` draws one, a mention can make one, and ⇧↩ beside one of the kind puts one down (`editor.insertBeside`).
   One that is `onlyByPrograms()` is for programs alone: `placement(for:)` answers it, `placementByHand(for:)` doesn't, and ⇧↩ beside one
   goes by the claim as beside a kind nothing places (a calendar's day, which is nothing until it's said which day, with nowhere for a person to say so).
+  The other way round, `onlyByHand()` is for people alone: its tool puts one down and `placement(for:)` is nil, so `canvas draw` makes none
+  (the GitHub kit's field, where a person says what they want, which an agent names).
+  One that is `atOnce()` is put down as its tool is picked, clear of what's there, in the middle of the view (`editor.setTool`), with no press on the canvas:
+  the tool that was current stays, and the lock has nothing to hold.
+  A tool whose mark no SF Symbol is gives a picture of its own (`image: ToolImage { … }`, a template image), for its button and its menu items
+  (`ToolDescriptor.picture`); `systemImage` still stands for it where only a symbol's name goes.
   A plugin that puts down a record it built makes its placement from the kind's: `placement.mapping { record in … }` (the record each shape is made as,
   the kind staying) and `placement.sized(_:)`, beside `setting(_:to:)`, since `Placement.init` is the core's;
   and reads one added value by its key as JSON with `record.addedJSON(for:)` (PlacementHelperTests).

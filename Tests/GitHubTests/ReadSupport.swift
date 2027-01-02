@@ -76,7 +76,7 @@ final class Agents {
             KeyboardPlugin(), SelectionPlugin(), TopologyPlugin(), QueriesPlugin(), FixturesPlugin(), DrawPlugin(), DrawingsPlugin(), AdornmentsPlugin(), DetailPanelPlugin(),
             AutomationPlugin(), ContextMenusPlugin(), ClipboardPlugin(pasteboard: pasteboard), SlashCommandsPlugin(), TableOfContentsPlugin(), TitlesPlugin(),
             TitleNamesPlugin(), MentionsPlugin(), PortsPlugin(), BoardsPlugin(), SchedulingPlugin(), GitHubPullRequestsPlugin(), GitHubStacksPlugin(),
-            GitHubRepositoriesPlugin(), GitHubSearchesPlugin(), GitHubPlugin(hub: hub, open: { _ in }), GitHubValuesPlugin(), BasketsPlugin(),
+            GitHubRepositoriesPlugin(), GitHubSearchesPlugin(), GitHubItemsPlugin(), GitHubPlugin(hub: hub, open: { _ in }), GitHubValuesPlugin(), BasketsPlugin(),
         ]
         h = try EditorHarness(plugins: plugins)
         h.editor.viewportDidResize(to: CGSize(width: 1000, height: 800))

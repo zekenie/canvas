@@ -156,7 +156,7 @@ extension GitHubGroups.Item {
         case .pull(let name): self = .pull(name)
         case .stack(let name): self = .stack(name)
         case .repository(let name): self = .repository(name)
-        case .search: return nil
+        case .search, .item: return nil
         }
     }
 

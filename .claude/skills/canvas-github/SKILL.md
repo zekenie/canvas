@@ -6,7 +6,7 @@ description: >-
 
 # A board of GitHub work
 
-Three kinds of card for work: a **pull request** (`pull-request "acme/shop#431"`), a **stack** (`stack "acme/shop#447 stack"`) and a **repository** (`repository "acme/shop"`). A fourth keeps a **search** (`github-search "is:open label:incident"`): it lists what GitHub finds and stays current. A card's name is what it is, and you never rename one.
+Three kinds of card for work: a **pull request** (`pull-request "acme/shop#431"`), a **stack** (`stack "acme/shop#447 stack"`) and a **repository** (`repository "acme/shop"`). A fourth keeps a **search** (`github-search "is:open label:incident"`): it lists what GitHub finds and stays current. Anything else with a page there, an issue, a commit, a branch, a file, a release, a run or a person, is a `github-item`, named by its link or as GitHub writes it (`github-item "acme/shop#460"`, `"acme/shop@9c1d2ef"`, `"acme/shop v4.12.0"`): it says how the thing stands, and is no work of yours to land or watch. A card's name is what it is, and you never rename one.
 
 **The cards keep themselves right.** The app asks GitHub about each one all the time, and its first line says whose turn it is, why and for how long: bright when it's the person's, dim when it isn't. So never write a state, a count, a date or a title of a pull request on the board (a count they ask to see there is a [formula](reference/read.md#asking-by-query), which keeps itself right), and never say in the chat what the cards already show.
 
