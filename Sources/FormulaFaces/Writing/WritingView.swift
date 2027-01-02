@@ -1,5 +1,6 @@
 import AppKit
 import Canvas
+import Mentions
 import TextEditing
 
 /// The field: one white box with a ring round it, laid over the words it changes. In it, left to right, the name of a value being
@@ -75,9 +76,10 @@ final class WritingView: NSView, CardAccessibilityLabeling {
 
     private func width(of text: String) -> CGFloat { ceil(NSAttributedString(string: text, attributes: look.attributes(look.ink)).size().width) }
 
-    private func lines(of text: String, in width: CGFloat) -> CGFloat {
-        guard !text.isEmpty else { return 1 }
-        let height = NSAttributedString(string: text, attributes: look.attributes(look.ink))
+    /// How many lines the text takes, its pills with it.
+    private func lines(in width: CGFloat) -> CGFloat {
+        guard let text = entry.textStorage, text.length > 0 else { return 1 }
+        let height = text
             .boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin]).height
         return max(1, (height / look.textLine).rounded())
     }
@@ -89,11 +91,14 @@ final class WritingView: NSView, CardAccessibilityLabeling {
             let named = name.map { max(width(of: $0.string.isEmpty ? WritingWords.name : $0.string) + 2, nameColumn ?? 0) }
             let before = isNameOnly ? 0 : (named.map { $0 + look.gap } ?? 0) + (isFormula ? look.lead : 0)
             let answered = answer.isEmpty ? 0 : width(of: answer) + look.gap
-            let text = isNameOnly ? named ?? 0 : width(of: entry.string)
+            // A pill is as wide as its name, up to all the room the text can have: the box grows to it.
+            let most = max(min(widthRange.upperBound, room.width), 1)
+            entry.widestPill = max(WritingStyle.leastText, most - 2 * pad.width - before - WritingStyle.caretRoom - answered)
+            let text = isNameOnly ? named ?? 0 : ceil(entry.textStorage?.size().width ?? 0)
             let wanted = 2 * pad.width + before + text + WritingStyle.caretRoom + answered
             let wide = min(max(widthRange.lowerBound, min(widthRange.upperBound, wanted)), max(room.width, 1))
             let textWidth = max(WritingStyle.leastText, wide - 2 * pad.width - before - answered)
-            let tall = (isNameOnly ? 1 : lines(of: entry.string, in: textWidth)) * look.textLine
+            let tall = (isNameOnly ? 1 : lines(in: textWidth)) * look.textLine
             made.box = CGRect(x: 0, y: 0, width: wide, height: tall + 2 * pad.height)
             made.name = CGRect(x: pad.width, y: pad.height, width: isNameOnly ? wide - 2 * pad.width : named ?? 0, height: look.textLine)
             made.entry = CGRect(x: pad.width + before, y: pad.height, width: textWidth, height: tall)

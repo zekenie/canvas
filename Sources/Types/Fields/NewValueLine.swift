@@ -7,8 +7,8 @@ import Mentions
 // The line that adds a value, typed as it will read: `cost 1480`, `owner: Dana`, `cost = sum(incoming.cost)`. Where the name ends and the
 // value begins is told at an `=`, a `:`, or a space before a number, a currency sign or a day; a line that is nothing but a name waits for its
 // value, and one that is nothing but a value or a formula has no name yet. Where the line may mention shapes it is mention text in its
-// stored form, and the first mention begins the value as a number does (`owner @Dana`): a name mentions nothing. Read here for every place one
-// is typed in.
+// stored form, and the first mention begins the value as a number does (`owner @Dana`), as an `@` where a word starts does before anything is
+// picked: a name mentions nothing. Read here for every place one is typed in.
 
 public enum NewValueLine {
     /// What a line says: the name, and the text after it, a value or (`isFormula`: it came after an `=`) a formula. Either may be empty.
@@ -27,11 +27,17 @@ public enum NewValueLine {
         }
     }
 
-    public static func read(_ line: String) -> Reading {
+    /// `takesMentions` false for a line that gives no value (a type's next field, whose name may be `@id`), in which `@` is a letter.
+    public static func read(_ line: String, takesMentions: Bool = true) -> Reading {
         let line = line.trimmingCharacters(in: .whitespacesAndNewlines)
         if line.first != "=", let reading = readingMentions(line) { return reading }
-        if line.first == "=" { return Reading(name: "", text: FormulaEntry.text(line), isFormula: true) }
-        if let end = nameEnd(in: line) {
+        // A formula names shapes in words of its own.
+        if line.first == "=" { return Reading(name: "", text: FormulaEntry.text(MentionText.plainText(stored: line)), isFormula: true) }
+        let end = nameEnd(in: line)
+        if takesMentions, let at = mentionStart(in: line), end.map({ at < $0 }) ?? true {
+            return Reading(name: line[..<at].trimmingCharacters(in: .whitespaces), text: String(line[at...]))
+        }
+        if let end {
             return Reading(name: line[..<end].trimmingCharacters(in: .whitespaces),
                            text: line[line.index(after: end)...].trimmingCharacters(in: .whitespaces), isFormula: line[end] == "=")
         }
@@ -64,6 +70,13 @@ public enum NewValueLine {
             }
         }
         return Reading(name: name.trimmingCharacters(in: .whitespaces), text: MentionText(runs).stored)
+    }
+
+    /// The first `@` that starts a word of a line, with a name being typed after it or nothing yet.
+    private static func mentionStart(in line: String) -> String.Index? {
+        line.indices.first { place in
+            line[place] == "@" && (place == line.startIndex || line[line.index(before: place)].isWhitespace) && line[line.index(after: place)...].first?.isWhitespace != true
+        }
     }
 
     /// The first `=` or `:` of a line, where what is before it can be a name: it has a letter in it, which a time (`5:30`) has not. The `:`

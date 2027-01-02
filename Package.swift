@@ -544,8 +544,8 @@ let package = Package(
         // has the field a value, a formula or a name is written in where it stands (`FormulaWritingPlugin`, over Types' writers), which
         // is why it builds on Types, Keyboard and ContextMenus; Types never imports it. The list by that field (`Suggesting/`: whole formulas in
         // words, names with what they come to, mends, pointing at a value, words for the model) reads a query's words (QueryTranslation, Queries,
-        // DetailPanel) and asks FormulaWords for a formula from words.
-        .target(name: "FormulaFaces", dependencies: ["Adornments", "Canvas", "CanvasRPC", "Colors", "ContextMenus", "DetailPanel", "Formulas", "FormulaWords", "FuzzyMatching", "Geometry", "Keyboard", "Palette", "Queries", "QueryTranslation", "Selection", "SlashCommands", "TextEditing", "Titles", "Topology", "Types", "Validation"]), // layer: platform trait
+        // DetailPanel) and asks FormulaWords for a formula from words. A value typed there may mention shapes, in Mentions' text view.
+        .target(name: "FormulaFaces", dependencies: ["Adornments", "Canvas", "CanvasRPC", "Colors", "ContextMenus", "DetailPanel", "Formulas", "FormulaWords", "FuzzyMatching", "Geometry", "Keyboard", "Mentions", "Palette", "Queries", "QueryTranslation", "Selection", "SlashCommands", "TextEditing", "Titles", "Topology", "Types", "Validation"]), // layer: platform trait
         // References: a pill that stands for any public shape, of a kind written after it too: what every shape gets, though it is a kind.
         .target(name: "References", dependencies: ["Boards", "Canvas", "CanvasRPC", "Chrome", "Colors", "Connections", "ContextMenus", "DetailPanel", "Draw", "Geometry", "Keyboard", "LanguageModels", "Mentions", "Palette", "Publishing", "Queries", "QueryLanguage", "QueryTranslation", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology", "Validation"]), // layer: platform trait
         // Agent commands: what answers an agent at the command line; its request arrives over the wire.

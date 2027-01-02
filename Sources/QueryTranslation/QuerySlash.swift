@@ -53,7 +53,7 @@ enum QuerySlash {
         arguments.runs.map { run in
             switch run {
             case .text(let text): text
-            case .shape(_, let label): AskRequest.quoted(label)
+            case .shape(_, _, let label): AskRequest.quoted(label)
             }
         }.joined()
     }

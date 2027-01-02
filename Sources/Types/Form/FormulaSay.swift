@@ -109,6 +109,7 @@ extension FieldBook {
     private func line(of record: AnyShapeRecord, field: Resolved.Field, formulas: FormulaIndex) -> FormulaSay.Line? {
         let key = field.field.name, kept = record[FormulasProperty.self]?[key], names = formulas.key(of: record)
         if let draft = kept?.draft {
+            if key.isEmpty { return FormulaSay.Line(text: liveWords(ofUnnamed: draft), isOwn: true, isDraft: true) }
             let problem = names.flatMap { formulas.problem(with: FormulaEntry.formula(draft, over: kept, for: $0, in: formulas), for: $0) }
             return FormulaSay.Line(text: draft, isOwn: true, isDraft: true, wrong: problem.map { $0.range ?? 0..<draft.count }, problem: problem?.line)
         }

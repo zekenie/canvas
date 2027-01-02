@@ -2,6 +2,7 @@ import AppKit
 import Canvas
 import CanvasRPC
 import Formulas
+import Mentions
 import TextEditing
 import Types
 
@@ -27,6 +28,7 @@ extension InPlaceWriting {
         session.isFormula = isFormula
         session.isFresh = startsFormula
         session.stepName = FieldName.stepName("Change", FieldName.words(of: field.field))
+        session.takesMentions = book.takesMentions(field)
         if field.isOwn { session.typing = OwnValueTyping(cell.slot, of: record, in: book) }
         if opening.part == .formula, held.formula == nil, case .giver(let giver)? = index?.sources(of: cell.shape)[cell.slot] { session.giver = giver }
         load(session)
@@ -87,27 +89,32 @@ extension InPlaceWriting {
         return kept.draft ?? kept.formula.map { index?.worded($0, for: names(for: session)).text ?? $0.text } ?? ""
     }
 
-    /// The text a value is typed over: what it says now.
+    /// The text a value is typed over: what it says now, a shape it mentions a mention still.
     private func valueText(of session: WritingSession) -> String {
+        if session.takesMentions, case .string(let text)? = session.before.typed, MentionText.mayMention(stored: text) { return singleLine(text) }
         let said = editor.shape(inFile: session.shape).flatMap { record in book?.said(of: record).first { $0.key == session.slot } }
         return switch said?.words {
-        case .typed(let text)?, .worked(.value(let text))?: text
+        case .typed(let text)?, .worked(.value(let text))?: MentionText(plain: text).stored
         case .worked(.box(let on))?, .box(let on)?: on ? "yes" : "no"
         case .draft?, .worked?, .nothing?, nil: ""
         }
     }
+
+    /// A text with each line break a space.
+    private func singleLine(_ text: String) -> String { text.split(whereSeparator: \.isNewline).joined(separator: " ") }
 
     /// Puts the field over the words: a value's all selected, a formula's with the caret at its end, or what was typed on it in their place.
     private func show(_ session: WritingSession, typed: String?) -> Bool {
         let view = session.view
         view.isFormula = session.isFormula
         wire(session)
-        view.entry.show(session.text, selectingAll: !session.isFormula)
+        session.showText(selectingAll: !session.isFormula)
         refreshAnswer(of: session)
         guard present(session, focus: view.entry) else { return false }
         if let typed {
             view.entry.show(typed)
             textChanged(in: session)
+            view.entry.listMentions()
         } else {
             refresh(session)
         }
@@ -117,6 +124,7 @@ extension InPlaceWriting {
     /// The hooks of the field's texts.
     func wire(_ session: WritingSession) {
         let view = session.view
+        view.entry.host(editor.mentions, owner: session.shape)
         func hook(_ body: @escaping @MainActor (InPlaceWriting, WritingSession) -> Void) -> @MainActor () -> Void {
             { [weak self, weak session] in
                 guard let self, let session, !session.isEnding else { return }
@@ -160,21 +168,27 @@ extension InPlaceWriting {
         session.many = nil
         clearAim(in: session)
         let entry = session.view.entry
-        var text = entry.string
+        var text = session.typed
         func show(_ changed: String) {
-            entry.show(changed, caret: entry.selectedRange().location - ((text as NSString).length - (changed as NSString).length))
+            session.text = changed
+            session.showText(fromEnd: (entry.textStorage?.length ?? 0) - entry.selectedRange().location)
             text = changed
         }
         // A line break pasted in is a space.
-        if text.contains(where: \.isNewline) { show(text.split(whereSeparator: \.isNewline).joined(separator: " ")) }
+        if text.contains(where: \.isNewline) { show(singleLine(text)) }
         // What follows a name is typed after what ends it: a space there is no part of it.
         if session.role == .new, text.first?.isWhitespace == true { show(String(text.drop { $0.isWhitespace })) }
         // `=` is the one sign: at the start of a value it makes it a formula, and at the start of a formula it is the one that stands there.
         if FormulaEntry.isFormula(text) {
-            if !session.isFormula { makeFormula(session) }
+            if !session.isFormula {
+                // A formula names shapes in words of its own.
+                text = MentionText.plainText(stored: text)
+                makeFormula(session)
+            }
             show(String(text.drop { $0.isWhitespace }.dropFirst().drop { $0.isWhitespace }))
-        } else if !session.isFormula, looksLikeCall(text), !isText(session) {
+        } else if !session.isFormula, looksLikeCall(text), !isText(session), !MentionText(stored: text).mentionsAny {
             makeFormula(session)
+            text = session.typed
         }
         session.text = text
         session.isSaid = false
@@ -229,9 +243,7 @@ extension InPlaceWriting {
             writeFormula(session, isDone: false)
         } else {
             writing {
-                // The field shows a mention as the name it reads: one still there is still a mention.
-                let typed = value(of: session.text, for: session), step = step(of: session)
-                let value = typed.map { book?.keepingMentions(in: $0, of: session.before.typed) ?? $0 }
+                let value = value(of: session.text, for: session), step = step(of: session)
                 if let typing = session.typing {
                     writer?.set(value, typedIn: typing, step: step)
                 } else {
@@ -342,7 +354,7 @@ extension InPlaceWriting {
             load(session)
             session.openedText = session.text
             session.view.isFormula = session.isFormula
-            session.view.entry.show(session.text)
+            session.showText()
             session.answered = ""
             refreshAnswer(of: session)
             refresh(session)

@@ -2,6 +2,7 @@ import Canvas
 import ContextMenus
 import Formulas
 import Keyboard
+import Mentions
 import Selection
 import SlashCommands
 import Types
@@ -57,7 +58,7 @@ public struct FormulaWritingPlugin: ListedPlugin {
             valued.slashCommands {
                 SlashCommand("value", argument: WritingWords.valueArgument, reach: .one,
                              when: { $0[TypeSchemaProperty.self] == nil }, accepts: { _ in true }, step: "Add Value") { id, arguments, editor in
-                    editor.inPlaceWriting?.addValue(to: id, saying: arguments.text)
+                    editor.inPlaceWriting?.addValue(to: id, saying: MentionText(arguments).stored)
                 }
                 .otherWords("add-value", "formula")
             }

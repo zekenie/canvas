@@ -87,7 +87,7 @@ extension FieldBook {
             return .typed(FieldSummary.of(typed, field: field, in: self, types: types).text)
         }
         if let worked = isReading ? nil : worked(of: shape, field: field) { return .worked(worked) }
-        return draft.map { .draft($0) } ?? (kind(of: field) == .plain(.yesNo) ? .box(false) : .nothing)
+        return draft.map { .draft(field.field.name.isEmpty ? liveWords(ofUnnamed: $0) : $0) } ?? (kind(of: field) == .plain(.yesNo) ? .box(false) : .nothing)
     }
 
     /// What the formula of a field's type comes to on a shape that says something of its own over it; nil where it doesn't.

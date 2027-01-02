@@ -436,8 +436,8 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
   How large, how wide and where are asked again at each layout, so it follows its shape, the camera and the zoom.
   Widths in `WritingStyle` (a value from 92, a formula from 176, up to 300; 120 and 34 in a tab; the opened name 190 to 420;
   the next value the shape's width less 22, up to 380).
-  From left to right: the name of a value being given one, a quiet `=`, the text (`WritingText`, an `EditingTextView`: one line however long, wrapped under,
-  Return never a line break), at the right what the formula comes to.
+  From left to right: the name of a value being given one, a quiet `=`, the text (`WritingText`, Mentions' `MentionTextView`: one line however long,
+  wrapped under, Return never a line break; `/` a letter), at the right what the formula comes to.
   Under it, a short list (`WritingListView`: dark rows, the lit one tried) or the line that says why a text or a name can't be kept.
   A field that is only a list reserves the line the box would take.
 - **What opens, by content** (`InPlaceWriting.open`): `.value` types over what the slot shows,
@@ -466,10 +466,16 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
   What it comes to is said at the right once it has landed (the shape's own formula) and announced once typing pauses (700 ms).
 - **A value** is written as it is typed, by what it looks like (`FieldText`) for an own value and by the field's kind for a type's;
   emptied it gives way to what is under it, and the formula under a value typed over it stays.
+  Where it is text, or the shape's own, `@` lists what can be mentioned, and a pick is a pill, as in a note's row
+  ([types](types.md#mentions-in-a-value)): `session.text` is then mention text in its stored form, and a formula's the characters typed (`session.typed`).
+  The box grows to its pills as to its words (`MentionTextView.widestPill`, the most room the text can have), so a name breaks only where the box can't.
+  In a number, a date, a choice, a formula, a name and the kind of a field `@` is a letter; `=` before a pill makes a formula in which it is its name.
   `=` first makes it a formula; Delete in an empty fresh formula makes it a value; a text that begins with a function of the language is a formula where the
   field is not text.
 - **The next value** (`WritingNew.swift`): a name then a value or a formula; the line is read as typed (`nights 3`, `owner: Dana`, `cost = 3 * 140`,
-  a day such as `Nov 3` a value); the likely name (`ownNames.likely`) is filled in and the keyboard goes to the value; a name offered gives way to one typed;
+  a day such as `Nov 3` a value).
+  An `@` where a word starts begins the value too: `owner @` goes on to it with the list open (on a type it is a letter of the field's name).
+  The likely name (`ownNames.likely`) is filled in and the keyboard goes to the value; a name offered gives way to one typed;
   a formula with no name offers the last name it reads; `taken` says why a name can't be had (`FieldBook.problem(withName:on:)`) under the field and keeps it
   open.
   Return adds it (`FieldWriter.addValue`, the step `Add Cost`) and the field goes on to the next line; Return,
@@ -499,6 +505,7 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
   **`/value`** (`FormulaWritingPlugin`, for one shape that can hold values, never a type; found as `add-value` and `formula` too) reads what follows it
   as the line reads it (`NewValueLine.read`).
   `/value cost 1480`, `/value owner: Dana` and `/value cost = sum(incoming.cost)` are added at once, the step "Add Value".
+  A pill after the name (`/value owner @Ann`) is a mention in the value.
   Anything less opens the line with what was typed on it, so nothing typed is lost (`InPlaceWriting.addValue(to:saying:)`): nothing after it,
   a name alone (it is the name, whatever name other shapes make likely), a value or a formula with no name, a name the shape has already,
   a formula with a slip in it.

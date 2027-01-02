@@ -260,6 +260,9 @@ In the guide, `docs/plugin-system.md`: [Mentions](../plugin-system.md#mentions),
   Text of which only some takes mentions says so (`takesMentions`: where it doesn't, `@` is a letter and a mention pasted as text is its characters);
   a view made before its text is known is given the shape and the style later (`host(_:owner:style:)`), and a subclass whose text stands for more than its
   characters overrides `mentionText`: Types' row field and its form's cell editor are both ([types](types.md#mentions-in-a-value)).
+  A box that grows with its text says how wide a pill may be in it (`widestPill`), as its line is that wide only once the text is, and a host that puts
+  an `@` in the text itself, or opens on one that was typed, asks for the picker (`listMentions()`): FormulaFaces' field does both.
+  `MentionText(_: SlashArguments)` is what was typed after a command's name with its pills the mentions they are, for a command that writes it in a text.
   A subboard's Description tab is the one shipped kind's ([subboards](subboards.md)); MentionsTests' fixtures hold it: `Jot`'s Text, and `Brief`'s Blocked By,
   which commits.
   `MentionValidationPlugin` (Mentions', on Validation, after `ValidationContentsPlugin` in the shipped list: one rule,

@@ -2,6 +2,7 @@ import AppKit
 import Canvas
 import DetailPanel
 import Formulas
+import Mentions
 import QueryTranslation
 import Types
 
@@ -24,6 +25,7 @@ extension InPlaceWriting {
     func refresh(_ session: WritingSession) {
         let view = session.view, problem = shownProblem(of: session)
         view.isFormula = session.isFormula
+        view.entry.takesMentions = session.takesMentions && !session.isFormula
         view.answer = session.isFormula ? session.answered : ""
         view.entry.mark(session.isFormula ? marks(of: session.text, problem: problem, look: view.look) : [])
         label(session)
@@ -97,7 +99,7 @@ extension InPlaceWriting {
     /// The caret moved: a slip it has gone past is shown now, and the list is of what can stand where it is.
     func caretMoved(in session: WritingSession) {
         // As a letter is typed it moves before the text is heard to have changed, which shows all of this.
-        guard session.view.entry.string == session.text else { return }
+        guard session.typed == session.text else { return }
         if session.isFormula { refresh(session) }
         updateAim(session)
         lightWritten(session)

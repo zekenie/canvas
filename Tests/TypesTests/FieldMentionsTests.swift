@@ -62,7 +62,13 @@ private let launchSchema = #"""
         expectEqual(read("the owner: \(ann)"), ["the owner", ann, ""])
         expectEqual(read(ann), ["", ann, ""])
         expectEqual(read("cost = \(ann).cost"), ["cost", "@Ann.cost", "="])
-        expectEqual(read("owner @Ann"), NewValueLine.read("owner @Ann").name == "owner" ? read("owner @Ann") : ["owner @Ann", "", ""], "characters are no mention")
+        expectEqual(read("owner @Ann"), ["owner", "@Ann", ""], "a name mentions nothing, picked yet or not")
+        expectEqual(read("owner @"), ["owner", "@", ""])
+        expectEqual(read("@Ann"), ["", "@Ann", ""])
+        expectEqual(read("ann@example.com"), ["ann@example.com", "", ""], "in a word it is a letter")
+        expectEqual(read("rate @ 5"), ["rate @", "5", ""], "and by itself")
+        expectEqual(read("owner = @Ann"), ["owner", "@Ann", "="])
+        expectEqual(read("= sum(\(MentionText([.mention(ShapeID(), label: "Ann")]).stored).cost)"), ["", "sum(@Ann.cost)", "="], "a formula names shapes in words")
     },
     test("a value is an edge from the shape that holds it, quoted after its field's name, and goes with the value") {
         let editor = try fieldEditor()
@@ -89,9 +95,7 @@ private let launchSchema = #"""
     },
     test("an answer keeps the mentions of what it was told, wherever their names still are, and nothing it says makes one") {
         let values: JSONValue = ["a": .string("ask \(token(a, "Ann")) then \(token(b, "Ann Lee"))"), "b": [mention(a, "Ann")]]
-        let record = try fieldEditor()
-        let book = try require(record.fieldBook)
-        @MainActor func kept(_ said: JSONValue, _ held: JSONValue?) -> JSONValue { book.keepingMentions(in: said, of: held) }
+        func kept(_ said: JSONValue, _ held: JSONValue?) -> JSONValue { said.keepingMentions(of: held) { _ in nil } }
         expectEqual(kept(.string("ask @Ann then @Ann Lee"), values["a"]), values["a"], "the longer name is not taken for the shorter")
         let shorter: JSONValue = .string(token(b, "Ann Lee") + " alone, @Anna and @Bo")
         expectEqual(kept("@Ann Lee alone, @Anna and @Bo", values["a"]), shorter)

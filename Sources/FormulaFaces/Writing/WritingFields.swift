@@ -40,7 +40,7 @@ extension InPlaceWriting {
         guard kind == .choice else { return add(kind, in: session) }
         session.isChoosing = true
         session.text = ""
-        session.view.entry.show("")
+        session.showText()
         listKinds(session)
     }
 

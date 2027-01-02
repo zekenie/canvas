@@ -9268,7 +9268,8 @@ func textDidChange(_ notification: Notification) {
 - **Text of which only some takes mentions.** `takesMentions` false makes `@` a letter and a mention
   pasted as text its characters, for a form's one editor over a number and then a name. A view made
   before its text is known is given its shape and style later (`host(_:owner:style:)`), and a subclass
-  overrides `mentionText` where its characters stand for more: Types' row field and form editor.
+  overrides `mentionText` where its characters stand for more: Types' row field and form editor. A box that grows with its text
+  says how wide a pill may be (`widestPill`), and one opened by an `@` typed asks for the picker (`listMentions()`).
 
 A note's render and its editor lay the pills out alike: each pill's lines in the editor are the
 canvas's (StickyNotesTests' `noteEditorTests`), so nothing moves when editing starts.
@@ -9622,7 +9623,7 @@ registrar.shape(LampDefinition()) { lamp in
   ```
 
 - **`SlashArguments`** is what's typed after the name, trimmed at both ends, adjacent text merged:
-  `runs` (`.text(String)`, `.shape(ShapeID, label:)`, in order), `text` (each shape as "@" and the
+  `runs` (`.text(String)`, `.shape(ShapeID, part:, label:)`, in order), `text` (each shape as "@" and the
   name it shows: "near @Groceries"), `shapes` (in order, each once) and `isEmpty`. It's an
   `ExpressibleByStringLiteral`, so a test writes `"now"`.
 - **`when` leaves a command out; it's the shape's state.** A shape offers a command while `when`
@@ -16258,8 +16259,8 @@ if let block = layout.block { context.drawTypeRows(of: shape, in: block) }
 
 ### Mentions in a value
 
-Text in a value mentions shapes as a note's words do: typed with `@` in the row, the card or the panel, or written by
-a script (`fieldValues: {"owner": "@[Ann]", "reviewers": ["@[Ann]", "@[Bea]"]}`). It is stored in the value's own string, in
+Text in a value mentions shapes as a note's words do: typed with `@` wherever a value is typed (the row, the card, the
+panel, the field over a frame's tab or an arrow's pill, the line that adds one), or written by a script (`fieldValues: {"owner": "@[Ann]", "reviewers": ["@[Ann]", "@[Bea]"]}`). It is stored in the value's own string, in
 mention text's form, and the property's schema says so, so each plugin that reads text by its schema (Draw, Queries)
 reads it with no word of Types. In Swift, read a value as a person does:
 
@@ -16269,8 +16270,8 @@ let shown = editor.fieldBook?.live(value)          // by the name its shape has 
 ```
 
 Everything that reads values reads one of the two, never the string as it is stored. What answers in plain text about
-values it was told plain (the fill, a value typed over on a frame's tab) is joined with `FieldBook.keepingMentions(in:of:)`,
-which leaves each mention whose name still stands. A field takes no kind of shape and none is a link: how notes of two
+values it was told plain (the fill) is joined with `JSONValue.keepingMentions(of:label:)`, which leaves each mention whose
+name still stands. A text view that takes a value asks `FieldBook.takesMentions(_:)` whether `@` lists shapes in it. A field takes no kind of shape and none is a link: how notes of two
 types relate is a relationship's to say. The parts are in [types](topics/types.md#mentions-in-a-value).
 
 ### References between types

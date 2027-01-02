@@ -48,7 +48,8 @@ In the guide, `docs/plugin-system.md`: [Slash commands](../plugin-system.md#slas
   as well, typed whole and followed by a space they are the command (`SlashCommandState.command(named:for:)`, the typing's Return, the choices' list),
   in the bar and on a line of a shape's text alike; a word that isn't typable as a name, is any command's name or is another command's other word refuses the
   plugin list (`invalid`).
-  `SlashArguments` is what's typed after the name, trimmed at both ends, adjacent text merged: `runs` (`.text`, `.shape(id, label:)`),
+  `SlashArguments` is what's typed after the name, trimmed at both ends, adjacent text merged:
+  `runs` (`.text`, `.shape(id, part:, label:)`, a row of a shape its `part`),
   `text` (each shape "@" and its label: "near @Groceries"), `shapes` (in order, each once) and `isEmpty`; the module knows no mention,
   so a pill is a shape only because the host reads it so.
   Arguments a command doesn't accept leave the line as text and the command never runs (`/lock foo`, `/set-title` given none).

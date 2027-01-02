@@ -1,6 +1,6 @@
 # Mentions in field values
 
-Claude Code session `a3364088-068e-4910-8de4-0af8b11ce5f3`, 2027-01-01 20:38 to 2027-01-01 22:57 UTC, on `claude/fervent-hypatia-731afc`.
+Claude Code session `a3364088-068e-4910-8de4-0af8b11ce5f3`, 2027-01-01 20:38 to 2027-01-02 02:24 UTC, on `claude/fervent-hypatia-731afc`.
 
 Condensed: the owner's messages, questions and answers, the assistant's prose, plans, agent briefs and git commands. Tool output is left out.
 
@@ -191,6 +191,9 @@ Renders match the mockup. Now the benchmarks.
 [2027-01-01 22:20] ASSISTANT:
 The benchmarks are running. Once they're in, I'll send the renders and the final state.
 
+[2027-01-01 22:20] COMPACTED:
+(the context was summarized here)
+
 [2027-01-01 22:28] NOTICE:
 background task completed: Background command "python3 - &lt;&lt;'EOF'
 p='docs/topics/types.md'
@@ -250,3 +253,137 @@ Want me to commit this and merge it into main?
 
 [2027-01-01 22:57] USER:
 Yes
+
+[2027-01-01 22:57] ASSISTANT:
+Taking the words that came from your screenshot out of the record and the code before committing.
+
+[2027-01-01 22:58] GIT:
+sed -i '' 's/quoted with the name first ("[redacted: from a user's report]: @Ann")/quoted with the name first ("owner: @Ann")/' Sources/Mentions/MentionText.swift
+sed -i '' 's/(`[redacted: from a user's report]: @Ann`)/(`owner: @Ann`)/' Sources/Types/Fields/FieldMentions.swift
+S=/private/tmp/claude-501/s/293412340541/scratchpad; rm -f $S/report.*
+cat > $S/msg.txt <<'EOF'
+A field's value can mention a shape: @ in a row, a card or the panel makes a live pill, and canvas draw and query write and read it by name
+
+The owner typed @ and a name in a note's field and got plain characters, where the same thing in the note's words is a pill. "Field values should be able to hold mentions", and the command line, the canvas skill and the drawing language with them.
+
+A value stays a string, in the form a note's text has (`@[label](shape:UUID)`), so nothing migrates, and the property's schema says that text in it, at any depth, is mention text. Draw and Queries already go by the schema, so each follows it into lists and groups (the core's TextPlaces) with no word of Types. All three editors are Mentions' own view rather than a second @: one picker, and one way to make a note of a name nothing has. In a number, a date or a choice, @ is a letter still. Pills are the gray ones of a note's words, not the white ones of a relationship's row: a mention is text, and a white pill would say there is an arrow. What mentions a shape is quoted with the field's name first, which says why it is listed.
+
+This turns back part of the decision of 2026-10-12 (df3af8af3), when fields that point at a note were retired so that a relationship would be the one way a note refers to another. What that decided stands: no field is of a kind that names a note, and nothing says which shapes a field takes. A token left in a value by those old fields is a live mention again.
+
+Everything that reads a value reads `@Ann`, never the token or the id: Find, queries, formulas, checks, titles, language rules, autofill. Autofill, and a value typed over on a frame's tab, are given plain text, so what they answer keeps each mention whose name still stands, two people of one name staying two. What shows a value has the shape's name now; a title, a check and a formula have the name the mention holds, as they read the record alone, so a rename works nothing out again.
+
+canvas draw takes `fieldValues: {"owner": "@[Ann]"}` on notes, frames, subboards and edges, and refuses a title nobody has, where it kept the characters without a word. So a lens escapes what it writes from code (`as_value`), or an @[ in a source file would be refused or name the wrong shape.
+
+--ask's prompt says to find a name inside a value (`*=`): told only that a mention reads with its @, Haiku 5.5 still wrote ="Ann Lee" and found nothing, 4 of 4; told this it got 51 of 52, the miss a case that wavered before.
+
+Found on the way: a value longer than its row slid out of sight as it was typed, plain text too, as the field's slide was counted twice.
+
+Left out: formulas that reach through a mention, autofill writing one itself, and the picker in the field formulas are written in (a note's "+ add a value", a frame tab's and an arrow pill's values), where @ is a letter and the mentions a value has are kept.
+
+The benchmarks over budget are over on the commit before too, on this machine. "Queries cost a drag event nothing" fails there as well: its list without Queries still has the calendar cards, which fill a point Queries owns.
+
+Session: history/sessions/2027-01-01-mentions-in-field-values-a3364088/
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+EOF
+python3 scripts/lint.py | tail -2
+git add -A && git diff --cached | grep '^+' | grep -n -i "[redacted: from a user's report]\|[redacted: from a user's report]\|[redacted: from a user's report]\|sk-ant" | cut -c1-200; grep -i -n "[redacted: from a user's report]\|[redacted: from a user's report]" $S/msg.txt
+git commit -q -F $S/msg.txt && python3 scripts/lint.py --landing; git show --stat HEAD | tail -3; git -C /Users/zekenie/code/native-canvas status --short | head; git rev-list --left-right --count HEAD...main
+
+[2027-01-01 22:58] ASSISTANT:
+Mentions in field values are on main as `dae23b89d`. I haven't pushed: main is now 7 commits ahead of origin.
+
+I took the names and words from your screenshot out of the session record and the code, since the repository is public. After the last test run I changed only two code comments for that, plus the record.
+
+To try it, rebuild the app from main:
+
+```bash
+cd /Users/zekenie/code/native-canvas && ./build.sh && open build/InfiniteCanvas.app
+```
+
+If an agent already has the canvas skill loaded, it will see the new rule in its next session.
+
+The gap you're most likely to notice is "+ add a value" on a note, where `@` is still a plain letter. The same goes for values on frame tabs and arrow pills.
+
+Should I add the `@` picker there next?
+
+[2027-01-01 23:15] USER:
+Yes I'm shocked you didn't do that
+
+[2027-01-01 23:15] ASSISTANT:
+You're right: "+ add a value" is the most obvious place to type one, and I should have built it rather than listed it as a gap. Doing it now.
+
+[2027-01-01 23:16] USER:
+[Request interrupted by user]
+
+[2027-01-01 23:50] USER:
+are you??
+
+[2027-01-01 23:56] ASSISTANT:
+The code is written. I'm fixing two places that read the old command arguments, then running the new tests.
+
+[2027-01-01 23:58] ASSISTANT:
+Those all pass. Next is the real app's view of it, drawn on a note, a frame's tab and an arrow's pill.
+
+[2027-01-01 23:59] COMPACTED:
+(the context was summarized here)
+
+[2027-01-02 00:01] ASSISTANT:
+Looks right in all four places. Now the docs, then the affected suites.
+
+[2027-01-02 00:09] ASSISTANT:
+The shipped-app tests pass (1,482). Writing the docs, then the whole suite in the background while I review the change.
+
+[2027-01-02 00:11] ASSISTANT:
+The whole suite is running in the background while I review the change.
+
+[2027-01-02 00:12] ASSISTANT:
+Checking the last readers of these values before I finish the review.
+
+[2027-01-02 00:13] ASSISTANT:
+The review found one real bug, in `/value =` followed by a mention; I'm fixing it now with a test.
+
+[2027-01-02 00:13] ASSISTANT:
+The suite was still building when I changed the source, so I'll stop my run and start it again on the fixed code.
+
+[2027-01-02 00:14] ASSISTANT:
+FormulaFacesTests shows 295 tests where it had 378 earlier, so I'm checking that before I trust it.
+
+[2027-01-02 00:16] ASSISTANT:
+All 295 tests in the sources ran, so the earlier number was a miscount in my notes and nothing is missing. Running the whole suite on the final code now, and making the picture sheet while it runs.
+
+[2027-01-02 00:16] ASSISTANT:
+`@` now lists shapes and makes live pills in "+ add a value", on a frame's tab, in a card's foot and on an arrow's pill. It also works after `/value`. The pictures are above.
+
+- **Typing:** in `owner @Ann`, the `@` ends the name and starts the value. A name nothing has offers to make a new note, and undo takes that note back.
+- **Where `@` is still a letter:** numbers, dates, choices, formulas and names.
+- **Review:** it found one bug. `/value = sum(…)` with a pill in it put the mention's raw id into the formula. That's fixed and has a test.
+- **Also fixed:** a value left without a name showed the mention's raw stored text, which is already on main. It now shows the name.
+
+Tests for the two modules changed most pass on the final code. The whole suite is running now, with the benchmarks after it. Nothing is committed yet; I'll report the results and ask before merging.
+
+[2027-01-02 00:20] NOTICE:
+background task completed: Background command "S=/private/tmp/claude-501/s/293412340541/scratchpad; ./test.sh &gt; $S/all.log 2&gt;&amp;1; grep -nE "^FAIL|threw |FAILED|all test exec|, [1-9][0-9]* failed|error:|lint:" $S/all.log | cut -c1-300" completed (exit code 0)
+
+[2027-01-02 00:21] ASSISTANT:
+The whole suite passes except one test, 12,966 to 1. The failure is the same one that's already on main: "queries cost a drag event nothing" in BenchmarkTests. It fails because the calendar cards plugin needs the queries plugin, which that test leaves out. It came in with `613d9ad03`, not this work.
+
+The benchmarks are running now. I'll report them and then ask about merging.
+
+[2027-01-02 00:28] NOTICE:
+background task completed: Background command "S=/private/tmp/claude-501/s/293412340541/scratchpad; ls $S/*.log; uptime; ./build.sh bench &gt; $S/bench2.log 2&gt;&amp;1; echo "exit $?"; tail -5 $S/bench2.log | cut -c1-250; grep -niE "over|FAIL|✗|exceed" $S/bench2.log | cut -c1-220 | head -40" completed (exit code 0)
+
+[2027-01-02 00:28] ASSISTANT:
+Comparing the 16 that fail with the earlier runs, on main's code and on this branch.
+
+[2027-01-02 00:29] ASSISTANT:
+`@` mentions in the in-place field are ready to merge: nothing in this work fails a test or slows the app down.
+
+- **Tests:** 12,966 pass and 1 fails. That one is the calendar cards failure already on main.
+- **Benchmarks:** 16 are over budget, and 15 of those are over on main's code without this change too. The 16th draws 450 empty relation rows. It was 0.17 ms over its 3 ms limit this time, and it also went over once on main's code.
+
+This is one commit on top of the earlier mentions work, with its tests and docs. Main would stay local; I wouldn't push it.
+
+Should I commit this and merge it into your local main?
+
+[2027-01-02 02:24] USER:
+Yea

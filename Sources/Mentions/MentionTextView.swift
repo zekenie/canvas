@@ -90,6 +90,10 @@ open class MentionTextView<Scope: MentionScope>: EditingTextView {
     public var takesMentions = true {
         didSet { if !takesMentions { closePicker() } }
     }
+    /// The widest a pill may be in a box that grows with its text, whose line is that wide once a longer text is in it; nil: the line as it is.
+    public var widestPill: CGFloat? {
+        didSet { if widestPill != oldValue { fitPills() } }
+    }
     /// The text was emptied, while it's one line (the command bar closes as its `/` goes).
     public var onEmptied: (@MainActor () -> Void)?
     /// A host that takes words as well as shapes (a rule's box, whose words become a query): its
@@ -216,6 +220,7 @@ open class MentionTextView<Scope: MentionScope>: EditingTextView {
     /// has a frame a hair off its bounds (200.0000000000001 at 60%), which would otherwise make
     /// every pill again at each zoom, laying the text out again while it's being drawn.
     private var pillWidth: CGFloat? {
+        if let widestPill { return widestPill }
         guard let container = textContainer, container.size.width < 1e6 else { return nil }
         return (max(0, container.size.width - 2 * container.lineFragmentPadding) * 64).rounded() / 64
     }
@@ -239,7 +244,7 @@ open class MentionTextView<Scope: MentionScope>: EditingTextView {
         var runs: [SlashArguments.Run] = []
         storage.enumerateAttribute(.attachment, in: range) { value, run, _ in
             if let pill = value as? MentionAttachment {
-                runs += Array(repeating: .shape(pill.target.shape, label: pill.shownLabel), count: run.length)
+                runs += Array(repeating: .shape(pill.target.shape, part: pill.target.part, label: pill.shownLabel), count: run.length)
             } else if !(value is MentionContinuation) {
                 runs.append(.text((storage.string as NSString).substring(with: run)))
             }
@@ -303,10 +308,10 @@ open class MentionTextView<Scope: MentionScope>: EditingTextView {
     }
 
     // One line: Return with nothing to pick, and a line break, insert nothing.
-    public override func insertNewline(_ sender: Any?) { if !isOneLine { super.insertNewline(sender) } }
-    public override func insertLineBreak(_ sender: Any?) { if !isOneLine { super.insertLineBreak(sender) } }
+    open override func insertNewline(_ sender: Any?) { if !isOneLine { super.insertNewline(sender) } }
+    open override func insertLineBreak(_ sender: Any?) { if !isOneLine { super.insertLineBreak(sender) } }
     public override func insertParagraphSeparator(_ sender: Any?) { if !isOneLine { super.insertParagraphSeparator(sender) } }
-    public override func insertNewlineIgnoringFieldEditor(_ sender: Any?) {
+    open override func insertNewlineIgnoringFieldEditor(_ sender: Any?) {
         if !isOneLine { super.insertNewlineIgnoringFieldEditor(sender) }
     }
 
@@ -662,7 +667,13 @@ open class MentionTextView<Scope: MentionScope>: EditingTextView {
         super.insertText(string, replacementRange: replacementRange)
         let typed = (string as? String) ?? (string as? NSAttributedString)?.string ?? ""
         if !wasComposing, !hasMarkedText() { slashCommands?.didType(typed) }
-        guard takesMentions, !wasComposing, !hasMarkedText(), typed.hasSuffix("@"), picker == nil, let storage = textStorage else { return }
+        if !wasComposing, !hasMarkedText(), typed.hasSuffix("@") { listMentions() }
+    }
+
+    /// Opens the picker for the `@` the caret is after, if it's one that opens it: as it's typed, and for a host that put it there itself (a
+    /// field opened by typing it).
+    public func listMentions() {
+        guard takesMentions, picker == nil, let storage = textStorage else { return }
         let at = selectedRange().location - 1
         guard selectedRange().length == 0, MentionPicker.opens(in: storage.string as NSString, at: at),
               slashCommands?.listsChoices(at: at) != true else { return }

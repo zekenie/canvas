@@ -3,7 +3,10 @@ import AppKit
 import CanvasRPC
 import CanvasTesting
 import CoreGraphics
+import FormulaFaces
+import Formulas
 import Foundation
+import Frames
 import Mentions
 import Neighbors
 import Selection
@@ -74,7 +77,31 @@ private func withList(_ stage: GalleryStage, typing typed: String) throws -> Gal
     return .image(try stage.pictureWithList(stage.listRows(in: view.caretListWindow), below: stage.window.convertFromScreen(caret)))
 }
 
+/// Opens the field over a value of a shape, or the line for its next one, with the keyboard in it.
+@MainActor
+private func openField(_ stage: GalleryStage, _ cell: FormulaCell) throws {
+    expect(try require(stage.editor.formulaLight).open(FormulaOpening(cell)))
+    stage.spin()
+}
+
+/// A frame and an arrow between two notes, each with an owner who is mentioned, said on the frame's tab and the arrow's pill.
+@MainActor
+private func ownedBoard(_ stage: GalleryStage) throws -> (frame: ShapeID, arrow: ShapeID) {
+    let editor = stage.editor
+    _ = try launchBoard(stage)
+    let frame = editor.add(Frame(frame: CGRect(x: 40, y: 500, width: 560, height: 180)), title: "Sprint 12")
+    let from = editor.formulaNote(of: [], title: "Draft", [:], at: CGPoint(x: 70, y: 540), width: 130)
+    let to = editor.formulaNote(of: [], title: "Printed", [:], at: CGPoint(x: 440, y: 540), width: 130)
+    let arrow = editor.formulaArrow(from, to)
+    for id in [frame, arrow] { expect(try require(editor.fieldWriter).addValue(HeldValue(typed: says(ann, "Ann")), named: "owner", to: id) != nil) }
+    editor.selection = nil
+    stage.look(at: CGPoint(x: 10, y: 460))
+    stage.spin(0.3)
+    return (frame, arrow)
+}
+
 private let boardSize = CGSize(width: 680, height: 460)
+private let ownedSize = CGSize(width: 640, height: 300)
 
 @MainActor let valueMentionStates: [GalleryState] = [
     GalleryState("value-mentions-1-rows", "a note's rows: a pill for a shape, a list of them, a group that holds one, words round two, one deleted", size: boardSize) { stage in
@@ -109,5 +136,33 @@ private let boardSize = CGSize(width: 680, height: 460)
     GalleryState("value-mentions-7-connections", "the Connections tab of Ann's note: what mentions it, the value's name first", size: boardSize) { stage in
         _ = try launchBoard(stage)
         return .image(try stage.connectionsPicture(of: ann))
+    },
+    GalleryState("value-mentions-8-add-at", "`editor @s` typed on the line that adds a value: what can be mentioned", size: boardSize) { stage in
+        let note = try launchBoard(stage)
+        try openField(stage, FormulaCell(note, "", .new))
+        return try withList(stage, typing: "editor @s")
+    },
+    GalleryState("value-mentions-9-add-pill", "the same with Sam picked and more typed", size: boardSize) { stage in
+        let note = try launchBoard(stage)
+        try openField(stage, FormulaCell(note, "", .new))
+        stage.window.type("editor @sam")
+        stage.window.pressReturn()
+        stage.window.type("and @print")
+        stage.window.pressReturn()
+        stage.spin()
+        return .image(stage.picture())
+    },
+    GalleryState("value-mentions-10-tab", "the owner on a frame's tab typed over, a pill in its field", size: ownedSize) { stage in
+        let board = try ownedBoard(stage)
+        try openField(stage, FormulaCell(board.frame, "owner"))
+        stage.window.type("@sam")
+        stage.window.pressReturn()
+        stage.spin()
+        return .image(stage.picture())
+    },
+    GalleryState("value-mentions-11-arrow", "the owner on an arrow's pill typed over, what can be mentioned", size: ownedSize) { stage in
+        let board = try ownedBoard(stage)
+        try openField(stage, FormulaCell(board.arrow, "owner"))
+        return try withList(stage, typing: "@s")
     },
 ]

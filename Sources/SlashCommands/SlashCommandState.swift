@@ -204,7 +204,7 @@ public struct OfferedSlashCommand {
     public func accepts(_ arguments: SlashArguments) -> Bool {
         guard parts.allSatisfy({ $0.command.accepts(arguments) }) else { return false }
         guard let admitsShape else { return true }
-        guard case .shape(let target, _)? = arguments.runs.first else { return false }
+        guard case .shape(let target, _, _)? = arguments.runs.first else { return false }
         return admitsShape(target)
     }
 }

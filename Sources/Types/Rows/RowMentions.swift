@@ -73,6 +73,12 @@ extension RowBook {
                            spoken: MentionFit.joined(texts).plainText(label: label(of:)))
     }
 
+    /// What the row of a value left with no name yet says, its mentions by the names their shapes have.
+    func words(ofUnnamed draft: String, on note: ShapeID) -> String {
+        if MentionText.mayMention(stored: draft) { file(MentionText(stored: draft), on: note) }
+        return editor?.fieldBook?.liveWords(ofUnnamed: draft) ?? draft
+    }
+
     /// Where each of a note's rows draws text that mentions shapes, in world units.
     func mentionPlacements(of record: AnyShapeRecord) -> [MentionTextPlacement] {
         guard record[FieldValuesProperty.self]?.mayMention == true, let subject = subject(of: record), !subject.isType,

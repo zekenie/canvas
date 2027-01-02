@@ -2,6 +2,7 @@ import AppKit
 import Canvas
 import CanvasRPC
 import Formulas
+import Mentions
 import TextEditing
 import Types
 
@@ -14,6 +15,7 @@ extension InPlaceWriting {
         guard record[RelationshipProperty.self] != true, let standing = standing(of: opening) else { return false }
         let session = WritingSession(role: .new, opening: opening, standing: standing, hasName: true)
         if record[TypeSchemaProperty.self] != nil { session.giver = record.id }
+        session.takesMentions = session.giver == nil
         start(session, typed: opening.typed, isWholeLine: isWholeLine)
         wire(session)
         session.view.name?.onEnter = { [weak self, weak session] _ in
@@ -29,6 +31,7 @@ extension InPlaceWriting {
         }
         guard present(session, focus: session.isInName ? session.view.name : session.view.entry) else { return false }
         refresh(session)
+        if opening.typed != nil { session.view.entry.listMentions() }
         return true
     }
 
@@ -50,7 +53,7 @@ extension InPlaceWriting {
         session.lit = nil
         session.view.needsName = false
         // A whole line typed (`color = `) says its name, and is no more of what was left.
-        let line = typed.map(NewValueLine.read).flatMap { $0.isPastName && !$0.name.isEmpty ? $0 : nil }
+        let line = typed.map { NewValueLine.read($0, takesMentions: session.takesMentions) }.flatMap { $0.isPastName && !$0.name.isEmpty ? $0 : nil }
         if session.giver == nil, line == nil {
             if !isWholeLine, let left = writer?.held("", of: session.shape).formula?.draft {
                 session.holdsLeft = true
@@ -76,7 +79,7 @@ extension InPlaceWriting {
         session.isInName = line == nil && (session.giver != nil || (session.name.isEmpty && typed == nil))
         session.view.isFormula = session.isFormula
         session.view.name?.show(session.name)
-        session.view.entry.show(session.text)
+        session.showText()
         session.taken = taken(session)
         if session.isFormula { readFormula(in: session) }
     }
@@ -104,7 +107,7 @@ extension InPlaceWriting {
             if line.isPastName, !line.name.isEmpty {
                 // The name was typed where the value goes: only what comes after it stays there.
                 session.text = ""
-                session.view.entry.show("")
+                session.showText()
                 take(line, in: session)
             }
         }
@@ -128,12 +131,14 @@ extension InPlaceWriting {
             session.taken = nil
             return refresh(session)
         }
-        let line = NewValueLine.read(name.string)
+        let line = NewValueLine.read(name.string, takesMentions: session.takesMentions)
         // What stands after the name already is not typed over by what is typed in it.
         if line.isPastName, !line.name.isEmpty || session.isEmpty, line.text.isEmpty || session.isEmpty {
             take(line, in: session)
             focusValue(in: session)
             typedInNew(session)
+            // An `@` typed after the name began the value, and lists what can be mentioned there.
+            session.view.entry.listMentions()
         } else {
             session.name = name.string
             session.taken = taken(session)
@@ -151,7 +156,7 @@ extension InPlaceWriting {
         session.taken = taken(session)
         guard !line.text.isEmpty else { return }
         session.text = line.text
-        session.view.entry.show(line.text)
+        session.showText()
     }
 
     /// Whether the formula typed reads, what it comes to, and the name it reads (`= sum(inside.points)` is `points`) where it can be

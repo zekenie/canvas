@@ -37,6 +37,8 @@ final class WritingSession {
     var isFormula = false
     /// It began as a formula with nothing in it: Delete in nothing turns it back into a value.
     var isFresh = false
+    /// What is typed as the value may mention shapes: it is text, or of the shape's own.
+    var takesMentions = false
 
     // What was there as it opened, which emptying the field goes back to.
     var before = HeldValue()
@@ -47,7 +49,7 @@ final class WritingSession {
     /// What the file says where it writes, as it last wrote it, or as a row tried on the board left it: anything else is somebody else's.
     var wrote = HeldValue()
 
-    // What has been typed.
+    // What has been typed: a value in the stored form of mention text, a formula and a field's kind as they are.
     var text = ""
     var name = ""
     /// The name is the likely one, or what the formula reads, and gives way to one that is typed.
@@ -170,6 +172,17 @@ final class WritingSession {
     }
 
     var isEmpty: Bool { text.trimmed.isEmpty }
+
+    /// What is typed is a value, kept as mention text in its stored form.
+    private var isValue: Bool { !isFormula && giver == nil }
+
+    /// What the field's text says now, as `text` has it.
+    var typed: String { isValue ? view.entry.stored : view.entry.string }
+
+    /// Shows `text` in the field, the caret so many characters from its end.
+    func showText(selectingAll all: Bool = false, fromEnd: Int = 0) {
+        if isValue { view.entry.show(stored: text, selectingAll: all, fromEnd: fromEnd) } else { view.entry.show(text, selectingAll: all, fromEnd: fromEnd) }
+    }
 
     /// The list has the keyboard, and picking a row of it is the end of it.
     var isList: Bool { role == .list || isRenamed }

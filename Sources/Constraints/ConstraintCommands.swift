@@ -56,7 +56,7 @@ enum ConstraintCommands {
         Constraint.folded(arguments.runs.map { run -> String in
             switch run {
             case .text(let text): text
-            case .shape(_, let label): "\"" + label.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+            case .shape(_, _, let label): "\"" + label.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
             }
         }.joined())
     }

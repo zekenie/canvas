@@ -199,6 +199,36 @@ private struct Surface {
             }
         }
     },
+    test("@ in a value typed on each of them mentions a shape, and a name nothing has makes its note, which goes as the value is taken back") {
+        for (board, title) in [(Story.sprints, "Sprint 12"), (Story.journey, "Types"), (Story.journey, "Berlin → Prague"), (Story.journey, "Berlin")] as [(@MainActor () throws -> Story, String)] {
+            let s = try board()
+            defer { s.close() }
+            s.add("Ann", StickyNote(frame: CGRect(x: 60, y: 640, width: 190, height: 90), givenHeight: 90)) { $0[TitleProperty.self] = "Ann" }
+            s.settle()
+            let shape = try s.id(title), ann = MentionText([.mention(try s.id("Ann"), label: "Ann")]).stored
+            @MainActor func held(_ name: String) -> JSONValue? { s.editor.shape(inFile: shape)?[FieldValuesProperty.self]?[name] }
+            expect(s.editor.formulaLight?.open(FormulaOpening(FormulaCell(shape, "", .new))) == true, title)
+            s.type("owner: @ann")
+            s.press(.return, .return)
+            expectEqual(held("owner"), .string(ann), title)
+            var now = try s.says(title)
+            expect(now.contains("owner @Ann"), "\(title): \(now)")
+            let count = s.editor.document.shapes.count
+            s.type("editor @Bea")
+            s.press(.return)
+            expectEqual(s.editor.document.shapes.count, count + 1, "\(title): Return makes the note")
+            expect(s.editor.inPlaceWriting?.isWriting == true, "\(title): and the line goes on")
+            s.press(.return)
+            now = try s.says(title)
+            expect(now.contains("editor @Bea"), "\(title): \(now)")
+            s.out()
+            s.editor.undo()
+            expectEqual(held("editor"), nil, title)
+            s.editor.undo()
+            expectEqual(s.editor.document.shapes.count, count, "\(title): \(s.editor.undoHistory.undoName ?? "nothing") is what is left")
+            expectEqual(held("owner"), .string(ann), title)
+        }
+    },
     test("Tab in the field opened by its part goes on to the next part of the shape, and ⇧Tab to the one before") {
         let s = try Story.sprints()
         defer { s.close() }

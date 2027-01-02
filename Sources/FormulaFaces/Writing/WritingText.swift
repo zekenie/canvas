@@ -1,4 +1,6 @@
 import AppKit
+import Canvas
+import Mentions
 import TextEditing
 import Types
 
@@ -37,9 +39,10 @@ struct WritingMark {
 }
 
 /// The text of the field: a name, a value or a formula. It never takes a line break (Return is the field's, and one pasted in is a
-/// space), and wraps where it is longer than the field. A formula is marked as it reads (`mark(_:)`).
+/// space), and wraps where it is longer than the field. A formula is marked as it reads (`mark(_:)`). A value that may mention shapes does as a
+/// note's words do, Mentions' text view that it is: `@` lists them, each a pill (`host(_:owner:)`); in a name and a formula `@` is a letter.
 @MainActor
-final class WritingText: EditingTextView {
+final class WritingText: MentionTextView<AnyMentionable> {
     /// Asked of each key before the text; true keeps it.
     var onKey: ((WritingKey) -> Bool)?
     /// The text changed by typing, pasting or an undo, not by `show`. Not while an input method is composing: once it has its text.
@@ -54,7 +57,13 @@ final class WritingText: EditingTextView {
     /// Where the formula is wrong, in units of UTF-16.
     private var wrong: [NSRange] = [] { didSet { if wrong != oldValue { needsDisplay = true } } }
 
-    init() { super.init(frame: .zero) }
+    init() {
+        super.init(frame: .zero, text: "", style: WritingStyle.Look.ordinary(14).mentions(WritingStyle.ink), owner: nil, mentions: nil, hostsSlashCommands: false)
+        takesMentions = false
+    }
+
+    /// Whose value it is, for what its mentions are called and what the list of them has first.
+    func host(_ mentions: MentionState?, owner: ShapeID) { host(mentions, owner: owner, style: look.mentions(ink)) }
 
     override init(frame: CGRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
@@ -74,6 +83,7 @@ final class WritingText: EditingTextView {
         isAutomaticDataDetectionEnabled = false
         CaretListSubstitutions.off.apply(to: self)
         commitsOnLeaving = false
+        tabBehavior = .host
         insertionPointColor = WritingStyle.ring
         setAccessibilityRole(.textField)
         onKeyDown = { [weak self] event in self?.read(event) ?? false }
@@ -92,21 +102,31 @@ final class WritingText: EditingTextView {
         guard look != self.look || ink != self.ink else { return }
         self.look = look
         self.ink = ink
+        restyle(look.mentions(ink))
         mark([])
     }
 
-    /// Shows `text`, the caret at its end unless `all` selects it, or `caret` characters of UTF-16 in. What was typed before is not taken
-    /// back: it is none of this text.
-    func show(_ text: String, selectingAll all: Bool = false, caret: Int? = nil) {
+    /// What it holds, mention text in its stored form: what a value is kept as.
+    var stored: String { mentionText.stored }
+
+    /// Shows the characters of `text`, a name's or a formula's, the caret `fromEnd` of them from its end unless `all` selects it. What was typed
+    /// before is not taken back: it is none of this text.
+    func show(_ text: String, selectingAll all: Bool = false, fromEnd: Int = 0) { put(MentionText(plain: text), selectingAll: all, fromEnd: fromEnd) }
+
+    /// The same for a value, mention text in its stored form.
+    func show(stored text: String, selectingAll all: Bool = false, fromEnd: Int = 0) { put(MentionText(stored: text), selectingAll: all, fromEnd: fromEnd) }
+
+    private func put(_ text: MentionText, selectingAll all: Bool, fromEnd: Int) {
         isShowing = true
         defer { isShowing = false }
         if hasMarkedText() {
             inputContext?.discardMarkedText()
             unmarkText()
         }
-        textStorage?.setAttributedString(NSAttributedString(string: text, attributes: look.attributes(ink)))
-        let length = (text as NSString).length
-        setSelectedRange(all ? NSRange(location: 0, length: length) : NSRange(location: min(max(0, caret ?? length), length), length: 0))
+        show(text)
+        let length = textStorage?.length ?? 0
+        textStorage?.addAttributes(look.attributes(ink), range: NSRange(location: 0, length: length))
+        setSelectedRange(all ? NSRange(location: 0, length: length) : NSRange(location: min(max(0, length - fromEnd), length), length: 0))
         undoManager?.removeAllActions(withTarget: self)
         if let storage = textStorage { undoManager?.removeAllActions(withTarget: storage) }
     }
@@ -122,12 +142,12 @@ final class WritingText: EditingTextView {
     /// Where the caret is, in characters.
     var caret: Int { string.character(at: selectedRange().location) }
 
-    /// Colors what reads, the words quiet and a slip marked, as `marks` say; the characters and the selection stay as they are.
+    /// Colors what reads, the words quiet and a slip marked, as `marks` say; the characters, its pills and the selection stay as they are.
     func mark(_ marks: [WritingMark]) {
         guard let storage = textStorage, !hasMarkedText() else { return }
         let whole = NSRange(location: 0, length: storage.length)
         storage.beginEditing()
-        storage.setAttributes(look.attributes(ink), range: whole)
+        storage.addAttributes(look.attributes(ink), range: whole)
         for mark in marks {
             let range = string.units(of: mark.range)
             storage.addAttribute(.foregroundColor, value: mark.color, range: range)

@@ -1,6 +1,7 @@
 import AppKit
 import Canvas
 import Formulas
+import Mentions
 import Palette
 import Selection
 import Types
@@ -136,13 +137,14 @@ extension InPlaceWriting {
 
     /// `/value cost 1480`: added at once, where it says a name the shape can have and a value that reads. Anything less (`/value` alone, a
     /// name the shape has already, a formula with a slip in it) opens the line with what was typed on it, to be gone on with, so nothing
-    /// typed is lost; a shape that can't show the line shakes.
+    /// typed is lost; a shape that can't show the line shakes. `typed` is mention text in its stored form: a pill after the command is a mention
+    /// in the value.
     func addValue(to shape: ShapeID, saying typed: String) {
         guard let record = editor.shape(inFile: shape) else { return }
         let line = NewValueLine.read(typed)
         if !line.name.isEmpty, reads(line, on: record), writer?.addValue(line, to: shape) == .done { return }
         // A name alone is the name, with its value to come.
-        let said = typed.isEmpty ? nil : line.isPastName ? typed : line.name + ":"
+        let said = typed.isEmpty ? nil : !line.isPastName ? line.name + ":" : line.isFormula ? MentionText.plainText(stored: typed) : typed
         if !open(FormulaOpening(FormulaCell(shape, "", .new), typed: said), isWholeLine: said != nil) { editor.refuseChanges(to: [shape]) }
     }
 

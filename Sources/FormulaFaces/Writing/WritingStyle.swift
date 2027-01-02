@@ -1,6 +1,7 @@
 import AppKit
 import DetailPanel
 import Formulas
+import Mentions
 
 /// Every number of the field a value, a formula or a name is written in, and of the lists under it.
 @MainActor
@@ -53,6 +54,11 @@ enum WritingStyle {
             paragraph.minimumLineHeight = textLine
             paragraph.maximumLineHeight = textLine
             return [.font: type, .foregroundColor: ink, .paragraphStyle: paragraph, .baselineOffset: max(0, (textLine - type.ascender + type.descender) / 2)]
+        }
+
+        /// The same for a text that may mention shapes, its pills those of a note's words.
+        @MainActor func mentions(_ ink: NSColor) -> MentionTextStyle {
+            MentionTextStyle(font: .systemFont(ofSize: font, weight: weight), color: ink, lineHeight: textLine)
         }
 
         var ink: NSColor { isDark ? .white : WritingStyle.ink }

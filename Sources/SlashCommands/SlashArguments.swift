@@ -8,8 +8,8 @@ import Canvas
 public struct SlashArguments: Equatable, Sendable, ExpressibleByStringLiteral {
     public enum Run: Equatable, Sendable {
         case text(String)
-        /// A shape the text names, and the name it shows.
-        case shape(ShapeID, label: String)
+        /// A shape the text names, or a row of one (`part`), and the name it shows.
+        case shape(ShapeID, part: PartID? = nil, label: String)
     }
 
     public let runs: [Run]
@@ -35,7 +35,7 @@ public struct SlashArguments: Equatable, Sendable, ExpressibleByStringLiteral {
         runs.map { run in
             switch run {
             case .text(let text): text
-            case .shape(_, let label): "@" + label
+            case .shape(_, _, let label): "@" + label
             }
         }.joined()
     }
@@ -49,7 +49,7 @@ public struct SlashArguments: Equatable, Sendable, ExpressibleByStringLiteral {
     public var shapes: [ShapeID] {
         var seen = Set<ShapeID>()
         return runs.compactMap { run in
-            guard case .shape(let id, _) = run, seen.insert(id).inserted else { return nil }
+            guard case .shape(let id, _, _) = run, seen.insert(id).inserted else { return nil }
             return id
         }
     }

@@ -140,7 +140,7 @@ extension RowBook {
     /// A formula left half written, as its row says it: where it is wrong, in characters, for one that has a name (a value without one
     /// is words so far).
     private func draftContent(_ draft: String, named: Bool, of record: AnyShapeRecord) -> ShownRow.Content {
-        let text = Self.oneLine(draft)
+        let text = Self.oneLine(named ? draft : words(ofUnnamed: draft, on: record.id))
         let wrong = named ? editor?.formulas.flatMap { formulas in
             formulas.key(of: record).flatMap { formulas.problem(with: FormulaText(text, order: .labelsFirst), for: $0) }.map { $0.range ?? 0..<text.count }
         } : nil

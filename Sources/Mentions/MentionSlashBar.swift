@@ -45,3 +45,15 @@ extension MentionStyle {
     /// surface, so its pills are tinted as the panel's are.
     static let barText = MentionTextStyle(font: SlashBarField.font, color: .labelColor, surface: .neutral)
 }
+
+extension ScopedMentionText {
+    /// What was typed after a command's name, its pills the mentions they are: for a command that writes it in a text.
+    public init(_ arguments: SlashArguments) {
+        self.init(arguments.runs.map { run in
+            switch run {
+            case .text(let text): .text(text)
+            case .shape(let shape, let part, let label): .mention(PartAddress(shape, part: part), label: label)
+            }
+        })
+    }
+}

@@ -27,7 +27,7 @@ extension JSONValue {
     /// A value someone who was told `plain` of `held` answers with, as it is stored: a mention `held` has stays one wherever its text still says
     /// `@` and the name it was told by, and everything else is the text it is. Of two shapes of one name, a member's are those the same member
     /// held, and each is taken in turn.
-    func keepingMentions(of held: JSONValue?, label: (PartAddress) -> String?) -> JSONValue {
+    public func keepingMentions(of held: JSONValue?, label: (PartAddress) -> String?) -> JSONValue {
         let all = ToldMentions(in: held, label: label)
         func kept(_ text: String, near: inout ToldMentions) -> String {
             guard text.contains("@") else { return text }
@@ -171,9 +171,20 @@ extension FieldBook {
         return value.plain { mentions.resolve($0).appearance?.label }
     }
 
-    /// A value typed as plain text over `held`, which was shown as it reads (`live`): the mentions `held` has stay where their names still are.
-    public func keepingMentions(in value: JSONValue, of held: JSONValue?) -> JSONValue {
-        let mentions = editor?.mentions
-        return value.keepingMentions(of: held) { mentions?.resolve($0).appearance?.label }
+    /// What a value left with no name yet reads as: a draft of mention text in its stored form, or of a formula (`= `), which is as it was typed.
+    func liveWords(ofUnnamed draft: String) -> String {
+        guard !FormulaEntry.isFormula(draft), case .string(let words) = live(.string(draft)) else { return draft }
+        return words
+    }
+
+    /// Whether what is typed for a field may mention shapes: text may, a value of the shape's own among it; in a number, a date or a choice `@`
+    /// is a letter.
+    public func takesMentions(_ field: Resolved.Field) -> Bool {
+        if field.isOwn { return true }
+        return switch kind(of: field) {
+        case .plain(let kind): kind == .text
+        case .either(.plain(let first), .plain(let second)): first == .text || second == .text
+        default: false
+        }
     }
 }

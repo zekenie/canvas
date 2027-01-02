@@ -1298,8 +1298,9 @@ In a number, a date or a choice, and in a pair's name, `@` is a letter.
   What shows a value says the live name (rows, the card, the panel, summaries, Find, a queries' row, a rule's facts, a prompt's card);
   a check, a title and a formula read the name it holds, as they read the record alone, so a rename works nothing out again.
   Nothing that reads values shows a token, an id or an escape.
-- **Written by who was told it plain** (the fill's answer, a value typed over on a frame's tab or an arrow's pill): `keepingMentions(of:label:)` leaves each
-  mention the held value has wherever its `@name` still stands, the longest name first, and writes every other `@[` as the characters.
+  A value left with no name yet is a draft of mention text, and says the names too (`FieldBook.liveWords(ofUnnamed:)`).
+- **Written by who was told it plain** (the fill's answer): `keepingMentions(of:label:)` leaves each mention the held value has
+  wherever its `@name` still stands, the longest name first, and writes every other `@[` as the characters.
   Of two shapes of one name, a member takes those the same member held, each in turn, so two people called Ann stay two.
 - **In a row** the content is `.mentioning(RowMentions)` (`RowMentions.swift`): `MentionFit` lays the text on the row's one line, as many of a list's items as
   fit with the rest counted, and a pill the line is too short for cut with `…`, where string drawing would leave all of it out.
@@ -1310,14 +1311,17 @@ In a number, a date or a choice, and in a pair's name, `@` is a letter.
   are drawn, and the pill is drawn but never found.
   A rename finds the rows that say the shape by `pillLabels` and `holders`, as a relation row's pills do.
   An open card or a list in the panel is made again for it too (`FieldFormView.mentioned`, which `FieldCards` asks at a commit).
-- **Typed** in Mentions' own view: `RowField` in a row, `FieldCellEditor` over a cell of a card, and a `DetailTextBox` over a `MentionTextView` in the panel,
-  each with `takesMentions` by the value's kind, so there is one `@` picker and one way to make a note of a name nothing has.
+- **Typed** in Mentions' own view: `RowField` in a row, `FieldCellEditor` over a cell of a card, a `DetailTextBox` over a `MentionTextView` in the panel,
+  and FormulaFaces' `WritingText` in the field laid over a value on a frame's tab, a card's foot or an arrow's pill and on the line that adds one
+  ([formulas](formulas.md#writing-in-place)), each with `takesMentions` by the value's kind (`FieldBook.takesMentions(_:)`),
+  so there is one `@` picker and one way to make a note of a name nothing has.
   A box whose value changes kind while it is typed in stays the same view (`DetailTextBox`'s `update:` sets `takesMentions`), so it keeps the keyboard.
-  The line that adds a value of the shape's own reads `name value`: the first mention begins the value (`NewValueLine`).
-  The field a formula is written in on a frame's tab or an arrow's pill ([values where a note's rows are not](#values-where-a-notes-rows-are-not)) opens no
-  picker: `@` there is a letter, and the mentions the value has stay.
+  The line that adds a value of the shape's own reads `name value`: the first mention begins the value, and so does an `@` where a word starts,
+  before anything is picked (`NewValueLine`): a name mentions nothing.
+  A tab, a card's foot and a pill say a mention as `@Ann` in words, and a pill only while the value is typed in.
 - TypesTests' `fieldMentionsTests` (the reading, the merge, the fit, titles, checks, formulas, the fill) and `fieldFormMentionTests` (a card's cells),
-  StickyNotesTests' `noteRowMentionTests` (the row: its pill, its clicks, typing, the picker, a rename, undo), CompositionTests'
+  StickyNotesTests' `noteRowMentionTests` (the row: its pill, its clicks, typing, the picker, a rename, undo),
+  FormulaFacesTests' `writingMentionTests` (the field laid over a value, the line that adds one, `/value`), CompositionTests'
   ValueMentionsShippedTests (the command line, a copy) and the gallery's `value-mentions-*` hold it.
 
 ## Cards and the form
@@ -1643,7 +1647,7 @@ Several shapes selected: the summary, no Fields.
   Typed in, an own value is read by its looks and stays as it is typed; emptied, its row stays until the keyboard leaves it,
   and a value typed there again stands where it stood (`Fields/OwnValueTyping.swift`).
   The last row is the one that adds a value (`NewValueRow`, a box with `add value`; none on a shape that can't change): a line typed as it will read,
-  `cost 1480`, `owner: Dana`, `due Nov 3`, `cost = 3 * 140` (`NewValueLine.read`: the name ends at an `=`, a `:` or a space before a number,
+  `cost 1480`, `owner: Dana`, `due Nov 3`, `cost = 3 * 140` (`NewValueLine.read`: the name ends at an `=`, a `:` or a space before a number, an `@`,
   a currency sign or a day; a name alone waits for its value; a value or a formula alone is kept as a draft under no name), added by Return,
   or by the keyboard leaving, as one step (`FieldWriter.addValue(_:to:step:)`, of the line as `NewValueLine.read` reads it),
   or refused with why under it (`FieldBook.problem(withName:on:)`) and the text kept.
